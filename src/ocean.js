@@ -34,6 +34,62 @@ function getOceanPalette(theme) {
     };
   }
 
+  if (id === 'volcano') {
+    return {
+      deepColor: new THREE.Color(0x1c0805),
+      shallowColor: new THREE.Color(0x991b1b),
+      crestColor: new THREE.Color(0xf97316),
+      foamColor: new THREE.Color(0xfef08a),
+      specColor: new THREE.Color(0xfdba74),
+      fogColor: new THREE.Color(0x5c1d18),
+      sunDir: new THREE.Vector3(0.32, 0.42, -0.85).normalize(),
+      causticStrength: 0.58,
+      sparkleStrength: 0.95
+    };
+  }
+
+  if (id === 'desert') {
+    return {
+      deepColor: new THREE.Color(0x78350f),
+      shallowColor: new THREE.Color(0xb45309),
+      crestColor: new THREE.Color(0xd97706),
+      foamColor: new THREE.Color(0xfde68a),
+      specColor: new THREE.Color(0xfef3c7),
+      fogColor: new THREE.Color(0xe89973),
+      sunDir: new THREE.Vector3(0.45, 0.56, -0.69).normalize(),
+      causticStrength: 0.16,
+      sparkleStrength: 0.28
+    };
+  }
+
+  if (id === 'city') {
+    return {
+      deepColor: new THREE.Color(0x0f172a),
+      shallowColor: new THREE.Color(0x1e293b),
+      crestColor: new THREE.Color(0x334155),
+      foamColor: new THREE.Color(0x64748b),
+      specColor: new THREE.Color(0x94a3b8),
+      fogColor: new THREE.Color(0x334155),
+      sunDir: new THREE.Vector3(0.30, 0.48, -0.82).normalize(),
+      causticStrength: 0.20,
+      sparkleStrength: 0.78
+    };
+  }
+
+  if (id === 'cyber') {
+    return {
+      deepColor: new THREE.Color(0x050816),
+      shallowColor: new THREE.Color(0x1e1b4b),
+      crestColor: new THREE.Color(0x06b6d4),
+      foamColor: new THREE.Color(0xe879f9),
+      specColor: new THREE.Color(0x22d3ee),
+      fogColor: new THREE.Color(0x1e1b4b),
+      sunDir: new THREE.Vector3(0.28, 0.52, -0.81).normalize(),
+      causticStrength: 0.62,
+      sparkleStrength: 1.45
+    };
+  }
+
   // Default / highway theme: vivid deep sapphire-turquoise ocean with crisp sunlit crests
   return {
     deepColor: new THREE.Color(0x063d5c),

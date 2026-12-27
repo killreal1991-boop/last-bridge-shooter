@@ -5,7 +5,7 @@ export const RUN_SPEED = 11.5;
 export const THEMES = {
   highway: {
     id: 'highway',
-    name: 'Городской мост',
+    name: 'Океанский мост',
     sky: 0x3b82f6,
     fog: 0x60a5fa,
     road: 0x374151,
@@ -14,11 +14,40 @@ export const THEMES = {
     sideColor: 0x1e3a5f,
     ambient: 0xdbeafe,
     sun: 0xfff7ed,
-    isWinter: false
+    isWinter: false,
+    envType: 'ocean'
+  },
+  city: {
+    id: 'city',
+    name: 'Разрушенный мегаполис',
+    sky: 0x1e293b,
+    fog: 0x334155,
+    road: 0x272a33,
+    roadStripe: 0xfacc15,
+    rail: 0x64748b,
+    sideColor: 0x0f172a,
+    ambient: 0xcbd5e1,
+    sun: 0xfde68a,
+    isWinter: false,
+    envType: 'city'
+  },
+  desert: {
+    id: 'desert',
+    name: 'Пустынный каньон',
+    sky: 0xd97757,
+    fog: 0xe89973,
+    road: 0x4b4239,
+    roadStripe: 0xfef08a,
+    rail: 0x927050,
+    sideColor: 0xb45309,
+    ambient: 0xffedd5,
+    sun: 0xfdba74,
+    isWinter: false,
+    envType: 'desert'
   },
   winter: {
     id: 'winter',
-    name: 'Снежный мост',
+    name: 'Арктическая трасса',
     sky: 0x4ea1e8,
     fog: 0x76bef5,
     road: 0x64748b,
@@ -27,20 +56,50 @@ export const THEMES = {
     sideColor: 0x93c5fd,
     ambient: 0xe0f2fe,
     sun: 0xffffff,
-    isWinter: true
+    isWinter: true,
+    envType: 'winter'
+  },
+  volcano: {
+    id: 'volcano',
+    name: 'Вулканический кряж',
+    sky: 0x2b1212,
+    fog: 0x5c1d18,
+    road: 0x262223,
+    roadStripe: 0xf97316,
+    rail: 0x57534e,
+    sideColor: 0x450a0a,
+    ambient: 0xfed7aa,
+    sun: 0xfb923c,
+    isWinter: false,
+    envType: 'volcano'
+  },
+  cyber: {
+    id: 'cyber',
+    name: 'Кибер-Цитадель',
+    sky: 0x0b1026,
+    fog: 0x1e1b4b,
+    road: 0x181c30,
+    roadStripe: 0x22d3ee,
+    rail: 0x475569,
+    sideColor: 0x090d1f,
+    ambient: 0xa5f3fc,
+    sun: 0x818cf8,
+    isWinter: false,
+    envType: 'cyber'
   },
   sunset: {
     id: 'sunset',
-    name: 'Мост на закате',
+    name: 'Пустынный каньон',
     sky: 0xd97757,
     fog: 0xe89973,
-    road: 0x3f434c,
-    roadStripe: 0xfde68a,
-    rail: 0x78716c,
-    sideColor: 0x3b2c35,
+    road: 0x4b4239,
+    roadStripe: 0xfef08a,
+    rail: 0x927050,
+    sideColor: 0xb45309,
     ambient: 0xffedd5,
     sun: 0xfdba74,
-    isWinter: false
+    isWinter: false,
+    envType: 'desert'
   }
 };
 

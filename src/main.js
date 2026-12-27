@@ -1,5 +1,5 @@
 import { loadSave, writeSave } from './config.js';
-import { getLevelConfig } from './levels.js';
+import { getLevelConfig, MAX_LEVEL } from './levels.js';
 import {
   UPGRADE_DEFS,
   RUN_PERKS,
@@ -154,7 +154,7 @@ function startSelectedLevel(levelId) {
   ensureMetaFields(save);
   if (typeof levelId === 'number' && levelId >= 1) {
     const unlocked = Math.max(save.unlockedLevel || 1, save.bestLevel || 1, save.level || 1);
-    const maxLevel = Math.min(1000, Math.max(4, unlocked));
+    const maxLevel = Math.min(MAX_LEVEL, Math.max(4, unlocked));
     save.level = Math.max(1, Math.min(maxLevel, Math.floor(levelId)));
   }
   const baseStats = getFullPlayerStats(save);
@@ -235,9 +235,9 @@ function handleVictory(result = {}) {
   const metaOutcome = applyRunToMeta(save, report);
   const chestDelta = Math.max(0, (save.chestProgress || 0) - prevChest);
 
-  save.level = Math.min(1000, save.level + 1);
-  save.bestLevel = Math.min(1000, Math.max(save.bestLevel || 1, save.level));
-  save.unlockedLevel = Math.min(1000, Math.max(save.unlockedLevel || 1, save.bestLevel));
+  save.level = Math.min(MAX_LEVEL, save.level + 1);
+  save.bestLevel = Math.min(MAX_LEVEL, Math.max(save.bestLevel || 1, save.level));
+  save.unlockedLevel = Math.min(MAX_LEVEL, Math.max(save.unlockedLevel || 1, save.bestLevel));
 
   const adCheck = adManager.recordRoundComplete(save, lastPlayedLevel);
   pendingInterstitial = Boolean(adCheck.shouldShowAd);
@@ -684,7 +684,7 @@ const ui = new GameUI(uiRoot, {
 
   onSelectLevel(nextLevel) {
     const unlocked = Math.max(save.unlockedLevel || 1, save.bestLevel || 1, save.level || 1);
-    const maxLevel = Math.min(1000, Math.max(4, unlocked));
+    const maxLevel = Math.min(MAX_LEVEL, Math.max(4, unlocked));
     const clamped = Math.max(1, Math.min(maxLevel, nextLevel));
     if (clamped === save.level) return;
 

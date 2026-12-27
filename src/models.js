@@ -7,7 +7,8 @@ import {
   getBarrelTextures,
   getTireTextures,
   getSnowTextures,
-  getGatePatternTexture
+  getGatePatternTexture,
+  getBuildingWindowTexture
 } from './textures.js';
 
 // ============================================================================
@@ -26,12 +27,35 @@ const SPRITE_PATHS = {
   enemy_red: './sprites/enemy_red.png',
   enemy_shield: './sprites/enemy_shield.png',
   enemy_runner: './sprites/enemy_runner.png',
+  enemy_cyber: './sprites/enemy_cyber.png',
+  enemy_desert: './sprites/enemy_desert.png',
+  enemy_lava: './sprites/enemy_lava.png',
   boss_titan: './sprites/boss_titan.png',
   boss_ice: './sprites/boss_ice.png',
   boss_mech: './sprites/boss_mech.png',
   boss_general: './sprites/boss_general.png',
+  boss_urban_juggernaut: './sprites/boss_urban_juggernaut.png',
+  boss_sand_scorpion: './sprites/boss_sand_scorpion.png',
+  boss_magma_overlord: './sprites/boss_magma_overlord.png',
   heli_blue: './sprites/heli_blue.png'
 };
+
+export const ENEMY_SPRITE_KEYS = {
+  red: 'enemy_red',
+  normal: 'enemy_red',
+  shield: 'enemy_shield',
+  runner: 'enemy_runner',
+  cyber: 'enemy_cyber',
+  desert: 'enemy_desert',
+  lava: 'enemy_lava'
+};
+
+export function getEnemySpriteKey(enemyType = 'red') {
+  if (typeof enemyType === 'string' && enemyType.startsWith('enemy_')) {
+    return enemyType;
+  }
+  return ENEMY_SPRITE_KEYS[enemyType] || 'enemy_red';
+}
 
 const spriteLoader = new THREE.TextureLoader();
 const spriteCache = new Map();
@@ -72,7 +96,7 @@ const GEO = {
   gunReceiver: new THREE.CapsuleGeometry(0.068, 0.34, 6, 12),
   gunBarrel: new THREE.CylinderGeometry(0.028, 0.034, 0.36, 10),
 
-  // ---- Мост и океан ----
+  // ---- Мост, океан и биомное окружение ----
   railPost: new THREE.CylinderGeometry(0.075, 0.09, 1.05, 10),
   railPostBase: new THREE.CylinderGeometry(0.14, 0.16, 0.16, 10),
   railTruss: new THREE.CylinderGeometry(0.038, 0.038, 2.35, 8),
@@ -80,6 +104,22 @@ const GEO = {
   pillarCollar: new THREE.CylinderGeometry(1.02, 1.08, 0.75, 14),
   foamRing: new THREE.RingGeometry(1.05, 2.25, 24),
   iceFloe: new THREE.CylinderGeometry(1.0, 1.08, 0.34, 7),
+  icebergSpire: new THREE.ConeGeometry(1.0, 1.0, 6),
+  pineTrunk: new THREE.CylinderGeometry(0.14, 0.22, 1.35, 6),
+  pineCone: new THREE.ConeGeometry(1.0, 2.1, 7),
+  cityBuilding: new THREE.BoxGeometry(1, 1, 1),
+  cityRoofCap: new THREE.BoxGeometry(1.08, 0.42, 1.08),
+  lampPole: new THREE.CylinderGeometry(0.08, 0.11, 4.4, 8),
+  lampArm: new THREE.BoxGeometry(1.25, 0.10, 0.12),
+  lampHead: new THREE.BoxGeometry(0.46, 0.14, 0.24),
+  mesaTier: new THREE.CylinderGeometry(0.72, 1.16, 1.0, 7),
+  desertRock: new THREE.DodecahedronGeometry(1.0, 0),
+  pylonMast: new THREE.CylinderGeometry(0.10, 0.34, 7.6, 6),
+  pylonCrossbar: new THREE.BoxGeometry(2.4, 0.14, 0.16),
+  basaltSpire: new THREE.ConeGeometry(1.0, 1.0, 6),
+  magmaVent: new THREE.CylinderGeometry(0.42, 0.68, 0.62, 7),
+  cyberPylon: new THREE.CylinderGeometry(0.18, 0.28, 4.6, 6),
+  cyberPylonCore: new THREE.CylinderGeometry(0.24, 0.24, 1.9, 6),
 
   // ---- Ворота-барьеры ----
   gatePost: new THREE.CapsuleGeometry(0.16, 3.05, 8, 12),
@@ -234,6 +274,54 @@ const MAT = {
     roughness: 0.30,
     metalness: 0.12,
     flatShading: true
+  }),
+  pineTrunk: new THREE.MeshStandardMaterial({ color: 0x5c3a21, roughness: 0.88, metalness: 0.04 }),
+  pineFoliage: new THREE.MeshStandardMaterial({ color: 0x1e4d3b, roughness: 0.78, metalness: 0.04, flatShading: true }),
+  pineSnow: new THREE.MeshStandardMaterial({ color: 0xeff6ff, roughness: 0.52, metalness: 0.04, flatShading: true }),
+
+  // Биом: Разрушенный мегаполис (city)
+  cityConcrete: new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.86, metalness: 0.10 }),
+  citySidewalk: new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.88, metalness: 0.06 }),
+  cityRuin: new THREE.MeshStandardMaterial({ color: 0x263142, roughness: 0.82, metalness: 0.16, flatShading: true }),
+  lampGlow: new THREE.MeshStandardMaterial({
+    color: 0xfffbeb,
+    emissive: 0xfbbf24,
+    emissiveIntensity: 1.9,
+    roughness: 0.15
+  }),
+
+  // Биом: Пустынный каньон (desert)
+  desertParapet: new THREE.MeshStandardMaterial({ color: 0xb68b64, roughness: 0.88, metalness: 0.04 }),
+  desertSandstone: new THREE.MeshStandardMaterial({ color: 0xc26d3a, roughness: 0.88, metalness: 0.04, flatShading: true }),
+  desertTerracotta: new THREE.MeshStandardMaterial({ color: 0x9a4722, roughness: 0.86, metalness: 0.04, flatShading: true }),
+  desertOchre: new THREE.MeshStandardMaterial({ color: 0xd99052, roughness: 0.84, metalness: 0.04, flatShading: true }),
+  desertPylon: new THREE.MeshStandardMaterial({ color: 0x57453a, roughness: 0.68, metalness: 0.36 }),
+
+  // Биом: Вулканический хребет (volcano)
+  volcanoParapet: new THREE.MeshStandardMaterial({ color: 0x292123, roughness: 0.76, metalness: 0.28 }),
+  volcanoBasalt: new THREE.MeshStandardMaterial({ color: 0x1c1416, roughness: 0.84, metalness: 0.18, flatShading: true }),
+  volcanoHazardRail: new THREE.MeshStandardMaterial({ color: 0x3b2a26, roughness: 0.44, metalness: 0.68 }),
+  magmaGlow: new THREE.MeshStandardMaterial({
+    color: 0xfef08a,
+    emissive: 0xf97316,
+    emissiveIntensity: 2.1,
+    roughness: 0.18
+  }),
+
+  // Биом: Кибер-Цитадель (cyber)
+  cyberAlloy: new THREE.MeshStandardMaterial({ color: 0x131a30, roughness: 0.32, metalness: 0.78 }),
+  cyberAlloyTrim: new THREE.MeshStandardMaterial({ color: 0x1e2948, roughness: 0.28, metalness: 0.82 }),
+  cyberNeonCyan: new THREE.MeshStandardMaterial({
+    color: 0xa5f3fc,
+    emissive: 0x06b6d4,
+    emissiveIntensity: 2.0,
+    roughness: 0.14
+  }),
+  cyberNeonMagenta: new THREE.MeshStandardMaterial({
+    color: 0xf5d0fe,
+    emissive: 0xd946ef,
+    emissiveIntensity: 1.9,
+    roughness: 0.14
   }),
 
   // Контейнеры, бочки, шины, награды
@@ -392,17 +480,54 @@ function drawRoundRect(ctx, x, y, w, h, r) {
   ctx.closePath();
 }
 
+let cachedCityBuildingMat = null;
+let cachedCyberTowerMat = null;
+
+function getSharedCityBuildingMat() {
+  if (!cachedCityBuildingMat) {
+    const tex = getBuildingWindowTexture('city');
+    cachedCityBuildingMat = new THREE.MeshStandardMaterial({
+      color: 0xcbd5e1,
+      map: tex,
+      emissive: 0xf59e0b,
+      emissiveMap: tex,
+      emissiveIntensity: 0.42,
+      roughness: 0.62,
+      metalness: 0.24
+    });
+  }
+  return cachedCityBuildingMat;
+}
+
+function getSharedCyberTowerMat() {
+  if (!cachedCyberTowerMat) {
+    const tex = getBuildingWindowTexture('cyber');
+    cachedCyberTowerMat = new THREE.MeshStandardMaterial({
+      color: 0x94a3b8,
+      map: tex,
+      emissive: 0x38bdf8,
+      emissiveMap: tex,
+      emissiveIntensity: 0.65,
+      roughness: 0.32,
+      metalness: 0.66
+    });
+  }
+  return cachedCyberTowerMat;
+}
+
 // ============================================================================
-// 1. Сегмент моста (индустриальная светло-бетонная дамба + широкий океан)
+// 1. Сегмент моста (6 биомов: highway, city, desert, winter, volcano, cyber)
 // ============================================================================
 
 export function createBridgeSegment(theme, length = 30) {
   const group = new THREE.Group();
   const halfW = BRIDGE_WIDTH / 2;
-  const isWinter = Boolean(theme?.isWinter);
+  const themeId = theme?.id || (theme?.isWinter ? 'winter' : 'highway');
+  const isWinter = Boolean(theme?.isWinter || themeId === 'winter');
+  const extraDisposables = [];
 
-  // Чистая светло-бетонная палуба
-  const roadTexSet = getRoadTextures(isWinter);
+  // Текстура дорожного полотна под конкретный биом
+  const roadTexSet = getRoadTextures(theme);
   const repeatV = Math.max(1, Math.round(length / 10));
 
   const roadMap = roadTexSet.map.clone();
@@ -417,17 +542,67 @@ export function createBridgeSegment(theme, length = 30) {
   roadRough.repeat.set(1, repeatV);
   roadRough.needsUpdate = true;
 
-  const roadMat = new THREE.MeshStandardMaterial({
-    color: isWinter ? 0xdbe6f2 : 0xb8c5d4,
+  const roadMatConfig = {
+    color: 0xb8c5d4,
     map: roadMap,
     bumpMap: roadBump,
     bumpScale: 0.06,
     roughnessMap: roadRough,
     roughness: 0.88,
     metalness: 0.05
-  });
+  };
 
-  const parapetMat = isWinter ? MAT.concreteLight : MAT.concreteMid;
+  if (isWinter) {
+    roadMatConfig.color = 0xdbe6f2;
+  } else if (themeId === 'city') {
+    roadMatConfig.color = 0x9ca8b8;
+    roadMatConfig.roughness = 0.86;
+  } else if (themeId === 'desert') {
+    roadMatConfig.color = 0xdfbfa0;
+    roadMatConfig.roughness = 0.92;
+  } else if (themeId === 'volcano') {
+    roadMatConfig.color = 0xb8a29e;
+    roadMatConfig.emissive = 0x3b1206;
+    roadMatConfig.emissiveIntensity = 0.25;
+    roadMatConfig.roughness = 0.82;
+    roadMatConfig.metalness = 0.14;
+  } else if (themeId === 'cyber') {
+    roadMatConfig.color = 0xc7d2fe;
+    roadMatConfig.emissive = 0x0c4a6e;
+    roadMatConfig.emissiveIntensity = 0.32;
+    roadMatConfig.roughness = 0.42;
+    roadMatConfig.metalness = 0.56;
+  }
+
+  const roadMat = new THREE.MeshStandardMaterial(roadMatConfig);
+
+  let parapetMat = MAT.concreteMid;
+  let parapetCapMat = MAT.concreteLight;
+  let railMat = MAT.steelRail;
+  let trussMat = MAT.steelDark;
+
+  if (isWinter) {
+    parapetMat = MAT.concreteLight;
+    parapetCapMat = MAT.pineSnow;
+  } else if (themeId === 'city') {
+    parapetMat = MAT.cityConcrete;
+    parapetCapMat = MAT.citySidewalk;
+  } else if (themeId === 'desert') {
+    parapetMat = MAT.desertParapet;
+    parapetCapMat = MAT.desertOchre;
+    railMat = MAT.desertPylon;
+    trussMat = MAT.desertPylon;
+  } else if (themeId === 'volcano') {
+    parapetMat = MAT.volcanoParapet;
+    parapetCapMat = MAT.volcanoHazardRail;
+    railMat = MAT.volcanoHazardRail;
+    trussMat = MAT.volcanoBasalt;
+  } else if (themeId === 'cyber') {
+    parapetMat = MAT.cyberAlloy;
+    parapetCapMat = MAT.cyberAlloyTrim;
+    railMat = MAT.cyberAlloyTrim;
+    trussMat = MAT.cyberAlloy;
+  }
 
   // Палуба дороги (верх строго на y = 0)
   const deckGeo = new THREE.BoxGeometry(BRIDGE_WIDTH, 0.56, length);
@@ -436,7 +611,7 @@ export function createBridgeSegment(theme, length = 30) {
   deck.receiveShadow = true;
   group.add(deck);
 
-  // Массивные бетонные парапеты, боковые стенки дамбы в воду, верхние трубы ограждений и фермы
+  // Массивные парапеты, боковые стенки моста, верхние трубы ограждений и фермы
   const parapetBaseGeo = new THREE.BoxGeometry(0.76, 0.56, length);
   const parapetCapGeo = new THREE.BoxGeometry(0.84, 0.14, length);
   const sideWallGeo = new THREE.BoxGeometry(0.78, 5.4, length);
@@ -444,41 +619,66 @@ export function createBridgeSegment(theme, length = 30) {
   const railPipeGeo = new THREE.CylinderGeometry(0.055, 0.055, length, 10);
   railPipeGeo.rotateX(Math.PI / 2);
 
+  // Дополнительные продольные элементы для city (тротуары) и cyber / volcano (светящиеся полосы)
+  let sidewalkGeo = null;
+  let neonStripGeo = null;
+  if (themeId === 'city') {
+    sidewalkGeo = new THREE.BoxGeometry(1.35, 0.24, length);
+    extraDisposables.push(sidewalkGeo);
+  } else if (themeId === 'cyber' || themeId === 'volcano') {
+    neonStripGeo = new THREE.BoxGeometry(0.12, 0.12, length);
+    extraDisposables.push(neonStripGeo);
+  }
+
   for (const side of [-1, 1]) {
     const px = side * (halfW + 0.38);
 
-    // Массивный серый бетонный парапет
     const parapet = new THREE.Mesh(parapetBaseGeo, parapetMat);
     parapet.position.set(px, 0.24, 0);
     parapet.castShadow = true;
     parapet.receiveShadow = true;
     group.add(parapet);
 
-    // Сплошная бетонная боковая стенка моста, уходящая глубоко в GLSL-океан
     const sideWall = new THREE.Mesh(sideWallGeo, parapetMat);
     sideWall.position.set(px, -2.74, 0);
     sideWall.receiveShadow = true;
     group.add(sideWall);
 
-    // Светлый бетонный карниз сверху парапета
-    const cap = new THREE.Mesh(parapetCapGeo, MAT.concreteLight);
+    const cap = new THREE.Mesh(parapetCapGeo, parapetCapMat);
     cap.position.set(px, 0.56, 0);
     cap.receiveShadow = true;
     group.add(cap);
 
-    // Нижняя продольная балка дамбы
-    const sideBeam = new THREE.Mesh(sideBeamGeo, MAT.steelDark);
+    const sideBeam = new THREE.Mesh(sideBeamGeo, trussMat);
     sideBeam.position.set(side * (halfW + 0.66), -0.46, 0);
     group.add(sideBeam);
 
-    // Две горизонтальные стальные трубы перил
-    const upperPipe = new THREE.Mesh(railPipeGeo, MAT.steelRail);
+    const upperPipe = new THREE.Mesh(railPipeGeo, railMat);
     upperPipe.position.set(px, 1.48, 0);
     group.add(upperPipe);
 
-    const midPipe = new THREE.Mesh(railPipeGeo, MAT.steelRail);
+    const midPipe = new THREE.Mesh(railPipeGeo, railMat);
     midPipe.position.set(px, 1.04, 0);
     group.add(midPipe);
+
+    if (sidewalkGeo) {
+      const sw = new THREE.Mesh(sidewalkGeo, MAT.citySidewalk);
+      sw.position.set(side * (halfW + 1.38), 0.10, 0);
+      sw.receiveShadow = true;
+      group.add(sw);
+    }
+
+    if (neonStripGeo) {
+      const stripMat =
+        themeId === 'cyber'
+          ? side < 0
+            ? MAT.cyberNeonCyan
+            : MAT.cyberNeonMagenta
+          : MAT.magmaGlow;
+      const strip = new THREE.Mesh(neonStripGeo, stripMat);
+      strip.position.set(side * (halfW + 0.02), 0.54, 0);
+      group.add(strip);
+    }
   }
 
   // Частые стальные столбики и диагональные фермы-раскосы вдоль парапета
@@ -488,18 +688,17 @@ export function createBridgeSegment(theme, length = 30) {
     for (const side of [-1, 1]) {
       const px = side * (halfW + 0.38);
 
-      const postBase = new THREE.Mesh(GEO.railPostBase, MAT.steelDark);
+      const postBase = new THREE.Mesh(GEO.railPostBase, trussMat);
       postBase.position.set(px, 0.66, z);
       group.add(postBase);
 
-      const post = new THREE.Mesh(GEO.railPost, MAT.steelRail);
+      const post = new THREE.Mesh(GEO.railPost, railMat);
       post.position.set(px, 1.14, z);
       post.castShadow = true;
       group.add(post);
 
-      // Диагональная металлическая ферма между соседними столбиками
       if (z + postStep <= length / 2) {
-        const truss = new THREE.Mesh(GEO.railTruss, MAT.steelDark);
+        const truss = new THREE.Mesh(GEO.railTruss, trussMat);
         truss.position.set(px, 1.06, z + postStep * 0.5);
         truss.rotation.x = postIdx % 2 === 0 ? 1.20 : -1.20;
         group.add(truss);
@@ -508,7 +707,7 @@ export function createBridgeSegment(theme, length = 30) {
     postIdx++;
   }
 
-  // Бетонные поперечные балки и цилиндрические контрфорсы-опоры, уходящие в волны океана
+  // Бетонные поперечные балки и цилиндрические контрфорсы-опоры
   const crossBeamGeo = new THREE.BoxGeometry(BRIDGE_WIDTH + 1.4, 0.72, 1.15);
   for (let z = -length / 2 + 7.5; z <= length / 2 - 2.0; z += 15.0) {
     const crossBeam = new THREE.Mesh(crossBeamGeo, parapetMat);
@@ -522,19 +721,20 @@ export function createBridgeSegment(theme, length = 30) {
       pillar.position.set(px, -3.2, z);
       group.add(pillar);
 
-      const collar = new THREE.Mesh(GEO.pillarCollar, MAT.steelDark);
+      const collar = new THREE.Mesh(GEO.pillarCollar, trussMat);
       collar.position.set(px, -1.58, z);
       group.add(collar);
     }
   }
 
-  // На зимней теме — стилизованные плоские льдины на арктическом GLSL-океане
+  // ---- Биомные 3D-декорации по обе стороны моста (low-poly, shared GEO/MAT) ----
   if (isWinter) {
+    // Плоские льдины, айсберги и заснеженные ели по бокам арктической трассы
     const floeCount = Math.max(6, Math.round(length / 4.2));
     for (let i = 0; i < floeCount; i++) {
       const side = i % 2 === 0 ? -1 : 1;
       const seed = (i * 19 + 7) % 13;
-      const dist = halfW + 7.5 + seed * 3.4;
+      const dist = halfW + 7.5 + seed * 3.2;
       const fz = -length / 2 + ((i + 0.5) / floeCount) * length;
       const rx = 2.2 + (seed % 4) * 1.15;
       const rz = 1.9 + ((seed * 3) % 4) * 1.05;
@@ -549,9 +749,236 @@ export function createBridgeSegment(theme, length = 30) {
       top.position.y = 0.16;
       floe.add(top);
 
+      if (i % 3 === 0) {
+        // Остроконечный айсберг
+        const bergH = 3.2 + (seed % 5) * 1.1;
+        const berg = new THREE.Mesh(GEO.icebergSpire, MAT.iceFloeSide);
+        berg.scale.set(rx * 0.55, bergH, rz * 0.55);
+        berg.position.set(0, bergH * 0.5 + 0.12, 0);
+        floe.add(berg);
+      } else if (i % 3 === 1) {
+        // Стилизованная заснеженная ель
+        const trunk = new THREE.Mesh(GEO.pineTrunk, MAT.pineTrunk);
+        trunk.position.y = 0.75;
+        floe.add(trunk);
+
+        const lowerCone = new THREE.Mesh(GEO.pineCone, MAT.pineFoliage);
+        lowerCone.scale.set(1.15, 1.1, 1.15);
+        lowerCone.position.y = 2.05;
+        floe.add(lowerCone);
+
+        const upperCone = new THREE.Mesh(GEO.pineCone, MAT.pineSnow);
+        upperCone.scale.set(0.82, 0.95, 0.82);
+        upperCone.position.y = 3.05;
+        floe.add(upperCone);
+      }
+
       floe.position.set(side * dist, -1.52, fz);
       floe.rotation.y = seed * 0.65;
       group.add(floe);
+    }
+  } else if (themeId === 'city') {
+    // Городские фонари вдоль обеих сторон моста
+    for (let z = -length / 2 + 5; z <= length / 2 - 4; z += 10) {
+      for (const side of [-1, 1]) {
+        const lamp = new THREE.Group();
+        lamp.position.set(side * (halfW + 0.95), 0.22, z);
+
+        const pole = new THREE.Mesh(GEO.lampPole, MAT.steelDark);
+        pole.position.y = 2.2;
+        lamp.add(pole);
+
+        const arm = new THREE.Mesh(GEO.lampArm, MAT.steelDark);
+        arm.position.set(-side * 0.52, 4.32, 0);
+        lamp.add(arm);
+
+        const head = new THREE.Mesh(GEO.lampHead, MAT.lampGlow);
+        head.position.set(-side * 0.96, 4.22, 0);
+        lamp.add(head);
+
+        group.add(lamp);
+      }
+    }
+
+    // Небоскрёбы со светящимися окнами и руинированные башни по обе стороны проспекта
+    const cityMat = getSharedCityBuildingMat();
+    const buildingSlots = Math.max(4, Math.round(length / 7.5));
+    for (let i = 0; i < buildingSlots; i++) {
+      const bz = -length / 2 + ((i + 0.5) / buildingSlots) * length;
+      for (const side of [-1, 1]) {
+        const seed = (i * 17 + (side > 0 ? 5 : 11)) % 19;
+        const bw = 4.6 + (seed % 4) * 1.4;
+        const bd = 4.8 + ((seed * 3) % 3) * 1.3;
+        const bh = 11 + (seed % 7) * 3.2;
+        const dist = halfW + 6.8 + (seed % 3) * 3.8 + bw * 0.5;
+        const isRuined = seed % 5 === 0;
+
+        const bldg = new THREE.Mesh(GEO.cityBuilding, isRuined ? MAT.cityRuin : cityMat);
+        bldg.scale.set(bw, bh, bd);
+        bldg.position.set(side * dist, bh * 0.5 - 3.6, bz + ((seed % 3) - 1) * 1.2);
+        if (isRuined) {
+          bldg.rotation.z = side * 0.05;
+        }
+        group.add(bldg);
+
+        if (!isRuined) {
+          const roof = new THREE.Mesh(GEO.cityRoofCap, MAT.cityConcrete);
+          roof.scale.set(bw, 1.0, bd);
+          roof.position.set(bldg.position.x, bh - 3.55, bldg.position.z);
+          group.add(roof);
+        }
+      }
+    }
+  } else if (themeId === 'desert') {
+    // Пустынные радиовышки / ЛЭП вдоль шоссе
+    for (let z = -length / 2 + 7.5; z <= length / 2 - 5; z += 15) {
+      for (const side of [-1, 1]) {
+        const pylon = new THREE.Group();
+        pylon.position.set(side * (halfW + 3.2), -0.8, z);
+
+        const mast = new THREE.Mesh(GEO.pylonMast, MAT.desertPylon);
+        mast.position.y = 3.8;
+        pylon.add(mast);
+
+        const barTop = new THREE.Mesh(GEO.pylonCrossbar, MAT.desertPylon);
+        barTop.position.y = 6.7;
+        pylon.add(barTop);
+
+        const barMid = new THREE.Mesh(GEO.pylonCrossbar, MAT.desertPylon);
+        barMid.scale.set(0.75, 1, 1);
+        barMid.position.y = 5.4;
+        pylon.add(barMid);
+
+        group.add(pylon);
+      }
+    }
+
+    // Слоистые терракотовые скалы-месы каньона и валуны по обе стороны
+    const mesaCount = Math.max(4, Math.round(length / 7.2));
+    for (let i = 0; i < mesaCount; i++) {
+      const mz = -length / 2 + ((i + 0.5) / mesaCount) * length;
+      for (const side of [-1, 1]) {
+        const seed = (i * 23 + (side > 0 ? 3 : 9)) % 17;
+        const dist = halfW + 10.5 + (seed % 5) * 3.6;
+        const baseR = 4.2 + (seed % 4) * 1.4;
+        const h1 = 4.8 + (seed % 5) * 1.6;
+        const h2 = 2.6 + (seed % 3) * 1.2;
+
+        const mesa = new THREE.Group();
+        mesa.position.set(side * dist, -2.2, mz);
+        mesa.rotation.y = seed * 0.7;
+
+        const tier1 = new THREE.Mesh(GEO.mesaTier, MAT.desertTerracotta);
+        tier1.scale.set(baseR, h1, baseR * 0.88);
+        tier1.position.y = h1 * 0.5;
+        mesa.add(tier1);
+
+        const tier2 = new THREE.Mesh(GEO.mesaTier, MAT.desertSandstone);
+        tier2.scale.set(baseR * 0.68, h2, baseR * 0.62);
+        tier2.position.set(0.3, h1 + h2 * 0.46, -0.2);
+        mesa.add(tier2);
+
+        const capRock = new THREE.Mesh(GEO.mesaTier, MAT.desertOchre);
+        capRock.scale.set(baseR * 0.42, 1.35, baseR * 0.38);
+        capRock.position.set(-0.2, h1 + h2 + 0.55, 0.15);
+        mesa.add(capRock);
+
+        group.add(mesa);
+
+        // Придорожные пустынные валуны ближе к мосту
+        const rock = new THREE.Mesh(GEO.desertRock, MAT.desertSandstone);
+        const rs = 1.1 + (seed % 3) * 0.65;
+        rock.scale.set(rs * 1.2, rs * 0.78, rs);
+        rock.position.set(side * (halfW + 4.8 + (seed % 3) * 1.6), -1.4, mz + 2.4 * side);
+        rock.rotation.set(seed * 0.4, seed * 0.9, 0);
+        group.add(rock);
+      }
+    }
+  } else if (themeId === 'volcano') {
+    // Острые чёрные базальтовые шпили и светящиеся магматические жерла по бокам
+    const spireCount = Math.max(5, Math.round(length / 6.0));
+    for (let i = 0; i < spireCount; i++) {
+      const sz = -length / 2 + ((i + 0.5) / spireCount) * length;
+      for (const side of [-1, 1]) {
+        const seed = (i * 29 + (side > 0 ? 4 : 13)) % 19;
+        const dist = halfW + 6.5 + (seed % 5) * 3.4;
+        const r = 2.4 + (seed % 4) * 1.05;
+        const h = 7.5 + (seed % 6) * 2.4;
+
+        const cluster = new THREE.Group();
+        cluster.position.set(side * dist, -2.0, sz);
+
+        const mainSpire = new THREE.Mesh(GEO.basaltSpire, MAT.volcanoBasalt);
+        mainSpire.scale.set(r, h, r * 0.92);
+        mainSpire.position.y = h * 0.46;
+        mainSpire.rotation.set(0.08 * side, seed * 0.55, -0.10 * side);
+        cluster.add(mainSpire);
+
+        const subSpire = new THREE.Mesh(GEO.basaltSpire, MAT.volcanoParapet);
+        subSpire.scale.set(r * 0.58, h * 0.56, r * 0.55);
+        subSpire.position.set(-side * r * 0.55, h * 0.25, 0.8);
+        subSpire.rotation.z = side * 0.16;
+        cluster.add(subSpire);
+
+        // Светящееся оранжевое магматическое жерло у основания скалы
+        if (seed % 2 === 0) {
+          const vent = new THREE.Mesh(GEO.magmaVent, MAT.magmaGlow);
+          vent.scale.set(1.2 + (seed % 3) * 0.4, 1.0, 1.2 + (seed % 3) * 0.4);
+          vent.position.set(-side * r * 0.72, 0.55, -0.4);
+          cluster.add(vent);
+        }
+
+        group.add(cluster);
+      }
+    }
+  } else if (themeId === 'cyber') {
+    // Светящиеся энергопилоны вдоль перил кибер-моста
+    for (let z = -length / 2 + 5; z <= length / 2 - 4; z += 10) {
+      for (const side of [-1, 1]) {
+        const pylon = new THREE.Group();
+        pylon.position.set(side * (halfW + 1.15), 0.1, z);
+
+        const body = new THREE.Mesh(GEO.cyberPylon, MAT.cyberAlloyTrim);
+        body.position.y = 2.3;
+        pylon.add(body);
+
+        const core = new THREE.Mesh(
+          GEO.cyberPylonCore,
+          side < 0 ? MAT.cyberNeonCyan : MAT.cyberNeonMagenta
+        );
+        core.position.y = 3.1;
+        pylon.add(core);
+
+        group.add(pylon);
+      }
+    }
+
+    // Тёмные кибер-башни с неоновыми окнами по обе стороны цифровой бездны
+    const cyberTowerMat = getSharedCyberTowerMat();
+    const towerCount = Math.max(4, Math.round(length / 7.5));
+    for (let i = 0; i < towerCount; i++) {
+      const tz = -length / 2 + ((i + 0.5) / towerCount) * length;
+      for (const side of [-1, 1]) {
+        const seed = (i * 31 + (side > 0 ? 7 : 13)) % 17;
+        const tw = 4.2 + (seed % 3) * 1.6;
+        const td = 4.4 + ((seed * 2) % 3) * 1.4;
+        const th = 14 + (seed % 6) * 3.8;
+        const dist = halfW + 8.5 + (seed % 4) * 3.8 + tw * 0.5;
+
+        const tower = new THREE.Mesh(GEO.cityBuilding, cyberTowerMat);
+        tower.scale.set(tw, th, td);
+        tower.position.set(side * dist, th * 0.5 - 4.2, tz);
+        group.add(tower);
+
+        // Неоновый венец на крыше кибер-башни
+        const crown = new THREE.Mesh(
+          GEO.cityRoofCap,
+          (i + (side > 0 ? 1 : 0)) % 2 === 0 ? MAT.cyberNeonCyan : MAT.cyberNeonMagenta
+        );
+        crown.scale.set(tw * 0.96, 0.9, td * 0.96);
+        crown.position.set(tower.position.x, th - 4.1, tz);
+        group.add(crown);
+      }
     }
   }
 
@@ -565,6 +992,9 @@ export function createBridgeSegment(theme, length = 30) {
       sideBeamGeo.dispose();
       railPipeGeo.dispose();
       crossBeamGeo.dispose();
+      for (const item of extraDisposables) {
+        item?.dispose?.();
+      }
       roadMap.dispose();
       roadBump.dispose();
       roadRough.dispose();
@@ -575,10 +1005,10 @@ export function createBridgeSegment(theme, length = 30) {
 }
 
 // ============================================================================
-// 2. Сочный 2.5D-юнит (Игрок «Синие Акулы» / Красный Штурмовик)
+// 2. Сочный 2.5D-юнит (Игрок «Синие Акулы» / Враги по типу биома)
 // ============================================================================
 
-export function createSoldierMesh(isPlayer = true) {
+export function createSoldierMesh(isPlayer = true, enemyType = 'red') {
   const group = new THREE.Group();
 
   // Контактная мягкая тень на полу
@@ -597,7 +1027,7 @@ export function createSoldierMesh(isPlayer = true) {
   }
 
   // Основной хай-рез 2.5D-спрайт (персональный материал для hit-flash/tint/клонов классов)
-  const defaultSpriteKey = isPlayer ? 'soldier_blue' : 'enemy_red';
+  const defaultSpriteKey = isPlayer ? 'soldier_blue' : getEnemySpriteKey(enemyType);
   const spriteMat = new THREE.MeshBasicMaterial({
     map: getSpriteTexture(defaultSpriteKey),
     transparent: true,
@@ -1604,22 +2034,44 @@ const BOSS_VISUAL_PRESETS = {
   titan: {
     spriteKey: 'boss_titan',
     auraColor: 0xef4444,
-    innerAuraColor: null
+    innerAuraColor: null,
+    scale: 1.0
   },
   ice: {
     spriteKey: 'boss_ice',
     auraColor: 0x38bdf8,
-    innerAuraColor: null
+    innerAuraColor: null,
+    scale: 1.0
   },
   mech: {
     spriteKey: 'boss_mech',
     auraColor: 0xff6b1a,
-    innerAuraColor: null
+    innerAuraColor: null,
+    scale: 1.0
   },
   general: {
     spriteKey: 'boss_general',
     auraColor: 0xfbbf24,
-    innerAuraColor: 0xdc2626
+    innerAuraColor: 0xdc2626,
+    scale: 1.0
+  },
+  urban_juggernaut: {
+    spriteKey: 'boss_urban_juggernaut',
+    auraColor: 0xf59e0b,
+    innerAuraColor: 0xdc2626,
+    scale: 1.06
+  },
+  sand_scorpion: {
+    spriteKey: 'boss_sand_scorpion',
+    auraColor: 0xf97316,
+    innerAuraColor: 0xfacc15,
+    scale: 1.08
+  },
+  magma_overlord: {
+    spriteKey: 'boss_magma_overlord',
+    auraColor: 0xff4500,
+    innerAuraColor: 0xfef08a,
+    scale: 1.18
   }
 };
 
@@ -1778,10 +2230,12 @@ export function createBossMesh(nameOrTheme, hpOrName, themeArg, bossTypeArg, bos
   const resolvedType =
     bossType && BOSS_VISUAL_PRESETS[bossType] ? bossType : isWinter ? 'ice' : 'titan';
   const preset = BOSS_VISUAL_PRESETS[resolvedType] || BOSS_VISUAL_PRESETS.titan;
+  const bossScale = preset.scale || 1.0;
 
   // Огромная тёмная контактная тень под ногами босса
   const shadow = new THREE.Mesh(GEO.bossShadow, MAT.bossShadow);
   shadow.position.y = 0.03;
+  shadow.scale.setScalar(bossScale);
   group.add(shadow);
 
   // Яркое пульсирующее кольцо ауры БОССА по архетипу
@@ -1795,6 +2249,7 @@ export function createBossMesh(nameOrTheme, hpOrName, themeArg, bossTypeArg, bos
   });
   const auraRing = new THREE.Mesh(GEO.bossAuraRing, auraMat);
   auraRing.position.y = 0.06;
+  auraRing.scale.setScalar(bossScale);
   group.add(auraRing);
 
   let innerAuraMat = null;
@@ -1809,7 +2264,7 @@ export function createBossMesh(nameOrTheme, hpOrName, themeArg, bossTypeArg, bos
     });
     const innerRing = new THREE.Mesh(GEO.bossAuraRing, innerAuraMat);
     innerRing.position.y = 0.05;
-    innerRing.scale.setScalar(0.76);
+    innerRing.scale.setScalar(0.76 * bossScale);
     group.add(innerRing);
   }
 
@@ -1820,8 +2275,10 @@ export function createBossMesh(nameOrTheme, hpOrName, themeArg, bossTypeArg, bos
     alphaTest: 0.2,
     side: THREE.DoubleSide
   });
+  const baseY = Number((2.85 * bossScale).toFixed(3));
   const spriteMesh = new THREE.Mesh(GEO.bossSprite, spriteMat);
-  spriteMesh.position.y = 2.85;
+  spriteMesh.scale.setScalar(bossScale);
+  spriteMesh.position.y = baseY;
   spriteMesh.rotation.x = -0.54;
   group.add(spriteMesh);
 
@@ -1840,7 +2297,7 @@ export function createBossMesh(nameOrTheme, hpOrName, themeArg, bossTypeArg, bos
     transparent: true
   });
   const barSprite = new THREE.Sprite(barSpriteMat);
-  barSprite.position.set(0, 5.65, 0);
+  barSprite.position.set(0, Number((5.65 * bossScale).toFixed(2)), 0);
   barSprite.scale.set(5.6, 2.1, 1);
   group.add(barSprite);
 
@@ -1854,7 +2311,7 @@ export function createBossMesh(nameOrTheme, hpOrName, themeArg, bossTypeArg, bos
     hitMat: spriteMat,
     spriteMesh,
     auraRing,
-    baseY: 2.85,
+    baseY,
     dispose() {
       auraMat.dispose();
       innerAuraMat?.dispose?.();

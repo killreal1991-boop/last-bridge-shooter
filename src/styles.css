@@ -1202,6 +1202,7 @@ body {
 }
 
 .sector-boss-tag {
+  --boss-accent: #f87171;
   display: inline-flex;
   align-items: center;
   gap: 5px;
@@ -1209,13 +1210,86 @@ body {
   padding: 2px 8px;
   border-radius: 999px;
   background: rgba(239, 68, 68, 0.12);
-  border: 1px solid rgba(248, 113, 113, 0.25);
+  border: 1px solid color-mix(in srgb, var(--boss-accent) 42%, transparent);
 }
 
 .boss-tag-ico {
   width: 12px;
   height: 12px;
-  color: #fca5a5;
+  color: var(--boss-accent);
+  flex-shrink: 0;
+}
+
+.sector-location-pill {
+  --loc-accent: #38bdf8;
+  --loc-bg: rgba(56, 189, 248, 0.12);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  max-width: 100%;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: var(--loc-bg);
+  border: 1px solid color-mix(in srgb, var(--loc-accent) 40%, transparent);
+  font-size: 10px;
+  line-height: 1.25;
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.sector-location-pill[data-theme='highway'] {
+  --loc-accent: #38bdf8;
+  --loc-bg: rgba(56, 189, 248, 0.13);
+}
+
+.sector-location-pill[data-theme='city'] {
+  --loc-accent: #94a3b8;
+  --loc-bg: rgba(148, 163, 184, 0.14);
+}
+
+.sector-location-pill[data-theme='desert'],
+.sector-location-pill[data-theme='sunset'] {
+  --loc-accent: #f59e0b;
+  --loc-bg: rgba(245, 158, 11, 0.14);
+}
+
+.sector-location-pill[data-theme='winter'] {
+  --loc-accent: #67e8f9;
+  --loc-bg: rgba(103, 232, 249, 0.14);
+}
+
+.sector-location-pill[data-theme='volcano'] {
+  --loc-accent: #f97316;
+  --loc-bg: rgba(249, 115, 22, 0.15);
+}
+
+.sector-location-pill[data-theme='cyber'] {
+  --loc-accent: #c084fc;
+  --loc-bg: rgba(192, 132, 252, 0.15);
+}
+
+.loc-pill-ico {
+  font-size: 10.5px;
+  line-height: 1;
+  flex-shrink: 0;
+}
+
+.loc-pill-name {
+  font-weight: 800;
+  color: #f1f5f9;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.loc-pill-sep {
+  color: rgba(148, 163, 184, 0.55);
+  flex-shrink: 0;
+}
+
+.loc-pill-next {
+  font-weight: 700;
+  color: var(--loc-accent);
   flex-shrink: 0;
 }
 

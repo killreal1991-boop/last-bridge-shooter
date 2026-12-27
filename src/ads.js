@@ -10,7 +10,7 @@ export class AdManager {
   constructor(options = {}) {
     this.config = {
       interstitialEveryNRounds: Math.max(1, Math.floor(options.interstitialEveryNRounds || 2)),
-      minLevelForInterstitial: Math.max(1, Math.floor(options.minLevelForInterstitial || 10)),
+      minLevelForInterstitial: Math.max(1, Math.floor(options.minLevelForInterstitial || 30)),
       previewMode: options.previewMode !== undefined ? Boolean(options.previewMode) : true,
       previewDurationSec: Math.max(1, Number(options.previewDurationSec) || 3)
     };
@@ -275,6 +275,7 @@ export class AdManager {
 
 export const adManager = new AdManager({
   interstitialEveryNRounds: 2,
+  minLevelForInterstitial: 30,
   previewMode: true
 });
 

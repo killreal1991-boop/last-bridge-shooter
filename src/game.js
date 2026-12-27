@@ -37,7 +37,7 @@ const GATE_TICK_DAMAGE = 2.5;
 const DEFAULT_BRIDGE_SEG_LEN = 24;
 const HELI_DURATION = 12.0;
 
-const ENEMY_TYPES = ['raider', 'shield', 'runner'];
+const ENEMY_TYPES = ['raider', 'shield', 'runner', 'cyber', 'desert', 'lava'];
 const ENEMY_TYPE_CONFIG = {
   raider: {
     spriteKey: 'enemy_red',
@@ -68,14 +68,60 @@ const ENEMY_TYPE_CONFIG = {
     shadowScale: 0.88,
     hitRadiusX: 0.58,
     bobSpeed: 17
+  },
+  cyber: {
+    spriteKey: 'enemy_cyber',
+    size: 1.62,
+    baseY: 0.81,
+    speedMult: 1.06,
+    hpMult: 1.08,
+    mixedHpMult: 1.08,
+    shadowScale: 1.04,
+    hitRadiusX: 0.64,
+    bobSpeed: 14
+  },
+  desert: {
+    spriteKey: 'enemy_desert',
+    size: 1.54,
+    baseY: 0.77,
+    speedMult: 1.1,
+    hpMult: 0.95,
+    mixedHpMult: 0.95,
+    shadowScale: 0.98,
+    hitRadiusX: 0.62,
+    bobSpeed: 15
+  },
+  lava: {
+    spriteKey: 'enemy_lava',
+    size: 1.74,
+    baseY: 0.87,
+    speedMult: 0.92,
+    hpMult: 1.28,
+    mixedHpMult: 1.28,
+    shadowScale: 1.14,
+    hitRadiusX: 0.68,
+    bobSpeed: 11
   }
+};
+
+const BIOME_MIXED_ENEMIES = {
+  highway: { front: 'shield', mid: 'raider', back: 'runner' },
+  winter: { front: 'shield', mid: 'raider', back: 'runner' },
+  city: { front: 'shield', mid: 'cyber', back: 'raider' },
+  desert: { front: 'raider', mid: 'desert', back: 'runner' },
+  sunset: { front: 'raider', mid: 'desert', back: 'runner' },
+  volcano: { front: 'shield', mid: 'lava', back: 'raider' },
+  cyber: { front: 'lava', mid: 'cyber', back: 'runner' }
 };
 
 const BOSS_BASE_SPEED = {
   titan: 2.6,
   ice: 2.45,
   mech: 2.35,
-  general: 2.75
+  general: 2.75,
+  urban_juggernaut: 2.4,
+  sand_scorpion: 2.8,
+  magma_overlord: 2.5
 };
 
 export class GameEngine {
@@ -591,12 +637,24 @@ export class GameEngine {
 
   _applyTheme(theme) {
     this.theme = theme || THEMES.highway;
+    const themeId = this.theme.id || 'highway';
     const skyColor = new THREE.Color(this.theme.sky);
     const fogColor = new THREE.Color(this.theme.fog);
 
     this.scene.background = skyColor;
-    // Лёгкая атмосферная дымка только на горизонте: океан и мост остаются сочными и контрастными
-    const fogDensity = this.theme.isWinter ? 0.0014 : 0.0016;
+    // Лёгкая атмосферная дымка только на горизонте: палуба и силуэты остаются контрастными
+    let fogDensity = 0.0016;
+    if (themeId === 'winter' || this.theme.isWinter) {
+      fogDensity = 0.0014;
+    } else if (themeId === 'city') {
+      fogDensity = 0.0019;
+    } else if (themeId === 'desert' || themeId === 'sunset') {
+      fogDensity = 0.0020;
+    } else if (themeId === 'volcano') {
+      fogDensity = 0.0022;
+    } else if (themeId === 'cyber') {
+      fogDensity = 0.0021;
+    }
     this.scene.fog = new THREE.FogExp2(fogColor, fogDensity);
 
     const skyTex = createSkyDomeTexture(this.theme);
@@ -617,18 +675,61 @@ export class GameEngine {
       this.skyDome.material.needsUpdate = true;
     }
 
-    if (this.theme.id === 'highway') {
+    let rimColor = 0xbae6fd;
+    let rimIntensity = 0.48;
+
+    if (themeId === 'highway') {
       this.ambientLight.color.setHex(0xdceeff);
       this.ambientLight.groundColor.setHex(0x5c7c99);
       this.sunLight.color.setHex(0xfff4e0);
       this.ambientLight.intensity = 0.78;
       this.sunLight.intensity = 1.68;
-    } else if (this.theme.isWinter) {
+      rimColor = 0xbae6fd;
+      rimIntensity = 0.48;
+    } else if (themeId === 'winter' || this.theme.isWinter) {
       this.ambientLight.color.setHex(0xe2f2ff);
       this.ambientLight.groundColor.setHex(0x7398b8);
       this.sunLight.color.setHex(0xf8fbff);
       this.ambientLight.intensity = 0.72;
       this.sunLight.intensity = 1.54;
+      rimColor = 0xe0f2fe;
+      rimIntensity = 0.52;
+    } else if (themeId === 'city') {
+      // Сумеречный мегаполис: холодный синеватый амбиент + тёплый отблеск фонарей
+      this.ambientLight.color.setHex(0x93c5fd);
+      this.ambientLight.groundColor.setHex(0x334155);
+      this.sunLight.color.setHex(0xfde68a);
+      this.ambientLight.intensity = 0.74;
+      this.sunLight.intensity = 1.56;
+      rimColor = 0xfbbf24;
+      rimIntensity = 0.58;
+    } else if (themeId === 'desert' || themeId === 'sunset') {
+      // Пустынный каньон: золотое солнце, тёплый терракотово-янтарный контровой свет
+      this.ambientLight.color.setHex(0xffedd5);
+      this.ambientLight.groundColor.setHex(0x92400e);
+      this.sunLight.color.setHex(0xfdba74);
+      this.ambientLight.intensity = 0.80;
+      this.sunLight.intensity = 1.78;
+      rimColor = 0xfb923c;
+      rimIntensity = 0.56;
+    } else if (themeId === 'volcano') {
+      // Вулканический кряж: огненный оранжево-красный контровой свет и жаркое солнце
+      this.ambientLight.color.setHex(0xfca5a5);
+      this.ambientLight.groundColor.setHex(0x450a0a);
+      this.sunLight.color.setHex(0xfb923c);
+      this.ambientLight.intensity = 0.68;
+      this.sunLight.intensity = 1.62;
+      rimColor = 0xf97316;
+      rimIntensity = 0.78;
+    } else if (themeId === 'cyber') {
+      // Кибер-Цитадель: цианово-фиолетовый амбиент + неоновый циановый контровой свет
+      this.ambientLight.color.setHex(0xa5f3fc);
+      this.ambientLight.groundColor.setHex(0x312e81);
+      this.sunLight.color.setHex(0x818cf8);
+      this.ambientLight.intensity = 0.72;
+      this.sunLight.intensity = 1.52;
+      rimColor = 0x22d3ee;
+      rimIntensity = 0.82;
     } else {
       this.ambientLight.color.setHex(this.theme.ambient || 0xffedd5);
       this.ambientLight.groundColor.setHex(0x6b4c56);
@@ -638,7 +739,8 @@ export class GameEngine {
     }
 
     if (this.rimLight) {
-      this.rimLight.color.setHex(this.theme.isWinter ? 0xe0f2fe : 0xbae6fd);
+      this.rimLight.color.setHex(rimColor);
+      this.rimLight.intensity = rimIntensity;
     }
 
     if (this.oceanMesh) {
@@ -651,7 +753,27 @@ export class GameEngine {
     updateOcean(this.oceanMesh, this.elapsed, this.playerZ);
     this.scene.add(this.oceanMesh);
 
-    this.snowPoints.visible = Boolean(this.theme.isWinter);
+    if (this.snowPoints) {
+      const snowMat = this.snowPoints.material;
+      if (this.theme.isWinter || themeId === 'winter') {
+        this.snowPoints.visible = true;
+        snowMat.color.setHex(0xffffff);
+        snowMat.opacity = 0.48;
+        snowMat.size = 0.14;
+      } else if (themeId === 'volcano') {
+        this.snowPoints.visible = true;
+        snowMat.color.setHex(0xf97316);
+        snowMat.opacity = 0.55;
+        snowMat.size = 0.15;
+      } else if (themeId === 'cyber') {
+        this.snowPoints.visible = true;
+        snowMat.color.setHex(0x22d3ee);
+        snowMat.opacity = 0.42;
+        snowMat.size = 0.12;
+      } else {
+        this.snowPoints.visible = false;
+      }
+    }
   }
 
   _clearGroup(group) {
@@ -787,7 +909,8 @@ export class GameEngine {
     this.bridgeSegLen = segLen;
 
     const startZ = 24;
-    const targetSpan = isEndless ? segLen * 8 : totalLength + 120;
+    const safeLength = Math.max(180, Number(totalLength) || 285);
+    const targetSpan = isEndless ? segLen * 8 : safeLength + startZ + 220;
     const count = Math.max(8, Math.ceil(targetSpan / segLen) + 1);
 
     for (let i = 0; i < count; i++) {
@@ -1447,6 +1570,7 @@ export class GameEngine {
     const rowStep = Math.max(0.62, Math.min(1.02, (depth || rows * 0.85) / rows));
     const isMixed = enemyType === 'mixed';
     const fixedType = ENEMY_TYPE_CONFIG[enemyType] ? enemyType : 'raider';
+    const mixProfile = BIOME_MIXED_ENEMIES[this.theme?.id] || BIOME_MIXED_ENEMIES.highway;
     const baseHp = Math.max(1, hp || 5);
 
     for (let i = 0; i < clampedCount; i++) {
@@ -1462,18 +1586,18 @@ export class GameEngine {
       if (isMixed) {
         const rowFrac = rows > 1 ? row / rows : 0.5;
         if (rowFrac < 0.25) {
-          type = 'shield';
+          type = mixProfile.front;
         } else if (rowFrac >= 0.75) {
-          type = 'runner';
+          type = mixProfile.back;
         } else {
-          type = 'raider';
+          type = mixProfile.mid;
         }
       }
 
       const typeCfg = ENEMY_TYPE_CONFIG[type] || ENEMY_TYPE_CONFIG.raider;
       const enemyHp = isMixed
-        ? Math.max(1, Math.round(baseHp * typeCfg.mixedHpMult))
-        : baseHp;
+        ? Math.max(1, Math.round(baseHp * (typeCfg.mixedHpMult ?? typeCfg.hpMult ?? 1.0)))
+        : Math.max(1, Math.round(baseHp * (typeCfg.hpMult ?? 1.0)));
 
       this.enemies.push({
         type,
@@ -1488,6 +1612,15 @@ export class GameEngine {
         alive: true
       });
     }
+  }
+
+  _getDefaultBossType() {
+    const themeId = this.theme?.id || 'highway';
+    if (themeId === 'winter' || this.theme?.isWinter) return 'ice';
+    if (themeId === 'city') return 'urban_juggernaut';
+    if (themeId === 'desert' || themeId === 'sunset') return 'sand_scorpion';
+    if (themeId === 'volcano' || themeId === 'cyber') return 'magma_overlord';
+    return 'titan';
   }
 
   _spawnLevelShots(shots) {
@@ -1595,7 +1728,7 @@ export class GameEngine {
                 : 0;
         const bossHp = shot.bossHp ?? shot.hp ?? 200;
         const bossName = shot.bossName || shot.name || 'МИНИ-БОСС';
-        const bossType = shot.bossType || (this.theme?.isWinter ? 'ice' : 'titan');
+        const bossType = shot.bossType || this._getDefaultBossType();
         const bossSubtitle = shot.bossSubtitle || '';
         const mbMesh = createBossMesh(bossName, bossHp, this.theme, bossType, bossSubtitle);
         mbMesh.position.set(laneX, 0, shot.z);
@@ -1650,7 +1783,7 @@ export class GameEngine {
       } else if (shot.type === 'boss') {
         const bossName = shot.name || 'БОСС';
         const bossHp = shot.hp || 380;
-        const bossType = shot.bossType || (this.theme?.isWinter ? 'ice' : 'titan');
+        const bossType = shot.bossType || this._getDefaultBossType();
         const bossSubtitle = shot.bossSubtitle || '';
         const maxPhases = Math.max(1, shot.bossPhases || 1);
         const bossMesh = createBossMesh(bossName, bossHp, this.theme, bossType, bossSubtitle);
@@ -3439,7 +3572,10 @@ export class GameEngine {
     if (!shadowInst || !spriteMap) return;
 
     let shadowIdx = 0;
-    const counts = { raider: 0, shield: 0, runner: 0 };
+    const counts = {};
+    for (const type of ENEMY_TYPES) {
+      counts[type] = 0;
+    }
     const zMin = this.playerZ - 100;
     const zMax = this.playerZ + 16;
 
@@ -3454,7 +3590,16 @@ export class GameEngine {
 
       const phase = this.elapsed * cfg.bobSpeed + e.phase;
       const swing = Math.sin(phase);
-      const bounce = Math.abs(swing) * (type === 'runner' ? 0.17 : type === 'shield' ? 0.10 : 0.14);
+      const bounceAmp =
+        type === 'runner'
+          ? 0.17
+          : type === 'shield' || type === 'lava'
+            ? 0.10
+            : type === 'desert'
+              ? 0.15
+              : 0.14;
+      const swayAmp = type === 'shield' || type === 'lava' ? 0.07 : 0.12;
+      const bounce = Math.abs(swing) * bounceAmp;
       const isFlash = e.flashTimer > 0;
 
       // Тень под ногами (масштабируется под архетип)
@@ -3468,7 +3613,7 @@ export class GameEngine {
       // 2.5D-спрайт в своём InstancedMesh-пуле
       const spriteInst = spriteMap[type];
       dummy.position.set(e.x, cfg.baseY + bounce, e.z);
-      dummy.rotation.set(-0.56, 0, swing * (type === 'shield' ? 0.07 : 0.12));
+      dummy.rotation.set(-0.56, 0, swing * swayAmp);
       dummy.scale.set(1, 1, 1);
       dummy.updateMatrix();
       spriteInst.setMatrixAt(typeIdx, dummy.matrix);
@@ -3910,6 +4055,44 @@ export class GameEngine {
         '#38bdf8'
       );
       boss.speedMult = isPhase2 ? 1.52 : 1.32;
+    } else if (type === 'urban_juggernaut') {
+      if (hitMat) hitMat.color.setRGB(1.85, 2.05, isPhase2 ? 2.6 : 2.3);
+      this.effects.spawnRing({ x: boss.x, y: 0.25, z: boss.z }, 0x38bdf8, isPhase2 ? 6.4 : 5.2);
+      this.effects.spawnBurst(pos, 0x94a3b8, isPhase2 ? 30 : 22, isPhase2 ? 10.2 : 9.0);
+      this.effects.spawnBurst({ x: boss.x, y: 2.0, z: boss.z }, 0xfacc15, isPhase2 ? 20 : 14, 8.6);
+      this.callbacks.onBanner?.(
+        isPhase2 ? '⚡ ФАЗА 2: ДЖАГГЕРНАУТ — ПОЛНЫЙ ШТУРМ!' : '🛡️ УРБАН-ДЖАГГЕРНАУТ: КИБЕР-ОТРЯД!',
+        '#38bdf8'
+      );
+      const cyberCount = isPhase2 ? 12 : 8;
+      const cyberHp = Math.max(5, Math.round(boss.maxHp * (isPhase2 ? 0.020 : 0.016)));
+      this._spawnEnemyCluster(cyberCount, boss.z + 2.3, boss.x, 2.75, 2.4, cyberHp, 'cyber');
+      boss.speedMult = isPhase2 ? 1.32 : 1.18;
+    } else if (type === 'sand_scorpion') {
+      if (hitMat) hitMat.color.setRGB(isPhase2 ? 2.5 : 2.2, isPhase2 ? 1.65 : 1.75, 0.45);
+      this.effects.spawnRing({ x: boss.x, y: 0.25, z: boss.z }, 0xf59e0b, isPhase2 ? 6.4 : 5.2);
+      this.effects.spawnBurst(pos, 0xfdba74, isPhase2 ? 34 : 24, isPhase2 ? 10.6 : 9.4);
+      this.callbacks.onBanner?.(
+        isPhase2 ? '🔥 ФАЗА 2: СКОРПИОН — РОЙ ПУСТЫНИ!' : '🦂 ПЕСЧАНЫЙ СКОРПИОН: ПЕСЧАНЫЙ ШКВАЛ!',
+        '#f59e0b'
+      );
+      const desertCount = isPhase2 ? 14 : 10;
+      const desertHp = Math.max(4, Math.round(boss.maxHp * (isPhase2 ? 0.017 : 0.013)));
+      this._spawnEnemyCluster(desertCount, boss.z + 2.2, boss.x, 2.9, 2.8, desertHp, 'desert');
+      boss.speedMult = isPhase2 ? 1.45 : 1.28;
+    } else if (type === 'magma_overlord') {
+      if (hitMat) hitMat.color.setRGB(isPhase2 ? 2.7 : 2.4, isPhase2 ? 0.75 : 0.9, 0.25);
+      this.effects.spawnRing({ x: boss.x, y: 0.25, z: boss.z }, 0xf97316, isPhase2 ? 6.8 : 5.6);
+      this.effects.spawnBurst(pos, 0xef4444, isPhase2 ? 34 : 24, isPhase2 ? 11.0 : 9.8);
+      this.effects.spawnBurst({ x: boss.x, y: 2.1, z: boss.z }, 0xf97316, isPhase2 ? 26 : 18, 9.2);
+      this.callbacks.onBanner?.(
+        isPhase2 ? '🔥 ФАЗА 2: ВЛАДЫКА — ОГНЕННЫЙ ЛЕГИОН!' : '🌋 МАГМОВЫЙ ВЛАДЫКА: ИЗВЕРЖЕНИЕ!',
+        '#f97316'
+      );
+      const lavaCount = isPhase2 ? 10 : 7;
+      const lavaHp = Math.max(6, Math.round(boss.maxHp * (isPhase2 ? 0.025 : 0.020)));
+      this._spawnEnemyCluster(lavaCount, boss.z + 2.4, boss.x, 2.65, 2.2, lavaHp, 'lava');
+      boss.speedMult = isPhase2 ? 1.38 : 1.22;
     } else {
       if (hitMat) hitMat.color.setRGB(isPhase2 ? 2.6 : 2.2, 0.45, 0.45);
       this.effects.spawnRing({ x: boss.x, y: 0.25, z: boss.z }, 0xef4444, isPhase2 ? 6.4 : 5.2);
@@ -4376,11 +4559,21 @@ export class GameEngine {
     this.snowPoints.position.set(0, 0, this.playerZ - 16);
     const attr = this.snowPoints.geometry.getAttribute('position');
     const arr = attr.array;
+    const themeId = this.theme?.id;
+    const isEmber = themeId === 'volcano';
+    const isCyber = themeId === 'cyber';
     for (let i = 0; i < arr.length; i += 3) {
-      arr[i] += Math.sin(this.elapsed + i) * 0.6 * dt;
-      arr[i + 1] -= 3.6 * dt;
-      if (arr[i + 1] < 0) {
-        arr[i + 1] = 14;
+      arr[i] += Math.sin(this.elapsed + i) * (isEmber ? 0.9 : 0.6) * dt;
+      if (isEmber) {
+        arr[i + 1] += 2.4 * dt;
+        if (arr[i + 1] > 14.5) {
+          arr[i + 1] = 0.4;
+        }
+      } else {
+        arr[i + 1] -= (isCyber ? 1.8 : 3.6) * dt;
+        if (arr[i + 1] < 0) {
+          arr[i + 1] = 14;
+        }
       }
     }
     attr.needsUpdate = true;

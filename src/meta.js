@@ -40,6 +40,46 @@ export const LORE_CHAPTERS = [
     brief: 'Решающий рубеж 2049 года. Разгроми флагманских Титанов «Алого Шторма» и сохрани связь между крепостями.',
     story:
       'Впереди — последний нетронутый пролёт, ведущий к главному куполу выживших. Сюда Красный Синдикат стянул элитные полки и лучших Титанов. Отступать некуда: за твоей спиной — миллионы жителей крепостей. Доведи отряд до конца дамбы и докажи, что Океанские Дамбы принадлежат «Синим Акулам».'
+  },
+  {
+    level: 31,
+    sector: 'СЕКТОР 06 · РАЗРУШЕННЫЙ МЕГАПОЛИС',
+    title: 'Эхо бетонных джунглей',
+    brief: 'Дамба вывела отряд в затопленный мегаполис. Прорвись через кварталы небоскрёбов и кибер-заслоны.',
+    story:
+      'За тридцатым пролётом океан отступает перед остовами старого мегаполиса. В руинах делового центра Синдикат развернул заводы кибер-пехоты и тяжёлых городских джаггернаутов. Узкие проспекты превратились в арену непрерывных боёв за контроль над энергосетями.'
+  },
+  {
+    level: 61,
+    sector: 'СЕКТОР 07 · ПУСТЫННЫЙ КАНЬОН',
+    title: 'Пыль Красного Хребта',
+    brief: 'Трасса уходит в выжженный каньон. Останови пустынных рейдеров и бронированных скорпионов.',
+    story:
+      'За чертой мегаполиса раскинулись сухие русла и каньоны Красного Хребта. Здесь Синдикат добывает редкие сплавы под охраной быстрых пустынных отрядов и механических скорпионов. Песчаные бури скрывают засады, но мощь закалённого отряда пробьёт любую оборону.'
+  },
+  {
+    level: 91,
+    sector: 'СЕКТОР 08 · АРКТИЧЕСКАЯ ТРАССА',
+    title: 'Вечная мерзлота',
+    brief: 'Северный перевал скован льдом. Сразись с крио-легионами и ледяными колоссами.',
+    story:
+      'Арктическая трасса ведёт к полярным станциям связи. В лютую метель броня врага покрывается крио-пластинами, а на перехват выходят ледяные колоссы. Держи темп огня и собирай подкрепления, чтобы пробить ледяной щит Синдиката.'
+  },
+  {
+    level: 121,
+    sector: 'СЕКТОР 09 · ВУЛКАНИЧЕСКИЙ КРЯЖ',
+    title: 'Сердце магмы',
+    brief: 'Геотермальные разломы питают кузницы врага. Погаси натиск лавовых штурмовиков и Магмовых владык.',
+    story:
+      'У подножия действующих вулканов Синдикат построил главные плавильни титановой брони. Раскалённые потоки подступают прямо к трассе, а навстречу идут лавовые бойцы под предводительством Магмовых владык. Прорви огненный рубеж и лиши врага тяжёлого производства.'
+  },
+  {
+    level: 151,
+    sector: 'СЕКТОР 10 · КИБЕР-ЦИТАДЕЛЬ',
+    title: 'Протокол «Омега»',
+    brief: 'Неоновая цитадель — мозговой центр Синдиката. Сокруши элиту кибер-гвардии и открой путь к бесконечному фронтиру.',
+    story:
+      'Сияющие башни Кибер-Цитадели управляют орбитальными ретрансляторами по всему миру. Здесь сосредоточены лучшие технологии и элитные титаны Синдиката. Каждая победа в цитадели открывает новый виток кампании через все шесть регионов планеты.'
   }
 ];
 
@@ -166,7 +206,7 @@ export const RUN_PERKS = [
 
 function computeDamageCurve(level) {
   const safeLevel = Math.max(0, Math.floor(level));
-  return 1 + safeLevel * 0.16 + Math.pow(safeLevel, 1.35) * 0.035;
+  return 1 + safeLevel * 0.18 + Math.pow(safeLevel, 1.45) * 0.04;
 }
 
 export const UPGRADE_DEFS = [
@@ -175,7 +215,7 @@ export const UPGRADE_DEFS = [
     name: 'Отряд',
     icon: '👥',
     iconKey: 'squad',
-    maxLevel: 1000,
+    maxLevel: 10000,
     baseCost: 85,
     growth: 1.24,
     formatValue: (level) =>
@@ -186,7 +226,7 @@ export const UPGRADE_DEFS = [
     name: 'Калибр',
     icon: '💥',
     iconKey: 'damage',
-    maxLevel: 1000,
+    maxLevel: 10000,
     baseCost: 75,
     growth: 1.19,
     formatValue: (level) => {
@@ -194,7 +234,7 @@ export const UPGRADE_DEFS = [
       if (mult < 10) {
         return `+${Math.round((mult - 1) * 100)}%`;
       }
-      return `×${mult.toFixed(1)}`;
+      return `×${formatBigNumber(mult)}`;
     }
   },
   {
@@ -202,7 +242,7 @@ export const UPGRADE_DEFS = [
     name: 'Темп огня',
     icon: '⚡',
     iconKey: 'fireRate',
-    maxLevel: 1000,
+    maxLevel: 10000,
     baseCost: 90,
     growth: 1.21,
     formatValue: (level) =>
@@ -213,7 +253,7 @@ export const UPGRADE_DEFS = [
     name: 'Крит-удар',
     icon: '🎯',
     iconKey: 'crit',
-    maxLevel: 1000,
+    maxLevel: 10000,
     baseCost: 100,
     growth: 1.22,
     formatValue: (level) => {
@@ -227,7 +267,7 @@ export const UPGRADE_DEFS = [
     name: 'Бронежилет',
     icon: '🛡️',
     iconKey: 'armor',
-    maxLevel: 1000,
+    maxLevel: 10000,
     baseCost: 95,
     growth: 1.22,
     formatValue: (level) =>
@@ -240,7 +280,7 @@ export const UPGRADE_DEFS = [
     name: 'Трофеи',
     icon: '🪙',
     iconKey: 'income',
-    maxLevel: 1000,
+    maxLevel: 10000,
     baseCost: 110,
     growth: 1.23,
     formatValue: (level) => `+${level * 12}%`
@@ -258,7 +298,7 @@ export const OUTPOST_BUILDINGS = [
     iconKey: 'hq',
     pinX: 50,
     pinY: 22,
-    maxLevel: 100,
+    maxLevel: 1000,
     baseCoinCost: 90,
     baseBpCost: 2,
     desc: '+8% к общему урону отряда за уровень',
@@ -271,7 +311,7 @@ export const OUTPOST_BUILDINGS = [
     iconKey: 'barracks',
     pinX: 21,
     pinY: 38,
-    maxLevel: 100,
+    maxLevel: 1000,
     baseCoinCost: 110,
     baseBpCost: 2,
     desc: '+1 стартовый боец каждые 4 ур. (до +8) и +5% к мощи отряда/ур.',
@@ -284,7 +324,7 @@ export const OUTPOST_BUILDINGS = [
     iconKey: 'factory',
     pinX: 77,
     pinY: 42,
-    maxLevel: 100,
+    maxLevel: 1000,
     baseCoinCost: 120,
     baseBpCost: 2,
     desc: '+7% к урону оружия и +0.04× к крит-множителю за уровень',
@@ -297,7 +337,7 @@ export const OUTPOST_BUILDINGS = [
     iconKey: 'hangar',
     pinX: 27,
     pinY: 60,
-    maxLevel: 100,
+    maxLevel: 1000,
     baseCoinCost: 130,
     baseBpCost: 3,
     desc: '+18% к урону и длительности вертолётов и бипланов за уровень',
@@ -310,7 +350,7 @@ export const OUTPOST_BUILDINGS = [
     iconKey: 'reactor',
     pinX: 79,
     pinY: 60,
-    maxLevel: 100,
+    maxLevel: 1000,
     baseCoinCost: 125,
     baseBpCost: 3,
     desc: '+7% к скорости заряда Перегрузки и +0.25с длительности за уровень',
@@ -323,7 +363,7 @@ export const OUTPOST_BUILDINGS = [
     iconKey: 'depot',
     pinX: 64,
     pinY: 75,
-    maxLevel: 100,
+    maxLevel: 1000,
     baseCoinCost: 100,
     baseBpCost: 2,
     desc: '+20% к доходу AFK-Патруля и +20 мин к вместимости (до 24ч)',
@@ -356,7 +396,7 @@ export const HERO_DEFS = [
     skill: '+12% урона отряда, сдвоенная очередь',
     baseDamageBonus: 0.12,
     perLevelDamage: 0.04,
-    maxLevel: 100
+    maxLevel: 1000
   },
   {
     id: 'pyro',
@@ -374,7 +414,7 @@ export const HERO_DEFS = [
     skill: 'Огненный залп по площади (AoE ×2.2)',
     baseDamageBonus: 0.18,
     perLevelDamage: 0.05,
-    maxLevel: 100
+    maxLevel: 1000
   },
   {
     id: 'sniper',
@@ -392,7 +432,7 @@ export const HERO_DEFS = [
     skill: 'Пробивной выстрел сквозь щиты (×3.5 по боссам)',
     baseDamageBonus: 0.24,
     perLevelDamage: 0.06,
-    maxLevel: 100
+    maxLevel: 1000
   },
   {
     id: 'frost',
@@ -410,7 +450,7 @@ export const HERO_DEFS = [
     skill: 'Крио-импульс замедляет врагов и босса на 30%',
     baseDamageBonus: 0.28,
     perLevelDamage: 0.07,
-    maxLevel: 100
+    maxLevel: 1000
   },
   {
     id: 'titan_mech',
@@ -428,7 +468,7 @@ export const HERO_DEFS = [
     skill: 'Залп 6 разрывных ракет по боссу (×5.0) каждые 2.1с',
     baseDamageBonus: 0.55,
     perLevelDamage: 0.10,
-    maxLevel: 100
+    maxLevel: 1000
   },
   {
     id: 'valkyrie',
@@ -447,7 +487,7 @@ export const HERO_DEFS = [
     skill: 'Цепная молния по 5 врагам (×3.8) + +15% скорострельности отряда',
     baseDamageBonus: 0.65,
     perLevelDamage: 0.11,
-    maxLevel: 100
+    maxLevel: 1000
   },
   {
     id: 'omega_zero',
@@ -465,7 +505,7 @@ export const HERO_DEFS = [
     skill: 'Орбитальный луч аннигиляции через весь мост (×8.0 по боссам)',
     baseDamageBonus: 1.10,
     perLevelDamage: 0.16,
-    maxLevel: 100
+    maxLevel: 1000
   },
   {
     id: 'leviathan_prime',
@@ -484,7 +524,7 @@ export const HERO_DEFS = [
     skill: 'Грави-вихрь (×6.5 AoE) + замедление босса 45% + +12% брони',
     baseDamageBonus: 1.35,
     perLevelDamage: 0.18,
-    maxLevel: 100
+    maxLevel: 1000
   }
 ];
 
@@ -810,15 +850,15 @@ export function ensureMetaFields(save) {
   }
   target.levelStars = cleanStars;
 
-  // База (Аванпост): 6 зданий без таймеров, до 100 уровня
+  // База (Аванпост): 6 зданий без таймеров, до 1000 уровня
   const rawOutpost = target.outpost && typeof target.outpost === 'object' ? target.outpost : {};
   target.outpost = {
-    hq: Math.min(100, Math.max(1, toNonNegInt(rawOutpost.hq, 1))),
-    barracks: Math.min(100, toNonNegInt(rawOutpost.barracks, 0)),
-    factory: Math.min(100, toNonNegInt(rawOutpost.factory, 0)),
-    hangar: Math.min(100, toNonNegInt(rawOutpost.hangar, 0)),
-    reactor: Math.min(100, toNonNegInt(rawOutpost.reactor, 0)),
-    depot: Math.min(100, toNonNegInt(rawOutpost.depot, 0))
+    hq: Math.min(1000, Math.max(1, toNonNegInt(rawOutpost.hq, 1))),
+    barracks: Math.min(1000, toNonNegInt(rawOutpost.barracks, 0)),
+    factory: Math.min(1000, toNonNegInt(rawOutpost.factory, 0)),
+    hangar: Math.min(1000, toNonNegInt(rawOutpost.hangar, 0)),
+    reactor: Math.min(1000, toNonNegInt(rawOutpost.reactor, 0)),
+    depot: Math.min(1000, toNonNegInt(rawOutpost.depot, 0))
   };
 
   // Герои отряда
@@ -902,7 +942,7 @@ export function getUpgradeInfo(save, key) {
       rawCost = def.baseCost * Math.pow(def.growth, level);
     } else {
       const costAt25 = def.baseCost * Math.pow(def.growth, 25);
-      rawCost = costAt25 * Math.pow((level + 5) / 30, 2.35);
+      rawCost = costAt25 * Math.pow(1 + (level - 25) * 0.085, 2.3);
     }
     cost =
       !Number.isFinite(rawCost) || rawCost >= Number.MAX_SAFE_INTEGER
@@ -1719,16 +1759,16 @@ export function getTotalPower(save) {
 }
 
 const EARLY_RECOMMENDED_POWER = [
-  360,
-  720,
-  1420,
-  2550,
-  4150,
-  6400,
-  9200,
-  12800,
-  17200,
-  22500
+  320,
+  620,
+  1150,
+  1950,
+  3100,
+  4600,
+  6500,
+  8900,
+  11800,
+  15200
 ];
 
 export function getRecommendedPower(levelId) {
@@ -1736,12 +1776,12 @@ export function getRecommendedPower(levelId) {
   const basePower =
     safeLevel <= EARLY_RECOMMENDED_POWER.length
       ? EARLY_RECOMMENDED_POWER[safeLevel - 1]
-      : 22500 * Math.pow(safeLevel / 10, 2.9);
+      : 15200 * Math.pow(safeLevel / 10, 2.25);
 
   const bossHardMult = getBossHardMultiplier(safeLevel);
-  const hardScale = safeLevel >= 6 ? Math.pow(bossHardMult, 1.25) : 1.0;
+  const hardScale = safeLevel >= 6 ? Math.pow(bossHardMult, 0.85) : 1.0;
   const raw = basePower * hardScale;
-  if (!Number.isFinite(raw)) return Number.MAX_SAFE_INTEGER;
+  if (!Number.isFinite(raw) || raw >= Number.MAX_SAFE_INTEGER) return Number.MAX_SAFE_INTEGER;
   return Math.round(raw);
 }
 

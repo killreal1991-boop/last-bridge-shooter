@@ -27,7 +27,27 @@ import {
   getRaidInfo,
   getNextRecommendedAction
 } from './meta.js';
-import { getLevelPreviewInfo, getLevelHardTier } from './levels.js';
+import { getLevelPreviewInfo, getLevelHardTier, getLocationName, MAX_LEVEL } from './levels.js';
+
+const LOCATION_THEME_META = {
+  highway: { icon: '🌉', label: 'Океанский мост' },
+  city: { icon: '🏙', label: 'Разрушенный мегаполис' },
+  desert: { icon: '🏜', label: 'Пустынный каньон' },
+  winter: { icon: '❄️', label: 'Арктическая трасса' },
+  volcano: { icon: '🌋', label: 'Вулканический кряж' },
+  cyber: { icon: '⚡', label: 'Кибер-Цитадель' },
+  sunset: { icon: '🏜', label: 'Пустынный каньон' }
+};
+
+const BOSS_TYPE_META = {
+  titan: { subtitle: 'Штурмовой титан', accent: '#f87171' },
+  ice: { subtitle: 'Крио-колосс', accent: '#38bdf8' },
+  mech: { subtitle: 'Огненный мех', accent: '#fb923c' },
+  general: { subtitle: 'Командир Синдиката', accent: '#f43f5e' },
+  urban_juggernaut: { subtitle: 'Городской джаггернаут', accent: '#94a3b8' },
+  sand_scorpion: { subtitle: 'Пустынный скорпион', accent: '#fbbf24' },
+  magma_overlord: { subtitle: 'Магмовый владыка', accent: '#f97316' }
+};
 
 const SHARED_SVG_DEFS = `
   <svg class="ui-svg-defs" width="0" height="0" aria-hidden="true" focusable="false">
@@ -532,9 +552,15 @@ export class GameUI {
                   <span class="sector-title" data-el="menu-level-label">УР. 1 · Морская дамба</span>
                   <span class="sector-stars" data-el="menu-level-stars">${renderStarsHtml(0, 3)}</span>
                 </div>
+                <div class="sector-location-pill" data-el="menu-location-pill" data-theme="highway">
+                  <span class="loc-pill-ico" data-el="menu-location-ico">🌉</span>
+                  <span class="loc-pill-name" data-el="menu-location-name">Океанский мост</span>
+                  <span class="loc-pill-sep">·</span>
+                  <span class="loc-pill-next" data-el="menu-location-next">новая через 30 ур.</span>
+                </div>
                 <div class="sector-tags-row">
                   <span class="hard-tier-badge hidden" data-el="menu-hard-badge"></span>
-                  <div class="sector-boss-tag">
+                  <div class="sector-boss-tag" data-el="menu-boss-pill">
                     <span class="boss-tag-ico">${ICONS.skull}</span>
                     <span class="boss-tag-text" data-el="menu-boss-tag">БОСС: МОРСКОЙ ТИТАН · Штурмовой титан</span>
                   </div>
@@ -835,7 +861,12 @@ export class GameUI {
       menuPower: q('[data-el="menu-power"]'),
       menuLevelLabel: q('[data-el="menu-level-label"]'),
       menuLevelStars: q('[data-el="menu-level-stars"]'),
+      menuLocationPill: q('[data-el="menu-location-pill"]'),
+      menuLocationIco: q('[data-el="menu-location-ico"]'),
+      menuLocationName: q('[data-el="menu-location-name"]'),
+      menuLocationNext: q('[data-el="menu-location-next"]'),
       menuHardBadge: q('[data-el="menu-hard-badge"]'),
+      menuBossPill: q('[data-el="menu-boss-pill"]'),
       menuBossTag: q('[data-el="menu-boss-tag"]'),
       battleMixPill: q('[data-el="battle-mix-pill"]'),
 
@@ -1738,7 +1769,7 @@ export class GameUI {
 
     this.currentMenuLevel = save.level;
     const unlocked = Math.max(save.unlockedLevel || 1, save.bestLevel || 1, save.level || 1);
-    this.maxSelectableLevel = Math.min(1000, Math.max(4, unlocked));
+    this.maxSelectableLevel = Math.min(MAX_LEVEL, Math.max(4, unlocked));
 
     const rank = state.rank || getRankInfo(save.xp || 0);
     const dailyReady = typeof state.dailyReady === 'boolean' ? state.dailyReady : canClaimDaily(save);
@@ -1759,10 +1790,40 @@ export class GameUI {
     const computedPower = typeof power === 'number' ? power : getPlayerPower(save);
     this.els.menuPower.textContent = formatBigNumber(computedPower);
 
-    // Боевая консоль: Сектор, Звёзды, Хард-тег, Босс
-    this.els.menuLevelLabel.textContent = `УР. ${save.level} / 1000 · ${levelConfig?.name || preview.name}`;
+    // Боевая консоль: Сектор, Локация/Биом, Звёзды, Хард-тег, Босс
+    this.els.menuLevelLabel.textContent = `УР. ${save.level} / ${MAX_LEVEL} · ${levelConfig?.name || preview.name}`;
     this.els.menuLevelStars.innerHTML = renderStarsHtml(stars, 3);
-    this.els.menuBossTag.textContent = `БОСС: ${preview.bossName} · ${preview.bossSubtitle}`;
+
+    const themeKey = levelConfig?.theme || preview.theme || 'highway';
+    const locMeta = LOCATION_THEME_META[themeKey] || LOCATION_THEME_META.highway;
+    const locName = levelConfig?.locationName || preview.locationName || getLocationName(themeKey) || locMeta.label;
+    const levelsToNextLoc = 30 - ((Math.max(1, save.level) - 1) % 30);
+    const nextLocLabel =
+      save.level < 181
+        ? save.level <= 150
+          ? `новая через ${levelsToNextLoc} ур.`
+          : `смена через ${levelsToNextLoc} ур.`
+        : `смена через ${levelsToNextLoc} ур.`;
+
+    if (this.els.menuLocationPill) {
+      this.els.menuLocationPill.dataset.theme = themeKey;
+    }
+    if (this.els.menuLocationIco) {
+      this.els.menuLocationIco.textContent = locMeta.icon;
+    }
+    if (this.els.menuLocationName) {
+      this.els.menuLocationName.textContent = locName;
+    }
+    if (this.els.menuLocationNext) {
+      this.els.menuLocationNext.textContent = nextLocLabel;
+    }
+
+    const bossMeta = BOSS_TYPE_META[preview.bossType] || BOSS_TYPE_META.titan;
+    const bossSubtitle = preview.bossSubtitle || bossMeta.subtitle;
+    this.els.menuBossTag.textContent = `БОСС: ${preview.bossName} · ${bossSubtitle}`;
+    if (this.els.menuBossPill && bossMeta.accent) {
+      this.els.menuBossPill.style.setProperty('--boss-accent', bossMeta.accent);
+    }
     this.els.btnLevelPrev.disabled = save.level <= 1;
     this.els.btnLevelNext.disabled = save.level >= this.maxSelectableLevel;
 
