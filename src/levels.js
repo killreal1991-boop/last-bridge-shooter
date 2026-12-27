@@ -76,7 +76,12 @@ function getWaveHardHpMultiplier(levelId) {
 
 function getEnemySpeedMult(levelId) {
   const L = Math.max(1, Math.floor(levelId || 1));
-  return Math.min(1.55, Number((1 + Math.floor((L - 1) / 5) * 0.025).toFixed(4)));
+  if (L === 1) return 0.72;
+  if (L === 2) return 0.78;
+  if (L === 3) return 0.84;
+  if (L === 4) return 0.9;
+  if (L === 5) return 0.95;
+  return Math.min(1.55, Number((1 + Math.floor((L - 6) / 5) * 0.025).toFixed(4)));
 }
 
 function getProceduralRewardCoins(levelId) {
@@ -154,8 +159,8 @@ export const LEVELS = [
     name: 'Морская дамба',
     theme: 'highway',
     length: 295,
-    rewardCoins: 75,
-    enemySpeedMult: 1.0,
+    rewardCoins: 95,
+    enemySpeedMult: 0.72,
     shots: [
       // Стартовый шоу-шот: каскад +1 справа и золотой контейнер с вертолётом слева
       {
@@ -173,11 +178,11 @@ export const LEVELS = [
           { kind: 'container', x: -2.25, hp: 62, reward: { type: 'helicopter' } }
         ]
       },
-      // Быстрая разминка: разведчики-раннеры
+      // Плавная разминка: обычные рейдеры (без резкого раша раннеров)
       {
         type: 'enemy_wave',
         z: -42,
-        enemyType: 'runner',
+        enemyType: 'raider',
         count: 42,
         hp: 6,
         laneX: 1.4,
@@ -291,8 +296,8 @@ export const LEVELS = [
     name: 'Ледяной штурм',
     theme: 'winter',
     length: 315,
-    rewardCoins: 95,
-    enemySpeedMult: 1.0,
+    rewardCoins: 120,
+    enemySpeedMult: 0.78,
     shots: [
       {
         type: 'gate_cascade',
@@ -309,11 +314,11 @@ export const LEVELS = [
           { kind: 'container', x: 2.25, hp: 140, reward: { type: 'helicopter' } }
         ]
       },
-      // Знакомство с быстрыми раннерами на ледяном мосту
+      // Плавное начало на ледяном мосту
       {
         type: 'enemy_wave',
         z: -44,
-        enemyType: 'runner',
+        enemyType: 'raider',
         count: 54,
         hp: 15,
         laneX: -1.35,
@@ -430,8 +435,8 @@ export const LEVELS = [
     name: 'Огненный виадук',
     theme: 'sunset',
     length: 330,
-    rewardCoins: 120,
-    enemySpeedMult: 1.0,
+    rewardCoins: 145,
+    enemySpeedMult: 0.84,
     shots: [
       {
         type: 'gate_cascade',
@@ -1019,7 +1024,36 @@ function getEndlessWaveStats(enemyType, baseHp, baseCount) {
   };
 }
 
+const EARLY_SOFTENING = {
+  1: { hp: 0.70, count: 0.72 },
+  2: { hp: 0.68, count: 0.78 },
+  3: { hp: 0.74, count: 0.84 },
+  4: { hp: 0.82, count: 0.90 },
+  5: { hp: 0.90, count: 0.95 }
+};
+
 function applyHardScalingToShots(shots, levelId) {
+  const early = EARLY_SOFTENING[levelId];
+  if (early) {
+    for (const shot of shots) {
+      if (shot.type === 'boss' && Number.isFinite(shot.hp)) {
+        shot.hp = Math.max(1, Math.round(shot.hp * early.hp));
+      } else if (shot.type === 'miniboss_horde') {
+        if (Number.isFinite(shot.bossHp)) shot.bossHp = Math.max(1, Math.round(shot.bossHp * early.hp));
+        if (Number.isFinite(shot.enemyHp)) shot.enemyHp = Math.max(1, Math.round(shot.enemyHp * early.hp));
+        if (Number.isFinite(shot.count)) shot.count = Math.max(12, Math.round(shot.count * early.count));
+      } else if (shot.type === 'enemy_wave') {
+        if (Number.isFinite(shot.hp)) shot.hp = Math.max(1, Math.round(shot.hp * early.hp));
+        if (Number.isFinite(shot.count)) shot.count = Math.max(12, Math.round(shot.count * early.count));
+      } else if (shot.type === 'obstacle_row' && Array.isArray(shot.items)) {
+        for (const item of shot.items) {
+          if (Number.isFinite(item.hp)) item.hp = Math.max(10, Math.round(item.hp * early.hp));
+        }
+      }
+    }
+    return;
+  }
+
   const bossMult = getBossHardMultiplier(levelId);
   const waveMult = getWaveHardHpMultiplier(levelId);
   if (bossMult === 1.0 && waveMult === 1.0) return;

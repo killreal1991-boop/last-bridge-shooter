@@ -10,6 +10,7 @@ export class AdManager {
   constructor(options = {}) {
     this.config = {
       interstitialEveryNRounds: Math.max(1, Math.floor(options.interstitialEveryNRounds || 2)),
+      minLevelForInterstitial: Math.max(1, Math.floor(options.minLevelForInterstitial || 10)),
       previewMode: options.previewMode !== undefined ? Boolean(options.previewMode) : true,
       previewDurationSec: Math.max(1, Number(options.previewDurationSec) || 3)
     };
@@ -34,6 +35,12 @@ export class AdManager {
       const n = Math.floor(Number(partial.interstitialEveryNRounds));
       if (Number.isFinite(n) && n >= 1) {
         this.config.interstitialEveryNRounds = n;
+      }
+    }
+    if (partial.minLevelForInterstitial !== undefined) {
+      const lvl = Math.floor(Number(partial.minLevelForInterstitial));
+      if (Number.isFinite(lvl) && lvl >= 1) {
+        this.config.minLevelForInterstitial = lvl;
       }
     }
     if (partial.previewMode !== undefined) {
@@ -83,15 +90,38 @@ export class AdManager {
     }
   }
 
-  recordRoundComplete(save = null) {
+  isInterstitialUnlocked(save = null, levelId = null) {
+    const targetSave = save && typeof save === 'object' ? save : this._lastSave;
+    const bestLvl = Math.max(
+      Number(targetSave?.bestLevel) || 1,
+      Number(targetSave?.unlockedLevel) || 1,
+      Number(levelId) || 1
+    );
+    return bestLvl >= this.config.minLevelForInterstitial;
+  }
+
+  recordRoundComplete(save = null, levelId = null) {
     const interval = this.config.interstitialEveryNRounds;
-    let roundsSinceAd;
 
     if (save && typeof save === 'object') {
       this._lastSave = save;
       if (!save.stats || typeof save.stats !== 'object') {
         save.stats = {};
       }
+    }
+
+    if (!this.isInterstitialUnlocked(save, levelId)) {
+      this.resetRoundCounter(save);
+      return {
+        shouldShowAd: false,
+        roundsSinceAd: 0,
+        interval,
+        belowMinLevel: true
+      };
+    }
+
+    let roundsSinceAd;
+    if (save && typeof save === 'object') {
       const prev = Number(save.stats.roundsSinceAd);
       roundsSinceAd = (Number.isFinite(prev) && prev >= 0 ? Math.floor(prev) : 0) + 1;
       save.stats.roundsSinceAd = roundsSinceAd;
@@ -104,12 +134,19 @@ export class AdManager {
     return {
       shouldShowAd: roundsSinceAd >= interval,
       roundsSinceAd,
-      interval
+      interval,
+      belowMinLevel: false
     };
   }
 
-  showInterstitial({ onComplete, reason = 'round_complete', save = null } = {}) {
+  showInterstitial({ onComplete, reason = 'round_complete', save = null, levelId = null } = {}) {
     const targetSave = save && typeof save === 'object' ? save : this._lastSave;
+    if (!this.isInterstitialUnlocked(targetSave, levelId)) {
+      this.resetRoundCounter(targetSave);
+      const skipped = { shown: false, mode: 'below_min_level', reason };
+      onComplete?.(skipped);
+      return Promise.resolve(skipped);
+    }
     if (this._isShowing) {
       const busyResult = { shown: false, mode: 'busy', reason };
       onComplete?.(busyResult);

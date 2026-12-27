@@ -55,6 +55,7 @@ function runWithOptionalInterstitial(reason, proceed) {
     adManager.showInterstitial({
       reason,
       save,
+      levelId: lastPlayedLevel,
       onComplete: () => {
         writeSave(save);
         proceed();
@@ -238,7 +239,7 @@ function handleVictory(result = {}) {
   save.bestLevel = Math.min(1000, Math.max(save.bestLevel || 1, save.level));
   save.unlockedLevel = Math.min(1000, Math.max(save.unlockedLevel || 1, save.bestLevel));
 
-  const adCheck = adManager.recordRoundComplete(save);
+  const adCheck = adManager.recordRoundComplete(save, lastPlayedLevel);
   pendingInterstitial = Boolean(adCheck.shouldShowAd);
   lastRoundCoins = report.coinsEarned;
   doubleCoinsClaimed = false;
@@ -272,7 +273,7 @@ function handleRaidComplete(report = {}) {
     Math.round(report.totalDamage ?? report.raidDamage ?? report.damage ?? 0)
   );
   const res = applyRaidResult(save, totalDamage);
-  const adCheck = adManager.recordRoundComplete(save);
+  const adCheck = adManager.recordRoundComplete(save, lastPlayedLevel);
   pendingInterstitial = Boolean(adCheck.shouldShowAd);
   lastRoundCoins = res.coins || 0;
   doubleCoinsClaimed = false;
@@ -302,7 +303,7 @@ function handleDefeat(result = {}) {
   save.coins += report.coinsEarned;
   const metaOutcome = applyRunToMeta(save, report);
   const chestDelta = Math.max(0, (save.chestProgress || 0) - prevChest);
-  const adCheck = adManager.recordRoundComplete(save);
+  const adCheck = adManager.recordRoundComplete(save, lastPlayedLevel);
   pendingInterstitial = Boolean(adCheck.shouldShowAd);
   lastRoundCoins = report.coinsEarned;
   doubleCoinsClaimed = false;
