@@ -30,13 +30,25 @@ import {
 import { getLevelPreviewInfo, getLevelHardTier, getLocationName, MAX_LEVEL } from './levels.js';
 
 const LOCATION_THEME_META = {
-  highway: { icon: '🌉', label: 'Океанский мост' },
-  city: { icon: '🏙', label: 'Разрушенный мегаполис' },
-  desert: { icon: '🏜', label: 'Пустынный каньон' },
-  winter: { icon: '❄️', label: 'Арктическая трасса' },
-  volcano: { icon: '🌋', label: 'Вулканический кряж' },
-  cyber: { icon: '⚡', label: 'Кибер-Цитадель' },
-  sunset: { icon: '🏜', label: 'Пустынный каньон' }
+  highway: { icon: '🌉', label: 'Океанский мост', accent: '#38bdf8' },
+  city: { icon: '🏙', label: 'Разрушенный мегаполис', accent: '#94a3b8' },
+  desert: { icon: '🏜', label: 'Пустынный каньон', accent: '#f59e0b' },
+  winter: { icon: '❄️', label: 'Арктическая трасса', accent: '#67e8f9' },
+  volcano: { icon: '🌋', label: 'Вулканический кряж', accent: '#f97316' },
+  cyber: { icon: '⚡', label: 'Кибер-Цитадель', accent: '#22d3ee' },
+  jungle: { icon: '🌴', label: 'Тропические джунгли', accent: '#4ade80' },
+  industrial: { icon: '🏭', label: 'Стальной завод', accent: '#ea580c' },
+  harbor: { icon: '⚓', label: 'Портовый терминал', accent: '#0ea5e9' },
+  swamp: { icon: '☣️', label: 'Токсичное болото', accent: '#84cc16' },
+  alpine: { icon: '🏔', label: 'Альпийский перевал', accent: '#60a5fa' },
+  canyon_red: { icon: '🪐', label: 'Марсианский каньон', accent: '#ef4444' },
+  spaceport: { icon: '🚀', label: 'Орбитальный космодром', accent: '#38bdf8' },
+  lunar: { icon: '🌑', label: 'Лунная база', accent: '#cbd5e1' },
+  ruins: { icon: '🏛', label: 'Древний акведук', accent: '#d97706' },
+  glacier: { icon: '🧊', label: 'Кристальный ледник', accent: '#06b6d4' },
+  neon_tokyo: { icon: '🌃', label: 'Неоновый мегаполис', accent: '#f43f5e' },
+  citadel_omega: { icon: '🏰', label: 'Крепость Омега', accent: '#e11d48' },
+  sunset: { icon: '🏜', label: 'Пустынный каньон', accent: '#f59e0b' }
 };
 
 const BOSS_TYPE_META = {
@@ -46,7 +58,10 @@ const BOSS_TYPE_META = {
   general: { subtitle: 'Командир Синдиката', accent: '#f43f5e' },
   urban_juggernaut: { subtitle: 'Городской джаггернаут', accent: '#94a3b8' },
   sand_scorpion: { subtitle: 'Пустынный скорпион', accent: '#fbbf24' },
-  magma_overlord: { subtitle: 'Магмовый владыка', accent: '#f97316' }
+  magma_overlord: { subtitle: 'Магмовый владыка', accent: '#f97316' },
+  toxic_mutant: { subtitle: 'Токсичный мутант', accent: '#84cc16' },
+  orbital_mech: { subtitle: 'Орбитальный мех', accent: '#38bdf8' },
+  neon_samurai: { subtitle: 'Неоновый самурай', accent: '#e879f9' }
 };
 
 const SHARED_SVG_DEFS = `
@@ -555,8 +570,18 @@ export class GameUI {
                 <div class="sector-location-pill" data-el="menu-location-pill" data-theme="highway">
                   <span class="loc-pill-ico" data-el="menu-location-ico">🌉</span>
                   <span class="loc-pill-name" data-el="menu-location-name">Океанский мост</span>
-                  <span class="loc-pill-sep">·</span>
-                  <span class="loc-pill-next" data-el="menu-location-next">новая через 30 ур.</span>
+                  <span class="loc-pill-sep" data-el="menu-location-sep">·</span>
+                  <span class="loc-pill-zone" data-el="menu-location-zone">Северный пролёт</span>
+                </div>
+                <div class="sector-env-row" data-el="menu-env-row">
+                  <span class="env-chip env-chip-time" data-el="menu-time-chip" data-tod="day">
+                    <span class="env-chip-ico" data-el="menu-time-ico">☀️</span>
+                    <span class="env-chip-lbl" data-el="menu-time-name">День</span>
+                  </span>
+                  <span class="env-chip env-chip-weather" data-el="menu-weather-chip" data-weather="clear">
+                    <span class="env-chip-ico" data-el="menu-weather-ico">☀️</span>
+                    <span class="env-chip-lbl" data-el="menu-weather-name">Ясно</span>
+                  </span>
                 </div>
                 <div class="sector-tags-row">
                   <span class="hard-tier-badge hidden" data-el="menu-hard-badge"></span>
@@ -864,7 +889,15 @@ export class GameUI {
       menuLocationPill: q('[data-el="menu-location-pill"]'),
       menuLocationIco: q('[data-el="menu-location-ico"]'),
       menuLocationName: q('[data-el="menu-location-name"]'),
-      menuLocationNext: q('[data-el="menu-location-next"]'),
+      menuLocationSep: q('[data-el="menu-location-sep"]'),
+      menuLocationZone: q('[data-el="menu-location-zone"]'),
+      menuEnvRow: q('[data-el="menu-env-row"]'),
+      menuTimeChip: q('[data-el="menu-time-chip"]'),
+      menuTimeIco: q('[data-el="menu-time-ico"]'),
+      menuTimeName: q('[data-el="menu-time-name"]'),
+      menuWeatherChip: q('[data-el="menu-weather-chip"]'),
+      menuWeatherIco: q('[data-el="menu-weather-ico"]'),
+      menuWeatherName: q('[data-el="menu-weather-name"]'),
       menuHardBadge: q('[data-el="menu-hard-badge"]'),
       menuBossPill: q('[data-el="menu-boss-pill"]'),
       menuBossTag: q('[data-el="menu-boss-tag"]'),
@@ -1797,16 +1830,13 @@ export class GameUI {
     const themeKey = levelConfig?.theme || preview.theme || 'highway';
     const locMeta = LOCATION_THEME_META[themeKey] || LOCATION_THEME_META.highway;
     const locName = levelConfig?.locationName || preview.locationName || getLocationName(themeKey) || locMeta.label;
-    const levelsToNextLoc = 30 - ((Math.max(1, save.level) - 1) % 30);
-    const nextLocLabel =
-      save.level < 181
-        ? save.level <= 150
-          ? `новая через ${levelsToNextLoc} ур.`
-          : `смена через ${levelsToNextLoc} ур.`
-        : `смена через ${levelsToNextLoc} ур.`;
+    const zoneName = levelConfig?.zoneName || preview.zoneName || '';
 
     if (this.els.menuLocationPill) {
       this.els.menuLocationPill.dataset.theme = themeKey;
+      if (locMeta.accent) {
+        this.els.menuLocationPill.style.setProperty('--loc-accent', locMeta.accent);
+      }
     }
     if (this.els.menuLocationIco) {
       this.els.menuLocationIco.textContent = locMeta.icon;
@@ -1814,8 +1844,38 @@ export class GameUI {
     if (this.els.menuLocationName) {
       this.els.menuLocationName.textContent = locName;
     }
-    if (this.els.menuLocationNext) {
-      this.els.menuLocationNext.textContent = nextLocLabel;
+    if (this.els.menuLocationSep) {
+      this.els.menuLocationSep.classList.toggle('hidden', !zoneName);
+    }
+    if (this.els.menuLocationZone) {
+      this.els.menuLocationZone.textContent = zoneName;
+      this.els.menuLocationZone.classList.toggle('hidden', !zoneName);
+    }
+
+    const todId = levelConfig?.timeOfDay || preview.timeOfDay || 'day';
+    const todIcon = levelConfig?.timeOfDayIcon || preview.timeOfDayIcon || '☀️';
+    const todName = levelConfig?.timeOfDayName || preview.timeOfDayName || 'День';
+    const weatherId = levelConfig?.weather || preview.weather || 'clear';
+    const weatherIcon = levelConfig?.weatherIcon || preview.weatherIcon || '☀️';
+    const weatherName = levelConfig?.weatherName || preview.weatherName || 'Ясно';
+
+    if (this.els.menuTimeChip) {
+      this.els.menuTimeChip.dataset.tod = todId;
+    }
+    if (this.els.menuTimeIco) {
+      this.els.menuTimeIco.textContent = todIcon;
+    }
+    if (this.els.menuTimeName) {
+      this.els.menuTimeName.textContent = todName;
+    }
+    if (this.els.menuWeatherChip) {
+      this.els.menuWeatherChip.dataset.weather = weatherId;
+    }
+    if (this.els.menuWeatherIco) {
+      this.els.menuWeatherIco.textContent = weatherIcon;
+    }
+    if (this.els.menuWeatherName) {
+      this.els.menuWeatherName.textContent = weatherName;
     }
 
     const bossMeta = BOSS_TYPE_META[preview.bossType] || BOSS_TYPE_META.titan;

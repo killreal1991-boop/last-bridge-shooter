@@ -372,11 +372,7 @@ function buildAsphaltRoadTextures() {
   drawRoadPaint(size * 0.5 - 6, 42, 12, 152, '#edf2f7', 0.92);
   drawRoadPaint(size * 0.5 - 6, 298, 12, 152, '#edf2f7', 0.92);
 
-  return {
-    map: makeTexture(mapCanvas, { isColor: true }),
-    bumpMap: makeTexture(bumpCanvas, { isColor: false }),
-    roughnessMap: makeTexture(roughCanvas, { isColor: false })
-  };
+  return { mapCanvas, bumpCanvas, roughCanvas };
 }
 
 function buildWinterRoadTextures() {
@@ -512,11 +508,7 @@ function buildWinterRoadTextures() {
   mapCtx.fillRect(size * 0.5 - 5, 42, 10, 136);
   mapCtx.fillRect(size * 0.5 - 5, 298, 10, 136);
 
-  return {
-    map: makeTexture(mapCanvas, { isColor: true }),
-    bumpMap: makeTexture(bumpCanvas, { isColor: false }),
-    roughnessMap: makeTexture(roughCanvas, { isColor: false })
-  };
+  return { mapCanvas, bumpCanvas, roughCanvas };
 }
 
 function buildCityRoadTextures() {
@@ -623,11 +615,7 @@ function buildCityRoadTextures() {
     drawCityPaint(zx, zebraY, 44, zebraH, '#cbd5e1', 0.42);
   }
 
-  return {
-    map: makeTexture(mapCanvas, { isColor: true }),
-    bumpMap: makeTexture(bumpCanvas, { isColor: false }),
-    roughnessMap: makeTexture(roughCanvas, { isColor: false })
-  };
+  return { mapCanvas, bumpCanvas, roughCanvas };
 }
 
 function buildDesertRoadTextures() {
@@ -734,11 +722,7 @@ function buildDesertRoadTextures() {
   drawFadedPaint(size * 0.5 - 6, 36, 12, 148, '#f59e0b', 0.82);
   drawFadedPaint(size * 0.5 - 6, 292, 12, 148, '#f59e0b', 0.82);
 
-  return {
-    map: makeTexture(mapCanvas, { isColor: true }),
-    bumpMap: makeTexture(bumpCanvas, { isColor: false }),
-    roughnessMap: makeTexture(roughCanvas, { isColor: false })
-  };
+  return { mapCanvas, bumpCanvas, roughCanvas };
 }
 
 function buildVolcanoRoadTextures() {
@@ -859,11 +843,7 @@ function buildVolcanoRoadTextures() {
   mapCtx.fillRect(size * 0.5 - 6, 40, 12, 148);
   mapCtx.fillRect(size * 0.5 - 6, 296, 12, 148);
 
-  return {
-    map: makeTexture(mapCanvas, { isColor: true }),
-    bumpMap: makeTexture(bumpCanvas, { isColor: false }),
-    roughnessMap: makeTexture(roughCanvas, { isColor: false })
-  };
+  return { mapCanvas, bumpCanvas, roughCanvas };
 }
 
 function buildCyberRoadTextures() {
@@ -977,14 +957,1026 @@ function buildCyberRoadTextures() {
     mapCtx.stroke();
   }
 
-  return {
-    map: makeTexture(mapCanvas, { isColor: true }),
-    bumpMap: makeTexture(bumpCanvas, { isColor: false }),
-    roughnessMap: makeTexture(roughCanvas, { isColor: false })
-  };
+  return { mapCanvas, bumpCanvas, roughCanvas };
 }
 
-export function getRoadTextures(themeOrIsWinter = false) {
+function buildJungleRoadTextures() {
+  const size = 512;
+  const { canvas: mapCanvas, ctx: mapCtx } = createCanvas(size, size);
+  const { canvas: bumpCanvas, ctx: bumpCtx } = createCanvas(size, size);
+  const { canvas: roughCanvas, ctx: roughCtx } = createCanvas(size, size);
+
+  const mapImg = mapCtx.createImageData(size, size);
+  const bumpImg = bumpCtx.createImageData(size, size);
+  const roughImg = roughCtx.createImageData(size, size);
+  const mData = mapImg.data;
+  const bData = bumpImg.data;
+  const rData = roughImg.data;
+
+  const cols = 4;
+  const rows = 6;
+
+  for (let y = 0; y < size; y++) {
+    const v = y / size;
+    for (let x = 0; x < size; x++) {
+      const u = x / size;
+      const idx = (y * size + x) * 4;
+
+      const rowIdx = Math.floor(v * rows);
+      const uShift = (u * cols + (rowIdx % 2) * 0.5) % cols;
+      const colIdx = Math.floor(uShift);
+      const fx = uShift - colIdx;
+      const fy = v * rows - rowIdx;
+
+      const seam = Math.min(Math.min(fx, 1 - fx), Math.min(fy, 1 - fy));
+      const isMortar = seam < 0.042;
+      const blockVar = (hash2(colIdx, rowIdx, 6203) - 0.5) * 20;
+
+      const stone = tileFbm(u, v, 8, 8, 4, 6217);
+      const mossNoise = tileFbm(u, v, 6, 6, 3, 6247);
+      const grit = tileNoise2D(u, v, 72, 72, 6263);
+
+      // Замшелый древний каменный виадук
+      let r = 84 + blockVar + (stone - 0.5) * 32 + (grit - 0.5) * 16;
+      let g = 92 + blockVar + (stone - 0.5) * 34 + (grit - 0.5) * 16;
+      let b = 82 + blockVar + (stone - 0.5) * 28 + (grit - 0.5) * 14;
+      let bv = 148 + (stone - 0.5) * 56 + (grit - 0.5) * 36;
+      let rv = 216 + (stone - 0.5) * 24;
+
+      const edgeDist = Math.min(u, 1 - u);
+      const edgeMoss = smoothstep(clamp(1 - (edgeDist - 0.03) / (0.14 + mossNoise * 0.09), 0, 1));
+      const crackMoss = isMortar ? clamp(0.45 + mossNoise * 0.55, 0, 1) : 0;
+      const patchMoss = smoothstep(clamp((mossNoise - 0.64) / 0.24, 0, 1)) * 0.65;
+      const moss = clamp(Math.max(edgeMoss, crackMoss, patchMoss), 0, 1);
+
+      if (isMortar) {
+        r *= 0.54;
+        g *= 0.60;
+        b *= 0.52;
+        bv = 44;
+        rv = 240;
+      }
+
+      if (moss > 0.01) {
+        const mR = lerp(34, 64, grit);
+        const mG = lerp(88, 134, mossNoise);
+        const mB = lerp(38, 62, grit);
+        r = lerp(r, mR, moss * 0.85);
+        g = lerp(g, mG, moss * 0.88);
+        b = lerp(b, mB, moss * 0.85);
+        bv = lerp(bv, 168 + (grit - 0.5) * 40, moss * 0.6);
+        rv = lerp(rv, 232, moss * 0.7);
+      }
+
+      mData[idx] = clamp(r, 18, 220);
+      mData[idx + 1] = clamp(g, 24, 225);
+      mData[idx + 2] = clamp(b, 18, 210);
+      mData[idx + 3] = 255;
+
+      bData[idx] = clamp(bv, 12, 248);
+      bData[idx + 1] = clamp(bv, 12, 248);
+      bData[idx + 2] = clamp(bv, 12, 248);
+      bData[idx + 3] = 255;
+
+      rData[idx] = clamp(rv, 90, 250);
+      rData[idx + 1] = clamp(rv, 90, 250);
+      rData[idx + 2] = clamp(rv, 90, 250);
+      rData[idx + 3] = 255;
+    }
+  }
+
+  mapCtx.putImageData(mapImg, 0, 0);
+  bumpCtx.putImageData(bumpImg, 0, 0);
+  roughCtx.putImageData(roughImg, 0, 0);
+
+  // Резной каменный бордюр и древняя выцветшая центральная тропа
+  mapCtx.fillStyle = 'rgba(180, 196, 160, 0.34)';
+  mapCtx.fillRect(size * 0.5 - 5, 44, 10, 140);
+  mapCtx.fillRect(size * 0.5 - 5, 300, 10, 140);
+
+  return { mapCanvas, bumpCanvas, roughCanvas };
+}
+
+function buildIndustrialRoadTextures() {
+  const size = 512;
+  const { canvas: mapCanvas, ctx: mapCtx } = createCanvas(size, size);
+  const { canvas: bumpCanvas, ctx: bumpCtx } = createCanvas(size, size);
+  const { canvas: roughCanvas, ctx: roughCtx } = createCanvas(size, size);
+
+  const mapImg = mapCtx.createImageData(size, size);
+  const bumpImg = bumpCtx.createImageData(size, size);
+  const roughImg = roughCtx.createImageData(size, size);
+  const mData = mapImg.data;
+  const bData = bumpImg.data;
+  const rData = roughImg.data;
+
+  const cols = 4;
+  const rows = 4;
+
+  for (let y = 0; y < size; y++) {
+    const v = y / size;
+    for (let x = 0; x < size; x++) {
+      const u = x / size;
+      const idx = (y * size + x) * 4;
+
+      const fx = (u * cols) % 1;
+      const fy = (v * rows) % 1;
+      const seam = Math.min(Math.min(fx, 1 - fx), Math.min(fy, 1 - fy));
+      const isSeam = seam < 0.022;
+
+      const macro = tileFbm(u, v, 5, 5, 3, 6401);
+      const brushed = tileNoise2D(u, v, 110, 22, 6427);
+      const grime = tileFbm(u, v, 8, 8, 3, 6451);
+
+      // Клёпаная сталь + индустриальный бетон
+      const isSteelStrip = u < 0.16 || u > 0.84 || Math.abs(u - 0.5) < 0.06;
+      let r = isSteelStrip ? 72 + (brushed - 0.5) * 20 : 88 + (macro - 0.5) * 24;
+      let g = isSteelStrip ? 78 + (brushed - 0.5) * 20 : 92 + (macro - 0.5) * 24;
+      let b = isSteelStrip ? 86 + (brushed - 0.5) * 22 : 98 + (macro - 0.5) * 24;
+
+      // Масляно-ржавая патина
+      const rust = smoothstep(clamp((grime - 0.62) / 0.28, 0, 1)) * 0.42;
+      r = lerp(r, 116, rust);
+      g = lerp(g, 74, rust);
+      b = lerp(b, 48, rust);
+
+      let bv = isSteelStrip ? 144 + (brushed - 0.5) * 24 : 132 + (macro - 0.5) * 36;
+      let rv = isSteelStrip ? 118 + rust * 80 : 206 - (macro - 0.5) * 26;
+
+      if (isSeam) {
+        r *= 0.45;
+        g *= 0.45;
+        b *= 0.48;
+        bv = 32;
+        rv = 235;
+      }
+
+      mData[idx] = clamp(r, 18, 220);
+      mData[idx + 1] = clamp(g, 18, 220);
+      mData[idx + 2] = clamp(b, 20, 225);
+      mData[idx + 3] = 255;
+
+      bData[idx] = clamp(bv, 12, 248);
+      bData[idx + 1] = clamp(bv, 12, 248);
+      bData[idx + 2] = clamp(bv, 12, 248);
+      bData[idx + 3] = 255;
+
+      rData[idx] = clamp(rv, 68, 250);
+      rData[idx + 1] = clamp(rv, 68, 250);
+      rData[idx + 2] = clamp(rv, 68, 250);
+      rData[idx + 3] = 255;
+    }
+  }
+
+  mapCtx.putImageData(mapImg, 0, 0);
+  bumpCtx.putImageData(bumpImg, 0, 0);
+  roughCtx.putImageData(roughImg, 0, 0);
+
+  // Жёлто-чёрная индустриальная разметка безопасности по краям
+  const drawSafetyEdge = (sx, sw) => {
+    mapCtx.save();
+    mapCtx.beginPath();
+    mapCtx.rect(sx, 0, sw, size);
+    mapCtx.clip();
+    mapCtx.fillStyle = '#eab308';
+    mapCtx.fillRect(sx, 0, sw, size);
+    mapCtx.fillStyle = '#1e293b';
+    const step = 64;
+    for (let y = -step; y < size + step * 2; y += step) {
+      mapCtx.beginPath();
+      mapCtx.moveTo(sx, y);
+      mapCtx.lineTo(sx + sw, y - sw);
+      mapCtx.lineTo(sx + sw, y - sw + step * 0.46);
+      mapCtx.lineTo(sx, y + step * 0.46);
+      mapCtx.closePath();
+      mapCtx.fill();
+    }
+    mapCtx.restore();
+  };
+  drawSafetyEdge(14, 16);
+  drawSafetyEdge(size - 30, 16);
+
+  // Заклёпки по стальным стыкам
+  for (let row = 0; row < rows; row++) {
+    const ry = (row / rows) * size + 12;
+    for (let i = 0; i < 12; i++) {
+      const rx = ((i + 0.5) / 12) * size;
+      mapCtx.fillStyle = '#94a3b8';
+      mapCtx.beginPath();
+      mapCtx.arc(rx, ry, 2.4, 0, Math.PI * 2);
+      mapCtx.fill();
+      bumpCtx.fillStyle = '#f2f2f2';
+      bumpCtx.beginPath();
+      bumpCtx.arc(rx, ry, 2.6, 0, Math.PI * 2);
+      bumpCtx.fill();
+      roughCtx.fillStyle = '#484848';
+      roughCtx.beginPath();
+      roughCtx.arc(rx, ry, 2.6, 0, Math.PI * 2);
+      roughCtx.fill();
+    }
+  }
+
+  // Белая промышленная пунктирная разметка
+  mapCtx.fillStyle = 'rgba(226, 232, 240, 0.84)';
+  mapCtx.fillRect(size * 0.5 - 5, 42, 10, 148);
+  mapCtx.fillRect(size * 0.5 - 5, 298, 10, 148);
+
+  return { mapCanvas, bumpCanvas, roughCanvas };
+}
+
+function buildSwampRoadTextures() {
+  const size = 512;
+  const { canvas: mapCanvas, ctx: mapCtx } = createCanvas(size, size);
+  const { canvas: bumpCanvas, ctx: bumpCtx } = createCanvas(size, size);
+  const { canvas: roughCanvas, ctx: roughCtx } = createCanvas(size, size);
+
+  const mapImg = mapCtx.createImageData(size, size);
+  const bumpImg = bumpCtx.createImageData(size, size);
+  const roughImg = roughCtx.createImageData(size, size);
+  const mData = mapImg.data;
+  const bData = bumpImg.data;
+  const rData = roughImg.data;
+
+  const plankRows = 16;
+
+  for (let y = 0; y < size; y++) {
+    const v = y / size;
+    for (let x = 0; x < size; x++) {
+      const u = x / size;
+      const idx = (y * size + x) * 4;
+
+      const plankIdx = Math.floor(v * plankRows);
+      const fy = (v * plankRows) % 1;
+      const isGap = fy < 0.07 || fy > 0.93;
+      const plankShift = (hash2(plankIdx, 3, 6607) - 0.5) * 18;
+
+      const grain = tileNoise2D(u, v, 18, 96, 6619);
+      const mud = tileFbm(u, v, 6, 6, 4, 6653);
+      const slime = tileFbm(u, v, 5, 7, 3, 6679);
+
+      // Выветренные доски и грязный болотный настил
+      let r = 82 + plankShift + (grain - 0.5) * 24;
+      let g = 74 + plankShift + (grain - 0.5) * 20;
+      let b = 56 + plankShift + (grain - 0.5) * 16;
+      let bv = 148 + (grain - 0.5) * 44;
+      let rv = 205 + (grain - 0.5) * 24;
+
+      if (isGap) {
+        r = 26;
+        g = 32;
+        b = 20;
+        bv = 24;
+        rv = 240;
+      }
+
+      // Грязные влажные пятна и ядовито-зелёная тина по краям
+      const mudMask = smoothstep(clamp((mud - 0.54) / 0.28, 0, 1)) * 0.72;
+      r = lerp(r, 52, mudMask);
+      g = lerp(g, 48, mudMask);
+      b = lerp(b, 34, mudMask);
+      rv = lerp(rv, 92, mudMask);
+
+      const edgeDist = Math.min(u, 1 - u);
+      const toxicEdge = smoothstep(clamp(1 - (edgeDist - 0.02) / (0.14 + slime * 0.08), 0, 1));
+      if (toxicEdge > 0.02) {
+        r = lerp(r, 56, toxicEdge * 0.7);
+        g = lerp(g, 118, toxicEdge * 0.78);
+        b = lerp(b, 32, toxicEdge * 0.7);
+        rv = lerp(rv, 68, toxicEdge * 0.6);
+      }
+
+      mData[idx] = clamp(r, 14, 210);
+      mData[idx + 1] = clamp(g, 18, 210);
+      mData[idx + 2] = clamp(b, 12, 185);
+      mData[idx + 3] = 255;
+
+      bData[idx] = clamp(bv, 12, 248);
+      bData[idx + 1] = clamp(bv, 12, 248);
+      bData[idx + 2] = clamp(bv, 12, 248);
+      bData[idx + 3] = 255;
+
+      rData[idx] = clamp(rv, 52, 250);
+      rData[idx + 1] = clamp(rv, 52, 250);
+      rData[idx + 2] = clamp(rv, 52, 250);
+      rData[idx + 3] = 255;
+    }
+  }
+
+  mapCtx.putImageData(mapImg, 0, 0);
+  bumpCtx.putImageData(bumpImg, 0, 0);
+  roughCtx.putImageData(roughImg, 0, 0);
+
+  // Стальные направляющие полосы для колёс на болотном настиле
+  mapCtx.fillStyle = 'rgba(132, 204, 22, 0.36)';
+  mapCtx.fillRect(24, 0, 8, size);
+  mapCtx.fillRect(size - 32, 0, 8, size);
+
+  return { mapCanvas, bumpCanvas, roughCanvas };
+}
+
+function buildCanyonRedRoadTextures() {
+  const size = 512;
+  const { canvas: mapCanvas, ctx: mapCtx } = createCanvas(size, size);
+  const { canvas: bumpCanvas, ctx: bumpCtx } = createCanvas(size, size);
+  const { canvas: roughCanvas, ctx: roughCtx } = createCanvas(size, size);
+
+  const mapImg = mapCtx.createImageData(size, size);
+  const bumpImg = bumpCtx.createImageData(size, size);
+  const roughImg = roughCtx.createImageData(size, size);
+  const mData = mapImg.data;
+  const bData = bumpImg.data;
+  const rData = roughImg.data;
+
+  for (let y = 0; y < size; y++) {
+    const v = y / size;
+    for (let x = 0; x < size; x++) {
+      const u = x / size;
+      const idx = (y * size + x) * 4;
+
+      const fx = (u * 4) % 1;
+      const fy = (v * 4) % 1;
+      const isSeam = Math.min(Math.min(fx, 1 - fx), Math.min(fy, 1 - fy)) < 0.020;
+
+      const dust = tileFbm(u, v, 6, 6, 4, 6803);
+      const brushed = tileNoise2D(u, v, 88, 24, 6827);
+
+      // Тёмный марсианский сплав, занесённый красной пылью
+      let r = 84 + (brushed - 0.5) * 18;
+      let g = 58 + (brushed - 0.5) * 14;
+      let b = 52 + (brushed - 0.5) * 14;
+      let bv = 138 + (brushed - 0.5) * 26;
+      let rv = 148 + (dust - 0.5) * 32;
+
+      if (isSeam) {
+        r *= 0.48;
+        g *= 0.45;
+        b *= 0.45;
+        bv = 38;
+      }
+
+      const edgeDist = Math.min(u, 1 - u);
+      const edgeDust = smoothstep(clamp(1 - (edgeDist - 0.04) / (0.18 + dust * 0.10), 0, 1));
+      const patchDust = smoothstep(clamp((dust - 0.56) / 0.28, 0, 1)) * 0.62;
+      const dAmt = clamp(Math.max(edgeDust, patchDust), 0, 1);
+
+      r = lerp(r, lerp(172, 212, dust), dAmt);
+      g = lerp(g, lerp(78, 108, dust), dAmt);
+      b = lerp(b, lerp(52, 72, dust), dAmt);
+      rv = lerp(rv, 236, dAmt);
+
+      mData[idx] = clamp(r, 20, 240);
+      mData[idx + 1] = clamp(g, 16, 190);
+      mData[idx + 2] = clamp(b, 14, 160);
+      mData[idx + 3] = 255;
+
+      bData[idx] = clamp(bv, 14, 248);
+      bData[idx + 1] = clamp(bv, 14, 248);
+      bData[idx + 2] = clamp(bv, 14, 248);
+      bData[idx + 3] = 255;
+
+      rData[idx] = clamp(rv, 86, 252);
+      rData[idx + 1] = clamp(rv, 86, 252);
+      rData[idx + 2] = clamp(rv, 86, 252);
+      rData[idx + 3] = 255;
+    }
+  }
+
+  mapCtx.putImageData(mapImg, 0, 0);
+  bumpCtx.putImageData(bumpImg, 0, 0);
+  roughCtx.putImageData(roughImg, 0, 0);
+
+  // Оранжево-янтарная марсианская разметка колонии
+  mapCtx.fillStyle = 'rgba(251, 146, 60, 0.85)';
+  mapCtx.fillRect(22, 0, 9, size);
+  mapCtx.fillRect(size - 31, 0, 9, size);
+  mapCtx.fillStyle = 'rgba(253, 186, 116, 0.88)';
+  mapCtx.fillRect(size * 0.5 - 6, 40, 12, 146);
+  mapCtx.fillRect(size * 0.5 - 6, 296, 12, 146);
+
+  return { mapCanvas, bumpCanvas, roughCanvas };
+}
+
+function buildSpaceportRoadTextures() {
+  const size = 512;
+  const { canvas: mapCanvas, ctx: mapCtx } = createCanvas(size, size);
+  const { canvas: bumpCanvas, ctx: bumpCtx } = createCanvas(size, size);
+  const { canvas: roughCanvas, ctx: roughCtx } = createCanvas(size, size);
+
+  const mapImg = mapCtx.createImageData(size, size);
+  const bumpImg = bumpCtx.createImageData(size, size);
+  const roughImg = roughCtx.createImageData(size, size);
+  const mData = mapImg.data;
+  const bData = bumpImg.data;
+  const rData = roughImg.data;
+
+  for (let y = 0; y < size; y++) {
+    const v = y / size;
+    for (let x = 0; x < size; x++) {
+      const u = x / size;
+      const idx = (y * size + x) * 4;
+
+      const fx = (u * 4) % 1;
+      const fy = (v * 4) % 1;
+      const isSeam = Math.min(Math.min(fx, 1 - fx), Math.min(fy, 1 - fy)) < 0.018;
+
+      const brushed = tileNoise2D(u, v, 128, 18, 7001);
+      const panelVar = tileFbm(u, v, 4, 4, 3, 7027);
+
+      // Титановая взлётная полоса космодрома
+      let r = 74 + (panelVar - 0.5) * 20 + (brushed - 0.5) * 14;
+      let g = 86 + (panelVar - 0.5) * 22 + (brushed - 0.5) * 14;
+      let b = 108 + (panelVar - 0.5) * 26 + (brushed - 0.5) * 16;
+      let bv = 136 + (brushed - 0.5) * 20;
+      let rv = 112 + (panelVar - 0.5) * 28;
+
+      if (isSeam) {
+        r *= 0.45;
+        g *= 0.52;
+        b *= 0.62;
+        bv = 38;
+        rv = 180;
+      }
+
+      mData[idx] = clamp(r, 18, 235);
+      mData[idx + 1] = clamp(g, 22, 240);
+      mData[idx + 2] = clamp(b, 28, 248);
+      mData[idx + 3] = 255;
+
+      bData[idx] = clamp(bv, 14, 248);
+      bData[idx + 1] = clamp(bv, 14, 248);
+      bData[idx + 2] = clamp(bv, 14, 248);
+      bData[idx + 3] = 255;
+
+      rData[idx] = clamp(rv, 58, 240);
+      rData[idx + 1] = clamp(rv, 58, 240);
+      rData[idx + 2] = clamp(rv, 58, 240);
+      rData[idx + 3] = 255;
+    }
+  }
+
+  mapCtx.putImageData(mapImg, 0, 0);
+  bumpCtx.putImageData(bumpImg, 0, 0);
+  roughCtx.putImageData(roughImg, 0, 0);
+
+  // Посадочные огни и светящиеся шевроны космодрома
+  mapCtx.fillStyle = '#38bdf8';
+  mapCtx.fillRect(20, 0, 8, size);
+  mapCtx.fillRect(size - 28, 0, 8, size);
+
+  mapCtx.fillStyle = '#e0f2fe';
+  mapCtx.fillRect(size * 0.5 - 5, 32, 10, 148);
+  mapCtx.fillRect(size * 0.5 - 5, 288, 10, 148);
+
+  // Светящиеся посадочные шевроны
+  mapCtx.strokeStyle = 'rgba(56, 189, 248, 0.85)';
+  mapCtx.lineWidth = 8;
+  mapCtx.lineCap = 'round';
+  for (const cy of [128, 384]) {
+    mapCtx.beginPath();
+    mapCtx.moveTo(size * 0.5 - 64, cy + 28);
+    mapCtx.lineTo(size * 0.5, cy - 22);
+    mapCtx.lineTo(size * 0.5 + 64, cy + 28);
+    mapCtx.stroke();
+  }
+  roughCtx.fillStyle = '#303030';
+  roughCtx.fillRect(20, 0, 8, size);
+  roughCtx.fillRect(size - 28, 0, 8, size);
+
+  return { mapCanvas, bumpCanvas, roughCanvas };
+}
+
+function buildRuinsRoadTextures() {
+  const size = 512;
+  const { canvas: mapCanvas, ctx: mapCtx } = createCanvas(size, size);
+  const { canvas: bumpCanvas, ctx: bumpCtx } = createCanvas(size, size);
+  const { canvas: roughCanvas, ctx: roughCtx } = createCanvas(size, size);
+
+  const mapImg = mapCtx.createImageData(size, size);
+  const bumpImg = bumpCtx.createImageData(size, size);
+  const roughImg = roughCtx.createImageData(size, size);
+  const mData = mapImg.data;
+  const bData = bumpImg.data;
+  const rData = roughImg.data;
+
+  const cols = 4;
+  const rows = 4;
+
+  for (let y = 0; y < size; y++) {
+    const v = y / size;
+    for (let x = 0; x < size; x++) {
+      const u = x / size;
+      const idx = (y * size + x) * 4;
+
+      const rowIdx = Math.floor(v * rows);
+      const uShift = (u * cols + (rowIdx % 2) * 0.5) % cols;
+      const colIdx = Math.floor(uShift);
+      const fx = uShift - colIdx;
+      const fy = v * rows - rowIdx;
+      const seam = Math.min(Math.min(fx, 1 - fx), Math.min(fy, 1 - fy));
+      const isSeam = seam < 0.036;
+      const blockVar = (hash2(colIdx, rowIdx, 7207) - 0.5) * 22;
+
+      const stone = tileFbm(u, v, 8, 8, 4, 7219);
+      const grit = tileNoise2D(u, v, 80, 80, 7243);
+
+      // Древние резные плиты из золотистого песчаника
+      let r = 176 + blockVar + (stone - 0.5) * 32 + (grit - 0.5) * 16;
+      let g = 142 + blockVar * 0.85 + (stone - 0.5) * 28 + (grit - 0.5) * 14;
+      let b = 96 + blockVar * 0.7 + (stone - 0.5) * 22 + (grit - 0.5) * 12;
+      let bv = 152 + (stone - 0.5) * 52 + (grit - 0.5) * 34;
+      let rv = 224 + (stone - 0.5) * 20;
+
+      if (isSeam) {
+        r *= 0.62;
+        g *= 0.58;
+        b *= 0.52;
+        bv = 38;
+        rv = 244;
+      }
+
+      mData[idx] = clamp(r, 34, 244);
+      mData[idx + 1] = clamp(g, 28, 224);
+      mData[idx + 2] = clamp(b, 20, 188);
+      mData[idx + 3] = 255;
+
+      bData[idx] = clamp(bv, 14, 250);
+      bData[idx + 1] = clamp(bv, 14, 250);
+      bData[idx + 2] = clamp(bv, 14, 250);
+      bData[idx + 3] = 255;
+
+      rData[idx] = clamp(rv, 140, 254);
+      rData[idx + 1] = clamp(rv, 140, 254);
+      rData[idx + 2] = clamp(rv, 140, 254);
+      rData[idx + 3] = 255;
+    }
+  }
+
+  mapCtx.putImageData(mapImg, 0, 0);
+  bumpCtx.putImageData(bumpImg, 0, 0);
+  roughCtx.putImageData(roughImg, 0, 0);
+
+  // Резной орнамент-фриз вдоль краёв храмового моста
+  mapCtx.strokeStyle = 'rgba(110, 74, 38, 0.62)';
+  mapCtx.lineWidth = 4;
+  mapCtx.strokeRect(18, 0, 18, size);
+  mapCtx.strokeRect(size - 36, 0, 18, size);
+
+  return { mapCanvas, bumpCanvas, roughCanvas };
+}
+
+function buildGlacierRoadTextures() {
+  const size = 512;
+  const { canvas: mapCanvas, ctx: mapCtx } = createCanvas(size, size);
+  const { canvas: bumpCanvas, ctx: bumpCtx } = createCanvas(size, size);
+  const { canvas: roughCanvas, ctx: roughCtx } = createCanvas(size, size);
+
+  const mapImg = mapCtx.createImageData(size, size);
+  const bumpImg = bumpCtx.createImageData(size, size);
+  const roughImg = roughCtx.createImageData(size, size);
+  const mData = mapImg.data;
+  const bData = bumpImg.data;
+  const rData = roughImg.data;
+
+  for (let y = 0; y < size; y++) {
+    const v = y / size;
+    for (let x = 0; x < size; x++) {
+      const u = x / size;
+      const idx = (y * size + x) * 4;
+
+      const depth = tileFbm(u, v, 5, 5, 4, 7411);
+      const crystal = tileFbm(u, v, 12, 12, 3, 7433);
+      const crackA = Math.abs(tileFbm(u * 1.5, v * 1.5, 6, 6, 3, 7457) - 0.5);
+      const crackB = Math.abs(tileFbm((u + 0.31) * 1.8, (v + 0.23) * 1.8, 7, 7, 3, 7481) - 0.5);
+      const crack = clamp(
+        (crackA < 0.014 ? 1 - crackA / 0.014 : 0) +
+          (crackB < 0.010 ? 1 - crackB / 0.010 : 0) * 0.75,
+        0,
+        1
+      );
+
+      // Кристальный голубой ледник с яркими белыми трещинами
+      let r = lerp(76, 142, depth) + (crystal - 0.5) * 24;
+      let g = lerp(152, 214, depth) + (crystal - 0.5) * 24;
+      let b = lerp(198, 246, depth) + (crystal - 0.5) * 18;
+      let bv = 134 + (crystal - 0.5) * 28 - crack * 62;
+      let rv = 46 + (crystal - 0.5) * 26 + crack * 140;
+
+      if (crack > 0.04) {
+        r = lerp(r, 240, crack * 0.85);
+        g = lerp(g, 250, crack * 0.88);
+        b = lerp(b, 255, crack * 0.92);
+      }
+
+      const edgeDist = Math.min(u, 1 - u);
+      const frostEdge = smoothstep(clamp(1 - (edgeDist - 0.02) / 0.14, 0, 1));
+      r = lerp(r, 232, frostEdge * 0.75);
+      g = lerp(g, 246, frostEdge * 0.75);
+      b = lerp(b, 255, frostEdge * 0.75);
+      rv = lerp(rv, 195, frostEdge * 0.7);
+
+      mData[idx] = clamp(r, 40, 255);
+      mData[idx + 1] = clamp(g, 90, 255);
+      mData[idx + 2] = clamp(b, 140, 255);
+      mData[idx + 3] = 255;
+
+      bData[idx] = clamp(bv, 14, 248);
+      bData[idx + 1] = clamp(bv, 14, 248);
+      bData[idx + 2] = clamp(bv, 14, 248);
+      bData[idx + 3] = 255;
+
+      rData[idx] = clamp(rv, 22, 240);
+      rData[idx + 1] = clamp(rv, 22, 240);
+      rData[idx + 2] = clamp(rv, 22, 240);
+      rData[idx + 3] = 255;
+    }
+  }
+
+  mapCtx.putImageData(mapImg, 0, 0);
+  bumpCtx.putImageData(bumpImg, 0, 0);
+  roughCtx.putImageData(roughImg, 0, 0);
+
+  return { mapCanvas, bumpCanvas, roughCanvas };
+}
+
+function buildNeonTokyoRoadTextures() {
+  const size = 512;
+  const { canvas: mapCanvas, ctx: mapCtx } = createCanvas(size, size);
+  const { canvas: bumpCanvas, ctx: bumpCtx } = createCanvas(size, size);
+  const { canvas: roughCanvas, ctx: roughCtx } = createCanvas(size, size);
+
+  const mapImg = mapCtx.createImageData(size, size);
+  const bumpImg = bumpCtx.createImageData(size, size);
+  const roughImg = roughCtx.createImageData(size, size);
+  const mData = mapImg.data;
+  const bData = bumpImg.data;
+  const rData = roughImg.data;
+
+  for (let y = 0; y < size; y++) {
+    const v = y / size;
+    for (let x = 0; x < size; x++) {
+      const u = x / size;
+      const idx = (y * size + x) * 4;
+
+      const macro = tileFbm(u, v, 5, 5, 4, 7603);
+      const grit = tileNoise2D(u, v, 92, 92, 7621);
+      const sheen = tileFbm(u, v, 4, 8, 3, 7649);
+
+      // Глубокий угольный токийский экспрессвей с неоновыми отблесками
+      let r = 24 + (macro - 0.5) * 18 + (grit - 0.5) * 10;
+      let g = 26 + (macro - 0.5) * 18 + (grit - 0.5) * 10;
+      let b = 36 + (macro - 0.5) * 22 + (grit - 0.5) * 12;
+
+      // Розово-циановые неоновые отсветы у краёв дороги
+      const leftGlow = Math.exp(-Math.pow(u / 0.22, 2)) * (0.45 + 0.55 * sheen);
+      const rightGlow = Math.exp(-Math.pow((1 - u) / 0.22, 2)) * (0.45 + 0.55 * sheen);
+      r += leftGlow * 54 + rightGlow * 12;
+      g += leftGlow * 14 + rightGlow * 48;
+      b += leftGlow * 44 + rightGlow * 66;
+
+      const bv = clamp(132 + (grit - 0.5) * 34, 24, 240);
+      const rv = clamp(128 + (macro - 0.5) * 36 - (leftGlow + rightGlow) * 48, 36, 220);
+
+      mData[idx] = clamp(r, 10, 240);
+      mData[idx + 1] = clamp(g, 10, 240);
+      mData[idx + 2] = clamp(b, 16, 250);
+      mData[idx + 3] = 255;
+
+      bData[idx] = bv;
+      bData[idx + 1] = bv;
+      bData[idx + 2] = bv;
+      bData[idx + 3] = 255;
+
+      rData[idx] = rv;
+      rData[idx + 1] = rv;
+      rData[idx + 2] = rv;
+      rData[idx + 3] = 255;
+    }
+  }
+
+  mapCtx.putImageData(mapImg, 0, 0);
+  bumpCtx.putImageData(bumpImg, 0, 0);
+  roughCtx.putImageData(roughImg, 0, 0);
+
+  // Неоновые розовые и циановые краевые линии + чёткая японская белая разметка
+  mapCtx.fillStyle = '#f472b6';
+  mapCtx.fillRect(18, 0, 7, size);
+  mapCtx.fillStyle = '#22d3ee';
+  mapCtx.fillRect(size - 25, 0, 7, size);
+
+  mapCtx.fillStyle = '#f8fafc';
+  mapCtx.fillRect(size * 0.5 - 5, 36, 10, 148);
+  mapCtx.fillRect(size * 0.5 - 5, 292, 10, 148);
+
+  return { mapCanvas, bumpCanvas, roughCanvas };
+}
+
+function buildCitadelOmegaRoadTextures() {
+  const size = 512;
+  const { canvas: mapCanvas, ctx: mapCtx } = createCanvas(size, size);
+  const { canvas: bumpCanvas, ctx: bumpCtx } = createCanvas(size, size);
+  const { canvas: roughCanvas, ctx: roughCtx } = createCanvas(size, size);
+
+  const mapImg = mapCtx.createImageData(size, size);
+  const bumpImg = bumpCtx.createImageData(size, size);
+  const roughImg = roughCtx.createImageData(size, size);
+  const mData = mapImg.data;
+  const bData = bumpImg.data;
+  const rData = roughImg.data;
+
+  for (let y = 0; y < size; y++) {
+    const v = y / size;
+    for (let x = 0; x < size; x++) {
+      const u = x / size;
+      const idx = (y * size + x) * 4;
+
+      const gx = (u * 6) % 1;
+      const gy = (v * 6) % 1;
+      const isSeam = Math.min(Math.min(gx, 1 - gx), Math.min(gy, 1 - gy)) < 0.025;
+      const brushed = tileNoise2D(u, v, 96, 20, 7817);
+      const panel = tileFbm(u, v, 4, 4, 3, 7841);
+
+      // Обсидианово-багровая бронепалуба Синдиката
+      let r = 24 + (panel - 0.5) * 14 + (brushed - 0.5) * 10;
+      let g = 16 + (panel - 0.5) * 10 + (brushed - 0.5) * 8;
+      let b = 22 + (panel - 0.5) * 12 + (brushed - 0.5) * 10;
+      let bv = 140 + (brushed - 0.5) * 22;
+      let rv = 104 + (panel - 0.5) * 30;
+
+      if (isSeam) {
+        r = 168;
+        g = 22;
+        b = 38;
+        bv = 52;
+        rv = 70;
+      }
+
+      mData[idx] = clamp(r, 8, 255);
+      mData[idx + 1] = clamp(g, 6, 220);
+      mData[idx + 2] = clamp(b, 8, 220);
+      mData[idx + 3] = 255;
+
+      bData[idx] = clamp(bv, 14, 248);
+      bData[idx + 1] = clamp(bv, 14, 248);
+      bData[idx + 2] = clamp(bv, 14, 248);
+      bData[idx + 3] = 255;
+
+      rData[idx] = clamp(rv, 42, 236);
+      rData[idx + 1] = clamp(rv, 42, 236);
+      rData[idx + 2] = clamp(rv, 42, 236);
+      rData[idx + 3] = 255;
+    }
+  }
+
+  mapCtx.putImageData(mapImg, 0, 0);
+  bumpCtx.putImageData(bumpImg, 0, 0);
+  roughCtx.putImageData(roughImg, 0, 0);
+
+  // Светящиеся багровые энергоканалы по краям и шевроны Синдиката
+  const drawCrimsonStrip = (cx) => {
+    const g = mapCtx.createLinearGradient(cx - 22, 0, cx + 22, 0);
+    g.addColorStop(0, 'rgba(0,0,0,0)');
+    g.addColorStop(0.5, 'rgba(220, 38, 38, 0.65)');
+    g.addColorStop(1, 'rgba(0,0,0,0)');
+    mapCtx.fillStyle = g;
+    mapCtx.fillRect(cx - 22, 0, 44, size);
+    mapCtx.fillStyle = '#f87171';
+    mapCtx.fillRect(cx - 4, 0, 8, size);
+    roughCtx.fillStyle = '#303030';
+    roughCtx.fillRect(cx - 4, 0, 8, size);
+  };
+  drawCrimsonStrip(22);
+  drawCrimsonStrip(size - 22);
+
+  mapCtx.fillStyle = '#ef4444';
+  mapCtx.fillRect(size * 0.5 - 5, 36, 10, 148);
+  mapCtx.fillRect(size * 0.5 - 5, 292, 10, 148);
+
+  mapCtx.strokeStyle = 'rgba(239, 68, 68, 0.65)';
+  mapCtx.lineWidth = 5;
+  for (const cy of [128, 384]) {
+    mapCtx.beginPath();
+    mapCtx.moveTo(size * 0.5 - 52, cy + 22);
+    mapCtx.lineTo(size * 0.5, cy - 18);
+    mapCtx.lineTo(size * 0.5 + 52, cy + 22);
+    mapCtx.stroke();
+  }
+
+  return { mapCanvas, bumpCanvas, roughCanvas };
+}
+
+// ============================================================================
+// 1a. ПОГОДНЫЕ ОВЕРЛЕИ ДОРОЖНОГО ПОКРЫТИЯ ('wet' — мокрый асфальт и лужи, 'snow' — сугробы)
+// ============================================================================
+
+function applyRoadSurfaceOverlay(mapCanvas, bumpCanvas, roughCanvas, surface, biomeKey) {
+  if (surface !== 'wet' && surface !== 'snow') return;
+
+  const size = mapCanvas.width;
+  const mapCtx = mapCanvas.getContext('2d');
+  const bumpCtx = bumpCanvas.getContext('2d');
+  const roughCtx = roughCanvas.getContext('2d');
+
+  const mapImg = mapCtx.getImageData(0, 0, size, size);
+  const bumpImg = bumpCtx.getImageData(0, 0, size, size);
+  const roughImg = roughCtx.getImageData(0, 0, size, size);
+  const mData = mapImg.data;
+  const bData = bumpImg.data;
+  const rData = roughImg.data;
+
+  if (surface === 'wet') {
+    const isNeon = biomeKey === 'neon_tokyo' || biomeKey === 'cyber';
+    const isWarm = biomeKey === 'volcano' || biomeKey === 'citadel_omega';
+
+    for (let y = 0; y < size; y++) {
+      const v = y / size;
+      for (let x = 0; x < size; x++) {
+        const u = x / size;
+        const idx = (y * size + x) * 4;
+
+        // Бесшовные органичные лужи, чуть чаще в колеях и ближе к бордюрам
+        const pNoise = tileFbm(u, v, 3, 4, 3, 9103);
+        const pDetail = tileFbm(u, v, 7, 7, 2, 9137);
+        const laneBias =
+          Math.exp(-Math.pow((u - 0.25) / 0.16, 2)) +
+          Math.exp(-Math.pow((u - 0.75) / 0.16, 2));
+        const puddleField = pNoise * 0.72 + pDetail * 0.28 + laneBias * 0.08;
+        const puddleMask = smoothstep(clamp((puddleField - 0.56) / 0.14, 0, 1));
+
+        // 1. Влажное затемнение всей дороги
+        let r = mData[idx] * 0.70;
+        let g = mData[idx + 1] * 0.72;
+        let b = mData[idx + 2] * 0.78;
+        let bv = bData[idx];
+        let rv = rData[idx] * 0.56;
+
+        // 2. Зеркальные глянцевые лужи с небесным/неоновым бликом и сверхнизким roughness (~18/255)
+        if (puddleMask > 0.01) {
+          const sheen = 0.55 + 0.45 * tileNoise2D(u, v, 6, 10, 9173);
+          let reflR = lerp(42, 86, sheen);
+          let reflG = lerp(74, 128, sheen);
+          let reflB = lerp(104, 158, sheen);
+          if (isNeon) {
+            const leftBias = 1 - u;
+            reflR = lerp(44, 138, leftBias * sheen);
+            reflG = lerp(66, 124, (1 - leftBias) * sheen);
+            reflB = lerp(136, 178, sheen);
+          } else if (isWarm) {
+            reflR = lerp(96, 148, sheen);
+            reflG = lerp(44, 68, sheen);
+            reflB = lerp(48, 62, sheen);
+          }
+
+          r = lerp(r * 0.85, reflR, puddleMask * 0.58);
+          g = lerp(g * 0.85, reflG, puddleMask * 0.62);
+          b = lerp(b * 0.88, reflB, puddleMask * 0.66);
+
+          // Стоячая вода идеально ровная в bumpMap и зеркальная (18/255) в roughnessMap
+          bv = lerp(bv, 128, puddleMask * 0.92);
+          rv = lerp(rv, 18, puddleMask);
+        }
+
+        mData[idx] = clamp(r, 8, 255);
+        mData[idx + 1] = clamp(g, 10, 255);
+        mData[idx + 2] = clamp(b, 14, 255);
+
+        const bOut = clamp(bv, 8, 250);
+        bData[idx] = bOut;
+        bData[idx + 1] = bOut;
+        bData[idx + 2] = bOut;
+
+        const rOut = clamp(rv, 14, 250);
+        rData[idx] = rOut;
+        rData[idx + 1] = rOut;
+        rData[idx + 2] = rOut;
+      }
+    }
+
+    mapCtx.putImageData(mapImg, 0, 0);
+    bumpCtx.putImageData(bumpImg, 0, 0);
+    roughCtx.putImageData(roughImg, 0, 0);
+
+    // Концентрические круги от капель дождя на поверхности луж
+    const rng = createRng(9209);
+    const rippleColor = isNeon
+      ? 'rgba(165, 243, 252, 0.34)'
+      : isWarm
+        ? 'rgba(253, 186, 116, 0.28)'
+        : 'rgba(205, 238, 255, 0.32)';
+    mapCtx.strokeStyle = rippleColor;
+    bumpCtx.strokeStyle = 'rgba(176, 176, 176, 0.35)';
+    for (let i = 0; i < 14; i++) {
+      const rx = (rng() > 0.5 ? 0.16 + rng() * 0.24 : 0.60 + rng() * 0.24) * size;
+      const ry = rng() * size;
+      const rad = 10 + rng() * 20;
+      for (const oy of [-size, 0, size]) {
+        const cy = ry + oy;
+        if (cy + rad < -4 || cy - rad > size + 4) continue;
+        mapCtx.lineWidth = 1.6;
+        mapCtx.beginPath();
+        mapCtx.arc(rx, cy, rad, 0, Math.PI * 2);
+        mapCtx.stroke();
+
+        mapCtx.lineWidth = 1.0;
+        mapCtx.beginPath();
+        mapCtx.arc(rx, cy, rad * 0.55, 0, Math.PI * 2);
+        mapCtx.stroke();
+
+        bumpCtx.lineWidth = 1.4;
+        bumpCtx.beginPath();
+        bumpCtx.arc(rx, cy, rad, 0, Math.PI * 2);
+        bumpCtx.stroke();
+      }
+    }
+    return;
+  }
+
+  // surface === 'snow': заснеженная дорога, сугробы по краям, колеи и изморозь
+  for (let y = 0; y < size; y++) {
+    const v = y / size;
+    for (let x = 0; x < size; x++) {
+      const u = x / size;
+      const idx = (y * size + x) * 4;
+
+      const driftNoise = tileFbm(u, v, 4, 6, 3, 9311);
+      const snowRelief = tileFbm(u, v, 10, 10, 4, 9343);
+      const fineFrost = tileNoise2D(u, v, 64, 64, 9377);
+      const sparkle = hash2(x, y, 9413);
+
+      // Сугробы вдоль обеих обочин
+      const edgeDist = Math.min(u, 1 - u);
+      const driftWidth = 0.175 + (driftNoise - 0.5) * 0.085;
+      const edgeDrift = smoothstep(clamp(1 - (edgeDist - driftWidth * 0.35) / (driftWidth * 0.72), 0, 1));
+
+      // Две накатаннные колеи шин и следы ботинок по центру
+      const trackL = Math.exp(-Math.pow((u - 0.28) / 0.075, 2));
+      const trackR = Math.exp(-Math.pow((u - 0.72) / 0.075, 2));
+      const bootTrack = Math.exp(-Math.pow((u - 0.50) / 0.055, 2)) * 0.55;
+      const trackMask = clamp(Math.max(trackL, trackR, bootTrack), 0, 1);
+
+      // Снежный покров и пятна инея поверх разметки
+      const frostVeil = clamp(0.46 + (snowRelief - 0.5) * 0.58, 0.12, 0.94);
+      const snowAmount = clamp(
+        Math.max(edgeDrift, frostVeil * (1 - trackMask * 0.72)),
+        0,
+        1
+      );
+
+      let r = mData[idx];
+      let g = mData[idx + 1];
+      let b = mData[idx + 2];
+      let bv = bData[idx];
+      let rv = rData[idx];
+
+      // Лёгкий ледяной глянец внутри накатанных колей
+      if (trackMask > 0.25) {
+        const iceT = smoothstep(clamp((trackMask - 0.25) / 0.65, 0, 1));
+        r = lerp(r, 128, iceT * 0.32);
+        g = lerp(g, 156, iceT * 0.36);
+        b = lerp(b, 186, iceT * 0.42);
+        rv = lerp(rv, 68, iceT * 0.72);
+      }
+
+      if (snowAmount > 0.01) {
+        const sR = lerp(212, 248, snowRelief);
+        const sG = lerp(228, 252, snowRelief);
+        const sB = lerp(244, 255, snowRelief);
+
+        r = lerp(r, sR, snowAmount);
+        g = lerp(g, sG, snowAmount);
+        b = lerp(b, sB, snowAmount);
+        bv = lerp(bv, 174 + edgeDrift * 64 + (snowRelief - 0.5) * 46, snowAmount);
+        rv = lerp(rv, 222 + (fineFrost - 0.5) * 20, snowAmount);
+      }
+
+      if (sparkle > 0.986 && snowAmount > 0.25) {
+        r = 255;
+        g = 255;
+        b = 255;
+        rv = Math.min(rv, 72);
+      }
+
+      mData[idx] = clamp(r, 0, 255);
+      mData[idx + 1] = clamp(g, 0, 255);
+      mData[idx + 2] = clamp(b, 0, 255);
+
+      const bOut = clamp(bv, 0, 255);
+      bData[idx] = bOut;
+      bData[idx + 1] = bOut;
+      bData[idx + 2] = bOut;
+
+      const rOut = clamp(rv, 30, 255);
+      rData[idx] = rOut;
+      rData[idx + 1] = rOut;
+      rData[idx + 2] = rOut;
+    }
+  }
+
+  mapCtx.putImageData(mapImg, 0, 0);
+  bumpCtx.putImageData(bumpImg, 0, 0);
+  roughCtx.putImageData(roughImg, 0, 0);
+}
+
+export function getRoadTextures(themeOrIsWinter = false, surface = 'dry') {
   let themeId = 'highway';
   if (typeof themeOrIsWinter === 'boolean') {
     themeId = themeOrIsWinter ? 'winter' : 'highway';
@@ -994,23 +1986,55 @@ export function getRoadTextures(themeOrIsWinter = false) {
     themeId = themeOrIsWinter.id || (themeOrIsWinter.isWinter ? 'winter' : 'highway');
   }
 
-  const key = `road_${themeId}`;
+  const safeSurface = surface === 'wet' || surface === 'snow' ? surface : 'dry';
+  const key = `road_${themeId}_${safeSurface}`;
   if (!textureCache.has(key)) {
-    let built;
-    if (themeId === 'winter') {
-      built = buildWinterRoadTextures();
+    let canvases;
+    if (themeId === 'winter' || themeId === 'alpine') {
+      canvases = buildWinterRoadTextures();
     } else if (themeId === 'city') {
-      built = buildCityRoadTextures();
+      canvases = buildCityRoadTextures();
     } else if (themeId === 'desert') {
-      built = buildDesertRoadTextures();
+      canvases = buildDesertRoadTextures();
     } else if (themeId === 'volcano') {
-      built = buildVolcanoRoadTextures();
+      canvases = buildVolcanoRoadTextures();
     } else if (themeId === 'cyber') {
-      built = buildCyberRoadTextures();
+      canvases = buildCyberRoadTextures();
+    } else if (themeId === 'jungle') {
+      canvases = buildJungleRoadTextures();
+    } else if (themeId === 'industrial' || themeId === 'harbor') {
+      canvases = buildIndustrialRoadTextures();
+    } else if (themeId === 'swamp') {
+      canvases = buildSwampRoadTextures();
+    } else if (themeId === 'canyon_red') {
+      canvases = buildCanyonRedRoadTextures();
+    } else if (themeId === 'spaceport' || themeId === 'lunar') {
+      canvases = buildSpaceportRoadTextures();
+    } else if (themeId === 'ruins') {
+      canvases = buildRuinsRoadTextures();
+    } else if (themeId === 'glacier') {
+      canvases = buildGlacierRoadTextures();
+    } else if (themeId === 'neon_tokyo') {
+      canvases = buildNeonTokyoRoadTextures();
+    } else if (themeId === 'citadel_omega') {
+      canvases = buildCitadelOmegaRoadTextures();
     } else {
-      built = buildAsphaltRoadTextures();
+      canvases = buildAsphaltRoadTextures();
     }
-    textureCache.set(key, built);
+
+    applyRoadSurfaceOverlay(
+      canvases.mapCanvas,
+      canvases.bumpCanvas,
+      canvases.roughCanvas,
+      safeSurface,
+      themeId
+    );
+
+    textureCache.set(key, {
+      map: makeTexture(canvases.mapCanvas, { isColor: true }),
+      bumpMap: makeTexture(canvases.bumpCanvas, { isColor: false }),
+      roughnessMap: makeTexture(canvases.roughCanvas, { isColor: false })
+    });
   }
   return textureCache.get(key);
 }
@@ -1026,10 +2050,12 @@ export function getBuildingWindowTexture(variant = 'city') {
   const width = 256;
   const height = 512;
   const { canvas, ctx } = createCanvas(width, height);
-  const isCyber = variant === 'cyber';
-  const rng = createRng(isCyber ? 9431 : 8837);
+  const isCyber = variant === 'cyber' || variant === 'neon_tokyo';
+  const isTokyo = variant === 'neon_tokyo';
+  const isCitadel = variant === 'citadel_omega';
+  const rng = createRng(isTokyo ? 9511 : isCitadel ? 9613 : isCyber ? 9431 : 8837);
 
-  ctx.fillStyle = isCyber ? '#0b1024' : '#1b2434';
+  ctx.fillStyle = isCitadel ? '#11070a' : isCyber ? '#0b1024' : '#1b2434';
   ctx.fillRect(0, 0, width, height);
 
   // Горизонтальные межэтажные пояса
@@ -1042,13 +2068,31 @@ export function getBuildingWindowTexture(variant = 'city') {
 
   for (let r = 0; r < floors; r++) {
     const y = padY + r * cellH;
-    ctx.fillStyle = isCyber ? 'rgba(30, 41, 82, 0.55)' : 'rgba(15, 23, 42, 0.65)';
+    ctx.fillStyle = isCitadel
+      ? 'rgba(69, 10, 10, 0.6)'
+      : isCyber
+        ? 'rgba(30, 41, 82, 0.55)'
+        : 'rgba(15, 23, 42, 0.65)';
     ctx.fillRect(0, y + cellH - 4, width, 4);
 
     for (let c = 0; c < cols; c++) {
       const x = padX + c * cellW;
       const litRoll = rng();
-      if (isCyber) {
+      if (isCitadel) {
+        if (litRoll > 0.66) {
+          ctx.fillStyle = litRoll > 0.85 ? '#fca5a5' : '#ef4444';
+        } else if (litRoll > 0.45) {
+          ctx.fillStyle = '#450a0a';
+        } else {
+          ctx.fillStyle = '#0c0507';
+        }
+      } else if (isTokyo) {
+        if (litRoll > 0.46) {
+          ctx.fillStyle = litRoll > 0.74 ? '#f472b6' : litRoll > 0.58 ? '#22d3ee' : '#fef08a';
+        } else {
+          ctx.fillStyle = '#0f172a';
+        }
+      } else if (isCyber) {
         if (litRoll > 0.52) {
           ctx.fillStyle = litRoll > 0.78 ? '#e879f9' : '#22d3ee';
         } else if (litRoll > 0.34) {
@@ -1069,11 +2113,15 @@ export function getBuildingWindowTexture(variant = 'city') {
     }
   }
 
-  // Вертикальная неоновая полоса акцента для cyber-башен
-  if (isCyber) {
-    ctx.fillStyle = '#06b6d4';
+  // Вертикальная неоновая полоса акцента для cyber / tokyo / citadel башен
+  if (isCitadel) {
+    ctx.fillStyle = '#dc2626';
     ctx.fillRect(2, 0, 6, height);
-    ctx.fillStyle = '#d946ef';
+    ctx.fillRect(width - 8, 0, 6, height);
+  } else if (isCyber) {
+    ctx.fillStyle = isTokyo ? '#f472b6' : '#06b6d4';
+    ctx.fillRect(2, 0, 6, height);
+    ctx.fillStyle = isTokyo ? '#22d3ee' : '#d946ef';
     ctx.fillRect(width - 8, 0, 6, height);
   }
 
@@ -1756,34 +2804,247 @@ const SKY_PRESETS = {
     sunX: 0.74,
     sunY: 0.26,
     seed: 8689
+  },
+  jungle: {
+    zenith: 0x1d6b5e,
+    mid: 0x4ca696,
+    horizon: 0xcbeee0,
+    ground: 0x194736,
+    sun: 0xfffde6,
+    sunGlow: 0xfde047,
+    cloudLight: 0xf4fff9,
+    cloudShade: 0x7cb8a6,
+    sunX: 0.70,
+    sunY: 0.26,
+    seed: 8713
+  },
+  industrial: {
+    zenith: 0x28323d,
+    mid: 0x52606e,
+    horizon: 0x9ea8b0,
+    ground: 0x222930,
+    sun: 0xfef3c7,
+    sunGlow: 0xd97706,
+    cloudLight: 0xcbd5e1,
+    cloudShade: 0x475569,
+    sunX: 0.68,
+    sunY: 0.34,
+    seed: 8747
+  },
+  harbor: {
+    zenith: 0x1f5c99,
+    mid: 0x5293cc,
+    horizon: 0xd0e8fa,
+    ground: 0x254d6e,
+    sun: 0xfff8e0,
+    sunGlow: 0xfcd34d,
+    cloudLight: 0xf8fafc,
+    cloudShade: 0x94b8d6,
+    sunX: 0.72,
+    sunY: 0.29,
+    seed: 8783
+  },
+  swamp: {
+    zenith: 0x1a2e1e,
+    mid: 0x3c5938,
+    horizon: 0x8da668,
+    ground: 0x162414,
+    sun: 0xecfccb,
+    sunGlow: 0xa3e635,
+    cloudLight: 0xb7cc8f,
+    cloudShade: 0x2d4228,
+    sunX: 0.66,
+    sunY: 0.35,
+    seed: 8819
+  },
+  alpine: {
+    zenith: 0x1c5aa6,
+    mid: 0x62a4e2,
+    horizon: 0xe3f2ff,
+    ground: 0x5d82a3,
+    sun: 0xffffff,
+    sunGlow: 0xbae6fd,
+    cloudLight: 0xffffff,
+    cloudShade: 0x9cc0e0,
+    sunX: 0.70,
+    sunY: 0.26,
+    seed: 8849
+  },
+  canyon_red: {
+    zenith: 0x522218,
+    mid: 0xb8502e,
+    horizon: 0xf2a172,
+    ground: 0x692614,
+    sun: 0xffedd5,
+    sunGlow: 0xf97316,
+    cloudLight: 0xfdba74,
+    cloudShade: 0x8a3b24,
+    sunX: 0.72,
+    sunY: 0.30,
+    seed: 8887
+  },
+  spaceport: {
+    zenith: 0x0a1938,
+    mid: 0x1e4078,
+    horizon: 0x60a5fa,
+    ground: 0x0f1d38,
+    sun: 0xf0f9ff,
+    sunGlow: 0x38bdf8,
+    cloudLight: 0xbae6fd,
+    cloudShade: 0x1e3a6e,
+    sunX: 0.73,
+    sunY: 0.27,
+    seed: 8923
+  },
+  lunar: {
+    zenith: 0x02040a,
+    mid: 0x060b18,
+    horizon: 0x111a2e,
+    ground: 0x080b12,
+    sun: 0xffffff,
+    sunGlow: 0x93c5fd,
+    cloudLight: 0x334155,
+    cloudShade: 0x0f172a,
+    sunX: 0.74,
+    sunY: 0.28,
+    seed: 8951
+  },
+  ruins: {
+    zenith: 0x2e649c,
+    mid: 0xc29058,
+    horizon: 0xf5d6a4,
+    ground: 0x7d542c,
+    sun: 0xfffbeb,
+    sunGlow: 0xfbbf24,
+    cloudLight: 0xfff5db,
+    cloudShade: 0xb88b5a,
+    sunX: 0.72,
+    sunY: 0.29,
+    seed: 8971
+  },
+  glacier: {
+    zenith: 0x185c8a,
+    mid: 0x4db8db,
+    horizon: 0xdaf7ff,
+    ground: 0x4088a8,
+    sun: 0xffffff,
+    sunGlow: 0x67e8f9,
+    cloudLight: 0xf0fdff,
+    cloudShade: 0x82c7dc,
+    sunX: 0.69,
+    sunY: 0.28,
+    seed: 9001
+  },
+  neon_tokyo: {
+    zenith: 0x09081c,
+    mid: 0x261447,
+    horizon: 0x7a1c64,
+    ground: 0x0a0918,
+    sun: 0xfbcfe8,
+    sunGlow: 0xec4899,
+    cloudLight: 0xf472b6,
+    cloudShade: 0x1e1b4b,
+    sunX: 0.72,
+    sunY: 0.34,
+    seed: 9029
+  },
+  citadel_omega: {
+    zenith: 0x120308,
+    mid: 0x420814,
+    horizon: 0x991b1b,
+    ground: 0x180408,
+    sun: 0xfecaca,
+    sunGlow: 0xdc2626,
+    cloudLight: 0xef4444,
+    cloudShade: 0x26060b,
+    sunX: 0.70,
+    sunY: 0.35,
+    seed: 9059
   }
 };
 
-export function createSkyDomeTexture(theme) {
+export function createSkyDomeTexture(theme, timeOfDay = 'day', weather = 'clear') {
   const themeId = typeof theme === 'string'
     ? theme
     : theme?.id || (theme?.isWinter ? 'winter' : 'highway');
 
+  const safeTime = timeOfDay || 'day';
+  const safeWeather = weather || 'clear';
   const preset = SKY_PRESETS[themeId] || SKY_PRESETS.highway;
   const customSky = typeof theme === 'object' && theme?.sky !== undefined ? theme.sky : null;
   const customFog = typeof theme === 'object' && theme?.fog !== undefined ? theme.fog : null;
   const customSun = typeof theme === 'object' && theme?.sun !== undefined ? theme.sun : null;
 
-  const cacheKey = `sky_${themeId}_${customSky ?? 'd'}_${customFog ?? 'd'}_${customSun ?? 'd'}`;
+  const cacheKey = `sky_${themeId}_${safeTime}_${safeWeather}_${customSky ?? 'd'}_${customFog ?? 'd'}_${customSun ?? 'd'}`;
   if (textureCache.has(cacheKey)) return textureCache.get(cacheKey);
 
   const width = 1024;
   const height = 512;
   const { canvas, ctx } = createCanvas(width, height);
 
-  const zenithRgb = hexToRgb(preset.zenith);
-  const midRgb = customSky !== null ? mixRgb(hexToRgb(preset.mid), hexToRgb(customSky), 0.55) : hexToRgb(preset.mid);
-  const horizonRgb = customFog !== null ? mixRgb(hexToRgb(preset.horizon), hexToRgb(customFog), 0.5) : hexToRgb(preset.horizon);
-  const groundRgb = hexToRgb(preset.ground);
-  const sunRgb = customSun !== null ? hexToRgb(customSun) : hexToRgb(preset.sun);
-  const sunGlowRgb = hexToRgb(preset.sunGlow);
-  const cloudLightRgb = hexToRgb(preset.cloudLight);
-  const cloudShadeRgb = hexToRgb(preset.cloudShade);
+  let zenithRgb = hexToRgb(preset.zenith);
+  let midRgb = customSky !== null ? mixRgb(hexToRgb(preset.mid), hexToRgb(customSky), 0.50) : hexToRgb(preset.mid);
+  let horizonRgb = customFog !== null ? mixRgb(hexToRgb(preset.horizon), hexToRgb(customFog), 0.45) : hexToRgb(preset.horizon);
+  let groundRgb = hexToRgb(preset.ground);
+  let sunRgb = customSun !== null ? hexToRgb(customSun) : hexToRgb(preset.sun);
+  let sunGlowRgb = hexToRgb(preset.sunGlow);
+  let cloudLightRgb = hexToRgb(preset.cloudLight);
+  let cloudShadeRgb = hexToRgb(preset.cloudShade);
+  let sunX = preset.sunX;
+  let sunY = preset.sunY;
+
+  const isLunar = themeId === 'lunar';
+
+  // --- Смешивание характера неба биома с временем суток (timeOfDay) ---
+  if (safeTime === 'dawn') {
+    zenithRgb = mixRgb(zenithRgb, { r: 58, g: 66, b: 128 }, 0.62);
+    midRgb = mixRgb(midRgb, { r: 196, g: 118, b: 142 }, 0.58);
+    horizonRgb = mixRgb(horizonRgb, { r: 252, g: 176, b: 140 }, 0.68);
+    sunRgb = { r: 255, g: 242, b: 214 };
+    sunGlowRgb = { r: 249, g: 148, b: 122 };
+    cloudLightRgb = mixRgb(cloudLightRgb, { r: 255, g: 212, b: 188 }, 0.65);
+    cloudShadeRgb = mixRgb(cloudShadeRgb, { r: 108, g: 82, b: 128 }, 0.55);
+    sunY = 0.41;
+  } else if (safeTime === 'golden') {
+    zenithRgb = mixRgb(zenithRgb, { r: 44, g: 62, b: 112 }, 0.52);
+    midRgb = mixRgb(midRgb, { r: 204, g: 112, b: 56 }, 0.62);
+    horizonRgb = mixRgb(horizonRgb, { r: 255, g: 186, b: 92 }, 0.72);
+    sunRgb = { r: 255, g: 245, b: 200 };
+    sunGlowRgb = { r: 245, g: 158, b: 11 };
+    cloudLightRgb = mixRgb(cloudLightRgb, { r: 255, g: 222, b: 158 }, 0.68);
+    cloudShadeRgb = mixRgb(cloudShadeRgb, { r: 138, g: 68, b: 58 }, 0.58);
+    sunY = 0.39;
+  } else if (safeTime === 'dusk') {
+    zenithRgb = mixRgb(zenithRgb, { r: 18, g: 16, b: 52 }, 0.72);
+    midRgb = mixRgb(midRgb, { r: 78, g: 32, b: 108 }, 0.68);
+    horizonRgb = mixRgb(horizonRgb, { r: 218, g: 88, b: 128 }, 0.66);
+    groundRgb = mixRgb(groundRgb, { r: 22, g: 16, b: 36 }, 0.65);
+    sunRgb = { r: 255, g: 196, b: 164 };
+    sunGlowRgb = { r: 217, g: 70, b: 143 };
+    cloudLightRgb = mixRgb(cloudLightRgb, { r: 228, g: 124, b: 168 }, 0.65);
+    cloudShadeRgb = mixRgb(cloudShadeRgb, { r: 38, g: 22, b: 64 }, 0.72);
+    sunY = 0.43;
+  } else if (safeTime === 'night') {
+    zenithRgb = mixRgb(zenithRgb, { r: 4, g: 8, b: 20 }, 0.86);
+    midRgb = mixRgb(midRgb, { r: 12, g: 22, b: 48 }, 0.80);
+    horizonRgb = mixRgb(horizonRgb, { r: 24, g: 40, b: 74 }, 0.75);
+    groundRgb = mixRgb(groundRgb, { r: 6, g: 10, b: 22 }, 0.82);
+    sunRgb = { r: 238, g: 246, b: 255 };
+    sunGlowRgb = { r: 148, g: 186, b: 235 };
+    cloudLightRgb = mixRgb(cloudLightRgb, { r: 68, g: 88, b: 122 }, 0.78);
+    cloudShadeRgb = mixRgb(cloudShadeRgb, { r: 14, g: 20, b: 36 }, 0.85);
+    sunY = 0.25;
+  } else if (safeTime === 'blood_moon') {
+    zenithRgb = mixRgb(zenithRgb, { r: 18, g: 4, b: 8 }, 0.86);
+    midRgb = mixRgb(midRgb, { r: 62, g: 10, b: 18 }, 0.82);
+    horizonRgb = mixRgb(horizonRgb, { r: 148, g: 26, b: 32 }, 0.78);
+    groundRgb = mixRgb(groundRgb, { r: 20, g: 5, b: 8 }, 0.85);
+    sunRgb = { r: 255, g: 112, b: 112 };
+    sunGlowRgb = { r: 220, g: 38, b: 38 };
+    cloudLightRgb = mixRgb(cloudLightRgb, { r: 138, g: 34, b: 38 }, 0.80);
+    cloudShadeRgb = mixRgb(cloudShadeRgb, { r: 26, g: 8, b: 12 }, 0.88);
+    sunY = 0.29;
+  }
 
   // Плавный атмосферный градиент неба (верхняя полусфера 0..0.52, нижняя 0.52..1.0)
   const skyGrad = ctx.createLinearGradient(0, 0, 0, height);
@@ -1796,30 +3057,154 @@ export function createSkyDomeTexture(theme) {
   ctx.fillStyle = skyGrad;
   ctx.fillRect(0, 0, width, height);
 
-  // Мягкое тёплое/холодное свечение вокруг солнца по горизонту
-  const sunPx = width * preset.sunX;
-  const sunPy = height * preset.sunY;
+  const rng = createRng(preset.seed + safeTime.length * 31 + safeWeather.length * 17);
 
-  const haloGrad = ctx.createRadialGradient(sunPx, sunPy, 6, sunPx, sunPy, 230);
-  haloGrad.addColorStop(0.0, rgbStr(sunRgb.r, sunRgb.g, sunRgb.b, 0.95));
-  haloGrad.addColorStop(0.14, rgbStr(sunGlowRgb.r, sunGlowRgb.g, sunGlowRgb.b, 0.62));
-  haloGrad.addColorStop(0.45, rgbStr(sunGlowRgb.r, sunGlowRgb.g, sunGlowRgb.b, 0.22));
-  haloGrad.addColorStop(1.0, rgbStr(sunGlowRgb.r, sunGlowRgb.g, sunGlowRgb.b, 0));
-  ctx.fillStyle = haloGrad;
-  ctx.fillRect(0, 0, width, height);
+  // Звёзды (ночь, кровавая луна, сумерки, космос lunar / spaceport / cyber)
+  const showStars =
+    isLunar ||
+    safeTime === 'night' ||
+    safeTime === 'blood_moon' ||
+    safeTime === 'dusk' ||
+    themeId === 'spaceport';
+  if (showStars) {
+    const starCount = isLunar ? 340 : safeTime === 'night' ? 260 : safeTime === 'blood_moon' ? 180 : 95;
+    const maxStarY = safeTime === 'dusk' ? height * 0.30 : height * 0.45;
+    for (let i = 0; i < starCount; i++) {
+      const sx = rng() * width;
+      const sy = rng() * maxStarY;
+      const sr = rng() > 0.90 ? 1.8 + rng() * 1.2 : 0.7 + rng() * 0.9;
+      const alpha = (0.35 + rng() * 0.65) * (1 - sy / (maxStarY * 1.15));
+      const tint = rng();
+      const sColor =
+        safeTime === 'blood_moon'
+          ? `rgba(255, 200, 200, ${alpha})`
+          : tint > 0.75
+            ? `rgba(186, 230, 253, ${alpha})`
+            : tint > 0.5
+              ? `rgba(254, 249, 195, ${alpha})`
+              : `rgba(255, 255, 255, ${alpha})`;
+      ctx.fillStyle = sColor;
+      ctx.beginPath();
+      ctx.arc(sx, sy, sr, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
 
-  // Чёткий сияющий диск солнца
-  const discGrad = ctx.createRadialGradient(sunPx, sunPy, 2, sunPx, sunPy, 34);
-  discGrad.addColorStop(0.0, 'rgba(255, 255, 255, 1)');
-  discGrad.addColorStop(0.55, rgbStr(sunRgb.r, sunRgb.g, sunRgb.b, 0.95));
-  discGrad.addColorStop(1.0, rgbStr(sunGlowRgb.r, sunGlowRgb.g, sunGlowRgb.b, 0));
-  ctx.fillStyle = discGrad;
-  ctx.beginPath();
-  ctx.arc(sunPx, sunPy, 34, 0, Math.PI * 2);
-  ctx.fill();
+  // Небесное тело: Земля на горизонте (lunar), Кровавая Луна, Серебряная Луна или Солнце
+  const sunPx = width * sunX;
+  const sunPy = height * sunY;
 
-  // Стилизованные объёмные облака (с горизонтальным wrap, чтобы не было шва на куполе)
-  const rng = createRng(preset.seed);
+  if (safeTime === 'blood_moon') {
+    const moonR = 54;
+    const haloGrad = ctx.createRadialGradient(sunPx, sunPy, moonR * 0.5, sunPx, sunPy, 235);
+    haloGrad.addColorStop(0.0, 'rgba(239, 68, 68, 0.85)');
+    haloGrad.addColorStop(0.28, 'rgba(185, 28, 28, 0.42)');
+    haloGrad.addColorStop(0.62, 'rgba(127, 29, 29, 0.16)');
+    haloGrad.addColorStop(1.0, 'rgba(127, 29, 29, 0)');
+    ctx.fillStyle = haloGrad;
+    ctx.fillRect(0, 0, width, height);
+
+    const moonGrad = ctx.createRadialGradient(sunPx - 12, sunPy - 10, 6, sunPx, sunPy, moonR);
+    moonGrad.addColorStop(0.0, '#fca5a5');
+    moonGrad.addColorStop(0.55, '#dc2626');
+    moonGrad.addColorStop(0.92, '#7f1d1d');
+    moonGrad.addColorStop(1.0, 'rgba(127, 29, 29, 0)');
+    ctx.fillStyle = moonGrad;
+    ctx.beginPath();
+    ctx.arc(sunPx, sunPy, moonR, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Тёмные лунные моря на Кровавой Луне
+    ctx.fillStyle = 'rgba(69, 10, 10, 0.36)';
+    for (const [ox, oy, mr] of [[-14, -8, 13], [16, 6, 16], [-4, 18, 10], [8, -18, 9]]) {
+      ctx.beginPath();
+      ctx.arc(sunPx + ox, sunPy + oy, mr, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  } else if (isLunar) {
+    // Голубая Земля над лунным горизонтом
+    const earthX = width * 0.68;
+    const earthY = height * 0.34;
+    const earthR = 46;
+    const atmoGrad = ctx.createRadialGradient(earthX, earthY, earthR * 0.75, earthX, earthY, earthR * 2.4);
+    atmoGrad.addColorStop(0.0, 'rgba(56, 189, 248, 0.65)');
+    atmoGrad.addColorStop(0.45, 'rgba(37, 99, 235, 0.24)');
+    atmoGrad.addColorStop(1.0, 'rgba(15, 23, 42, 0)');
+    ctx.fillStyle = atmoGrad;
+    ctx.fillRect(0, 0, width, height);
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(earthX, earthY, earthR, 0, Math.PI * 2);
+    ctx.clip();
+    const oceanG = ctx.createRadialGradient(earthX - 14, earthY - 12, 4, earthX, earthY, earthR);
+    oceanG.addColorStop(0.0, '#60a5fa');
+    oceanG.addColorStop(0.65, '#1d4ed8');
+    oceanG.addColorStop(1.0, '#0f172a');
+    ctx.fillStyle = oceanG;
+    ctx.fillRect(earthX - earthR, earthY - earthR, earthR * 2, earthR * 2);
+
+    // Материки и облачные вихри на Земле
+    ctx.fillStyle = 'rgba(52, 211, 153, 0.65)';
+    ctx.beginPath();
+    ctx.ellipse(earthX - 10, earthY - 6, 18, 10, -0.3, 0, Math.PI * 2);
+    ctx.ellipse(earthX + 14, earthY + 12, 14, 9, 0.4, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.58)';
+    ctx.beginPath();
+    ctx.ellipse(earthX - 4, earthY - 18, 22, 5, 0.15, 0, Math.PI * 2);
+    ctx.ellipse(earthX + 8, earthY + 2, 24, 6, -0.2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  } else if (safeTime === 'night') {
+    // Сияющая серебряная Луна
+    const moonR = 28;
+    const haloGrad = ctx.createRadialGradient(sunPx, sunPy, 8, sunPx, sunPy, 160);
+    haloGrad.addColorStop(0.0, 'rgba(226, 240, 255, 0.72)');
+    haloGrad.addColorStop(0.28, 'rgba(148, 186, 235, 0.30)');
+    haloGrad.addColorStop(1.0, 'rgba(148, 186, 235, 0)');
+    ctx.fillStyle = haloGrad;
+    ctx.fillRect(0, 0, width, height);
+
+    const moonGrad = ctx.createRadialGradient(sunPx - 7, sunPy - 6, 2, sunPx, sunPy, moonR);
+    moonGrad.addColorStop(0.0, '#ffffff');
+    moonGrad.addColorStop(0.7, '#dbeafe');
+    moonGrad.addColorStop(1.0, 'rgba(191, 219, 254, 0)');
+    ctx.fillStyle = moonGrad;
+    ctx.beginPath();
+    ctx.arc(sunPx, sunPy, moonR, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = 'rgba(148, 163, 184, 0.34)';
+    for (const [ox, oy, mr] of [[-7, -4, 6], [8, 5, 7], [-2, 10, 4]]) {
+      ctx.beginPath();
+      ctx.arc(sunPx + ox, sunPy + oy, mr, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  } else {
+    // Солнце (day / dawn / golden / dusk)
+    const haloRadius = safeWeather === 'storm' || safeWeather === 'blizzard' ? 140 : 230;
+    const haloAlpha = safeWeather === 'storm' || safeWeather === 'blizzard' ? 0.36 : 0.95;
+    const haloGrad = ctx.createRadialGradient(sunPx, sunPy, 6, sunPx, sunPy, haloRadius);
+    haloGrad.addColorStop(0.0, rgbStr(sunRgb.r, sunRgb.g, sunRgb.b, haloAlpha));
+    haloGrad.addColorStop(0.14, rgbStr(sunGlowRgb.r, sunGlowRgb.g, sunGlowRgb.b, 0.58 * haloAlpha));
+    haloGrad.addColorStop(0.45, rgbStr(sunGlowRgb.r, sunGlowRgb.g, sunGlowRgb.b, 0.22 * haloAlpha));
+    haloGrad.addColorStop(1.0, rgbStr(sunGlowRgb.r, sunGlowRgb.g, sunGlowRgb.b, 0));
+    ctx.fillStyle = haloGrad;
+    ctx.fillRect(0, 0, width, height);
+
+    const discGrad = ctx.createRadialGradient(sunPx, sunPy, 2, sunPx, sunPy, 34);
+    discGrad.addColorStop(0.0, `rgba(255, 255, 255, ${haloAlpha})`);
+    discGrad.addColorStop(0.55, rgbStr(sunRgb.r, sunRgb.g, sunRgb.b, 0.92 * haloAlpha));
+    discGrad.addColorStop(1.0, rgbStr(sunGlowRgb.r, sunGlowRgb.g, sunGlowRgb.b, 0));
+    ctx.fillStyle = discGrad;
+    ctx.beginPath();
+    ctx.arc(sunPx, sunPy, 34, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Стилизованные объёмные облака (с горизонтальным wrap; на Луне облаков нет)
   const drawCloudPuff = (cx, cy, rx, ry, color) => {
     for (const ox of [-width, 0, width]) {
       const px = cx + ox;
@@ -1839,32 +3224,77 @@ export function createSkyDomeTexture(theme) {
     }
   };
 
-  const cloudCount = themeId === 'winter' ? 18 : 14;
-  for (let i = 0; i < cloudCount; i++) {
-    const baseX = (i / cloudCount + (rng() - 0.5) * 0.05) * width;
-    const baseY = height * (0.17 + rng() * 0.25);
-    const scale = 0.7 + rng() * 0.9;
-    const puffs = 4 + Math.floor(rng() * 4);
-
-    // Нижняя теневая подушка облака
-    for (let p = 0; p < puffs; p++) {
-      const t = puffs > 1 ? p / (puffs - 1) - 0.5 : 0;
-      const rx = (28 + (1 - Math.abs(t)) * 32) * scale;
-      const ry = rx * (0.42 + rng() * 0.15);
-      const px = baseX + t * 92 * scale + (rng() - 0.5) * 14;
-      const py = baseY + 6 * scale + Math.abs(t) * 6;
-      drawCloudPuff(px, py, rx, ry, rgbStr(cloudShadeRgb.r, cloudShadeRgb.g, cloudShadeRgb.b, 0.42));
+  if (!isLunar) {
+    const isStormy = safeWeather === 'rain' || safeWeather === 'storm';
+    const isSnowy = safeWeather === 'snow' || safeWeather === 'blizzard';
+    if (isStormy) {
+      cloudLightRgb = mixRgb(cloudLightRgb, { r: 72, g: 84, b: 102 }, safeWeather === 'storm' ? 0.82 : 0.65);
+      cloudShadeRgb = mixRgb(cloudShadeRgb, { r: 22, g: 28, b: 40 }, safeWeather === 'storm' ? 0.88 : 0.72);
+    } else if (isSnowy) {
+      cloudLightRgb = mixRgb(cloudLightRgb, { r: 226, g: 238, b: 250 }, 0.72);
+      cloudShadeRgb = mixRgb(cloudShadeRgb, { r: 148, g: 172, b: 198 }, 0.65);
     }
 
-    // Светлая освещённая шапка облака
-    for (let p = 0; p < puffs; p++) {
-      const t = puffs > 1 ? p / (puffs - 1) - 0.5 : 0;
-      const rx = (24 + (1 - Math.abs(t)) * 30) * scale;
-      const ry = rx * (0.48 + rng() * 0.14);
-      const px = baseX + t * 86 * scale + (rng() - 0.5) * 10;
-      const py = baseY - (1 - Math.abs(t)) * 10 * scale;
-      drawCloudPuff(px, py, rx, ry, rgbStr(cloudLightRgb.r, cloudLightRgb.g, cloudLightRgb.b, 0.72));
+    const cloudCount = isStormy ? 26 : isSnowy ? 22 : themeId === 'winter' ? 18 : 14;
+    for (let i = 0; i < cloudCount; i++) {
+      const baseX = (i / cloudCount + (rng() - 0.5) * 0.05) * width;
+      const baseY = height * (0.13 + rng() * 0.28);
+      const scale = (isStormy ? 0.95 : 0.70) + rng() * 0.95;
+      const puffs = 4 + Math.floor(rng() * 4);
+
+      for (let p = 0; p < puffs; p++) {
+        const t = puffs > 1 ? p / (puffs - 1) - 0.5 : 0;
+        const rx = (28 + (1 - Math.abs(t)) * 32) * scale;
+        const ry = rx * (0.42 + rng() * 0.15);
+        const px = baseX + t * 92 * scale + (rng() - 0.5) * 14;
+        const py = baseY + 6 * scale + Math.abs(t) * 6;
+        drawCloudPuff(px, py, rx, ry, rgbStr(cloudShadeRgb.r, cloudShadeRgb.g, cloudShadeRgb.b, isStormy ? 0.64 : 0.42));
+      }
+
+      for (let p = 0; p < puffs; p++) {
+        const t = puffs > 1 ? p / (puffs - 1) - 0.5 : 0;
+        const rx = (24 + (1 - Math.abs(t)) * 30) * scale;
+        const ry = rx * (0.48 + rng() * 0.14);
+        const px = baseX + t * 86 * scale + (rng() - 0.5) * 10;
+        const py = baseY - (1 - Math.abs(t)) * 10 * scale;
+        drawCloudPuff(px, py, rx, ry, rgbStr(cloudLightRgb.r, cloudLightRgb.g, cloudLightRgb.b, isStormy ? 0.58 : 0.72));
+      }
     }
+  }
+
+  // --- Погодные оверлеи на небе (rain, storm, snow, blizzard, fog, sand_ash) ---
+  if (safeWeather === 'rain' || safeWeather === 'storm') {
+    const ovAlpha = safeWeather === 'storm' ? 0.52 : 0.30;
+    const stormGrad = ctx.createLinearGradient(0, 0, 0, height * 0.56);
+    stormGrad.addColorStop(0.0, `rgba(15, 23, 38, ${ovAlpha})`);
+    stormGrad.addColorStop(0.55, `rgba(30, 41, 59, ${ovAlpha * 0.85})`);
+    stormGrad.addColorStop(1.0, `rgba(51, 65, 85, ${ovAlpha * 0.35})`);
+    ctx.fillStyle = stormGrad;
+    ctx.fillRect(0, 0, width, height * 0.56);
+  } else if (safeWeather === 'snow' || safeWeather === 'blizzard') {
+    const frostAlpha = safeWeather === 'blizzard' ? 0.58 : 0.28;
+    const frostGrad = ctx.createLinearGradient(0, 0, 0, height * 0.60);
+    frostGrad.addColorStop(0.0, `rgba(203, 220, 238, ${frostAlpha * 0.65})`);
+    frostGrad.addColorStop(0.65, `rgba(226, 240, 252, ${frostAlpha})`);
+    frostGrad.addColorStop(1.0, `rgba(226, 240, 252, 0)`);
+    ctx.fillStyle = frostGrad;
+    ctx.fillRect(0, 0, width, height * 0.60);
+  } else if (safeWeather === 'fog') {
+    const fogGrad = ctx.createLinearGradient(0, height * 0.22, 0, height * 0.64);
+    fogGrad.addColorStop(0.0, 'rgba(218, 228, 238, 0)');
+    fogGrad.addColorStop(0.55, 'rgba(218, 228, 238, 0.62)');
+    fogGrad.addColorStop(1.0, 'rgba(218, 228, 238, 0)');
+    ctx.fillStyle = fogGrad;
+    ctx.fillRect(0, height * 0.22, width, height * 0.42);
+  } else if (safeWeather === 'sand_ash') {
+    const isAsh = themeId === 'volcano' || themeId === 'citadel_omega';
+    const hazeColor = isAsh ? '68, 42, 34' : '210, 146, 86';
+    const dustGrad = ctx.createLinearGradient(0, height * 0.18, 0, height * 0.62);
+    dustGrad.addColorStop(0.0, `rgba(${hazeColor}, 0)`);
+    dustGrad.addColorStop(0.58, `rgba(${hazeColor}, 0.56)`);
+    dustGrad.addColorStop(1.0, `rgba(${hazeColor}, 0)`);
+    ctx.fillStyle = dustGrad;
+    ctx.fillRect(0, height * 0.18, width, height * 0.44);
   }
 
   // Лёгкая атмосферная дымка вдоль линии горизонта для идеального стыка с туманом

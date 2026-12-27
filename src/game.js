@@ -4,7 +4,16 @@ import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
-import { BRIDGE_WIDTH, PLAYER_HALF_LIMIT, RUN_SPEED, THEMES, WEAPONS, loadSave } from './config.js';
+import {
+  BRIDGE_WIDTH,
+  PLAYER_HALF_LIMIT,
+  RUN_SPEED,
+  THEMES,
+  TIME_OF_DAY_PRESETS,
+  WEATHER_PRESETS,
+  WEAPONS,
+  loadSave
+} from './config.js';
 import { getLevelConfig } from './levels.js';
 import { HERO_DEFS, formatBigNumber, getFullPlayerStats, getSelectedPerk } from './meta.js';
 import {
@@ -37,7 +46,7 @@ const GATE_TICK_DAMAGE = 2.5;
 const DEFAULT_BRIDGE_SEG_LEN = 24;
 const HELI_DURATION = 12.0;
 
-const ENEMY_TYPES = ['raider', 'shield', 'runner', 'cyber', 'desert', 'lava'];
+const ENEMY_TYPES = ['raider', 'shield', 'runner', 'cyber', 'desert', 'lava', 'hazmat', 'astro', 'arctic'];
 const ENEMY_TYPE_CONFIG = {
   raider: {
     spriteKey: 'enemy_red',
@@ -101,17 +110,62 @@ const ENEMY_TYPE_CONFIG = {
     shadowScale: 1.14,
     hitRadiusX: 0.68,
     bobSpeed: 11
+  },
+  hazmat: {
+    spriteKey: 'enemy_hazmat',
+    size: 1.68,
+    baseY: 0.84,
+    speedMult: 0.96,
+    hpMult: 1.22,
+    mixedHpMult: 1.22,
+    shadowScale: 1.1,
+    hitRadiusX: 0.66,
+    bobSpeed: 12
+  },
+  astro: {
+    spriteKey: 'enemy_astro',
+    size: 1.62,
+    baseY: 0.81,
+    speedMult: 1.05,
+    hpMult: 1.12,
+    mixedHpMult: 1.12,
+    shadowScale: 1.04,
+    hitRadiusX: 0.64,
+    bobSpeed: 14
+  },
+  arctic: {
+    spriteKey: 'enemy_arctic',
+    size: 1.62,
+    baseY: 0.81,
+    speedMult: 1.02,
+    hpMult: 1.1,
+    mixedHpMult: 1.1,
+    shadowScale: 1.04,
+    hitRadiusX: 0.64,
+    bobSpeed: 13
   }
 };
 
 const BIOME_MIXED_ENEMIES = {
   highway: { front: 'shield', mid: 'raider', back: 'runner' },
-  winter: { front: 'shield', mid: 'raider', back: 'runner' },
   city: { front: 'shield', mid: 'cyber', back: 'raider' },
   desert: { front: 'raider', mid: 'desert', back: 'runner' },
   sunset: { front: 'raider', mid: 'desert', back: 'runner' },
+  winter: { front: 'shield', mid: 'arctic', back: 'runner' },
   volcano: { front: 'shield', mid: 'lava', back: 'raider' },
-  cyber: { front: 'lava', mid: 'cyber', back: 'runner' }
+  cyber: { front: 'lava', mid: 'cyber', back: 'runner' },
+  jungle: { front: 'hazmat', mid: 'raider', back: 'runner' },
+  industrial: { front: 'shield', mid: 'hazmat', back: 'lava' },
+  harbor: { front: 'shield', mid: 'raider', back: 'runner' },
+  swamp: { front: 'hazmat', mid: 'hazmat', back: 'runner' },
+  alpine: { front: 'shield', mid: 'arctic', back: 'runner' },
+  canyon_red: { front: 'lava', mid: 'desert', back: 'runner' },
+  spaceport: { front: 'shield', mid: 'astro', back: 'cyber' },
+  lunar: { front: 'astro', mid: 'astro', back: 'cyber' },
+  ruins: { front: 'shield', mid: 'desert', back: 'raider' },
+  glacier: { front: 'shield', mid: 'arctic', back: 'arctic' },
+  neon_tokyo: { front: 'cyber', mid: 'cyber', back: 'runner' },
+  citadel_omega: { front: 'lava', mid: 'cyber', back: 'astro' }
 };
 
 const BOSS_BASE_SPEED = {
@@ -121,7 +175,10 @@ const BOSS_BASE_SPEED = {
   general: 2.75,
   urban_juggernaut: 2.4,
   sand_scorpion: 2.8,
-  magma_overlord: 2.5
+  magma_overlord: 2.5,
+  toxic_mutant: 2.55,
+  orbital_mech: 2.4,
+  neon_samurai: 2.85
 };
 
 export class GameEngine {
@@ -148,6 +205,22 @@ export class GameEngine {
 
     this.level = null;
     this.theme = THEMES.highway;
+    this.env = { timeOfDay: 'day', weather: 'clear', surface: 'dry' };
+    this._weatherParticleMode = 'none';
+    this._baseAmbientIntensity = 0.78;
+    this._baseSunIntensity = 1.68;
+    this._baseRimIntensity = 0.48;
+    this._baseSunColor = new THREE.Color(0xfff4e0);
+    this._baseAmbientColor = new THREE.Color(0xdceeff);
+    this._lightningColor = new THREE.Color(0xdbeafe);
+    this._lightningTimer = 4.5;
+    this._lightningFlash = 0;
+    this._lightningSecondPulse = 0;
+    this._rainLines = null;
+    this._rainVelocities = null;
+    this._rainLengths = null;
+    this._rainCount = 0;
+    this.squadFollowLight = null;
     this.stats = {
       startSquad: 3,
       damageMult: 1,
@@ -333,6 +406,11 @@ export class GameEngine {
     this.scene.add(this.rimLight);
     this.scene.add(this.rimLight.target);
 
+    // Тактическая подсветка отряда и ближайшей зоны боя для ночных / сумеречных / грозовых миссий
+    this.squadFollowLight = new THREE.PointLight(0xe0f2fe, 0, 28, 1.35);
+    this.squadFollowLight.position.set(0, 5.4, -3.5);
+    this.scene.add(this.squadFollowLight);
+
     // Умеренный селективный Bloom только для аур апгрейда, выстрелов, взрывов и голограмм
     const parent = this.canvas.parentElement;
     const initW = Math.max(1, parent ? parent.clientWidth : window.innerWidth || 1);
@@ -500,25 +578,64 @@ export class GameEngine {
   }
 
   _initSnow() {
-    const count = 110;
+    // Общий пул частиц погоды (снег, метель, песок, пепел, споры, искры, дымка тумана)
+    const count = 220;
     const positions = new Float32Array(count * 3);
     for (let i = 0; i < count; i++) {
-      positions[i * 3] = (Math.random() - 0.5) * 28;
-      positions[i * 3 + 1] = Math.random() * 14 + 0.5;
-      positions[i * 3 + 2] = (Math.random() - 0.5) * 60;
+      positions[i * 3] = (Math.random() - 0.5) * 32;
+      positions[i * 3 + 1] = Math.random() * 15 + 0.4;
+      positions[i * 3 + 2] = (Math.random() - 0.5) * 62;
     }
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
     const mat = new THREE.PointsMaterial({
       color: 0xffffff,
-      size: 0.14,
+      size: 0.16,
+      transparent: true,
+      opacity: 0.55,
+      depthWrite: false
+    });
+    this.snowPoints = new THREE.Points(geo, mat);
+    this.snowPoints.frustumCulled = false;
+    this.snowPoints.visible = false;
+    this.scene.add(this.snowPoints);
+
+    // Лёгкий пул косых дождевых струй (LineSegments, 0 аллокаций на кадр)
+    const rainCount = 280;
+    this._rainCount = rainCount;
+    const rainPos = new Float32Array(rainCount * 6);
+    const rainVel = new Float32Array(rainCount);
+    const rainLen = new Float32Array(rainCount);
+    for (let i = 0; i < rainCount; i++) {
+      const x = (Math.random() - 0.5) * 30;
+      const y = Math.random() * 16 + 0.5;
+      const z = (Math.random() - 0.5) * 56;
+      const len = 1.05 + Math.random() * 0.75;
+      rainVel[i] = 28 + Math.random() * 12;
+      rainLen[i] = len;
+      const idx = i * 6;
+      rainPos[idx] = x;
+      rainPos[idx + 1] = y;
+      rainPos[idx + 2] = z;
+      rainPos[idx + 3] = x - len * 0.18;
+      rainPos[idx + 4] = y - len;
+      rainPos[idx + 5] = z - len * 0.08;
+    }
+    this._rainVelocities = rainVel;
+    this._rainLengths = rainLen;
+
+    const rainGeo = new THREE.BufferGeometry();
+    rainGeo.setAttribute('position', new THREE.BufferAttribute(rainPos, 3));
+    const rainMat = new THREE.LineBasicMaterial({
+      color: 0xdbeafe,
       transparent: true,
       opacity: 0.45,
       depthWrite: false
     });
-    this.snowPoints = new THREE.Points(geo, mat);
-    this.snowPoints.visible = false;
-    this.scene.add(this.snowPoints);
+    this._rainLines = new THREE.LineSegments(rainGeo, rainMat);
+    this._rainLines.frustumCulled = false;
+    this._rainLines.visible = false;
+    this.scene.add(this._rainLines);
   }
 
   _bindEvents() {
@@ -635,29 +752,87 @@ export class GameEngine {
     }
   }
 
-  _applyTheme(theme) {
+  _applyTheme(theme, env = {}) {
     this.theme = theme || THEMES.highway;
     const themeId = this.theme.id || 'highway';
+
+    const timeOfDay =
+      env?.timeOfDay && TIME_OF_DAY_PRESETS[env.timeOfDay] ? env.timeOfDay : 'day';
+    const weather =
+      env?.weather && WEATHER_PRESETS[env.weather] ? env.weather : 'clear';
+    const todPreset = TIME_OF_DAY_PRESETS[timeOfDay] || TIME_OF_DAY_PRESETS.day;
+    const weatherPreset = WEATHER_PRESETS[weather] || WEATHER_PRESETS.clear;
+    const surface =
+      env?.surface === 'wet' || env?.surface === 'snow' || env?.surface === 'dry'
+        ? env.surface
+        : weatherPreset.surface || 'dry';
+
+    this.env = { timeOfDay, weather, surface };
+
     const skyColor = new THREE.Color(this.theme.sky);
     const fogColor = new THREE.Color(this.theme.fog);
 
+    // Тонируем небо и туман под время суток (рассвет, закат, сумерки, ночь, багровая луна)
+    if (timeOfDay !== 'day') {
+      const skyTint = new THREE.Color(todPreset.skyTint ?? 0xffffff);
+      const fogTint = new THREE.Color(todPreset.fogTint ?? 0xffffff);
+      if (timeOfDay === 'night') {
+        skyColor.lerp(skyTint, 0.72);
+        fogColor.lerp(fogTint, 0.74);
+      } else if (timeOfDay === 'blood_moon') {
+        skyColor.lerp(skyTint, 0.68);
+        fogColor.lerp(fogTint, 0.7);
+      } else if (timeOfDay === 'dusk') {
+        skyColor.lerp(skyTint, 0.48);
+        fogColor.lerp(fogTint, 0.5);
+      } else {
+        // dawn / golden
+        skyColor.lerp(skyTint, 0.34);
+        fogColor.lerp(fogTint, 0.38);
+      }
+    }
+
+    // Погодная дымка (шторм, густой туман, метель, буря)
+    if (weather === 'storm') {
+      skyColor.multiplyScalar(0.72);
+      fogColor.lerp(new THREE.Color(0x334155), 0.42);
+    } else if (weather === 'rain') {
+      skyColor.multiplyScalar(0.86);
+      fogColor.lerp(new THREE.Color(0x475569), 0.25);
+    } else if (weather === 'blizzard') {
+      fogColor.lerp(new THREE.Color(0xdbeafe), 0.52);
+    } else if (weather === 'fog') {
+      fogColor.lerp(new THREE.Color(0xcbd5e1), 0.45);
+    }
+
     this.scene.background = skyColor;
-    // Лёгкая атмосферная дымка только на горизонте: палуба и силуэты остаются контрастными
+
+    // Динамическая плотность тумана от биома + погоды (fogBoost) + времени суток
     let fogDensity = 0.0016;
-    if (themeId === 'winter' || this.theme.isWinter) {
+    if (themeId === 'winter' || themeId === 'alpine' || themeId === 'glacier' || this.theme.isWinter) {
       fogDensity = 0.0014;
-    } else if (themeId === 'city') {
+    } else if (themeId === 'city' || themeId === 'harbor' || themeId === 'industrial') {
       fogDensity = 0.0019;
-    } else if (themeId === 'desert' || themeId === 'sunset') {
-      fogDensity = 0.0020;
-    } else if (themeId === 'volcano') {
-      fogDensity = 0.0022;
-    } else if (themeId === 'cyber') {
+    } else if (themeId === 'desert' || themeId === 'sunset' || themeId === 'canyon_red' || themeId === 'ruins') {
+      fogDensity = 0.002;
+    } else if (themeId === 'volcano' || themeId === 'swamp' || themeId === 'jungle') {
+      fogDensity = 0.0023;
+    } else if (themeId === 'cyber' || themeId === 'neon_tokyo' || themeId === 'citadel_omega') {
       fogDensity = 0.0021;
+    } else if (themeId === 'spaceport' || themeId === 'lunar') {
+      fogDensity = 0.0013;
+    }
+
+    const fogBoost = weatherPreset.fogBoost || 0;
+    fogDensity += fogBoost * 0.0115;
+    if (timeOfDay === 'night' || timeOfDay === 'blood_moon') {
+      fogDensity *= 1.14;
+    } else if (timeOfDay === 'dusk') {
+      fogDensity *= 1.08;
     }
     this.scene.fog = new THREE.FogExp2(fogColor, fogDensity);
 
-    const skyTex = createSkyDomeTexture(this.theme);
+    const skyTex = createSkyDomeTexture(this.theme, timeOfDay, weather);
     if (!this.skyDome) {
       const skyGeo = new THREE.SphereGeometry(170, 24, 16);
       const skyMat = new THREE.MeshBasicMaterial({
@@ -675,72 +850,173 @@ export class GameEngine {
       this.skyDome.material.needsUpdate = true;
     }
 
+    let ambSkyHex = this.theme.ambient || 0xdceeff;
+    let ambGroundHex = 0x5c7c99;
+    let sunHex = this.theme.sun || 0xfff4e0;
+    let ambInt = 0.78;
+    let sunInt = 1.68;
     let rimColor = 0xbae6fd;
     let rimIntensity = 0.48;
 
-    if (themeId === 'highway') {
-      this.ambientLight.color.setHex(0xdceeff);
-      this.ambientLight.groundColor.setHex(0x5c7c99);
-      this.sunLight.color.setHex(0xfff4e0);
-      this.ambientLight.intensity = 0.78;
-      this.sunLight.intensity = 1.68;
+    if (themeId === 'highway' || themeId === 'harbor') {
+      ambSkyHex = 0xdceeff;
+      ambGroundHex = 0x5c7c99;
+      sunHex = 0xfff4e0;
+      ambInt = 0.78;
+      sunInt = 1.68;
       rimColor = 0xbae6fd;
       rimIntensity = 0.48;
-    } else if (themeId === 'winter' || this.theme.isWinter) {
-      this.ambientLight.color.setHex(0xe2f2ff);
-      this.ambientLight.groundColor.setHex(0x7398b8);
-      this.sunLight.color.setHex(0xf8fbff);
-      this.ambientLight.intensity = 0.72;
-      this.sunLight.intensity = 1.54;
-      rimColor = 0xe0f2fe;
-      rimIntensity = 0.52;
-    } else if (themeId === 'city') {
-      // Сумеречный мегаполис: холодный синеватый амбиент + тёплый отблеск фонарей
-      this.ambientLight.color.setHex(0x93c5fd);
-      this.ambientLight.groundColor.setHex(0x334155);
-      this.sunLight.color.setHex(0xfde68a);
-      this.ambientLight.intensity = 0.74;
-      this.sunLight.intensity = 1.56;
-      rimColor = 0xfbbf24;
+    } else if (themeId === 'winter' || themeId === 'alpine' || themeId === 'glacier' || this.theme.isWinter) {
+      ambSkyHex = themeId === 'glacier' ? 0xcffafe : 0xe2f2ff;
+      ambGroundHex = themeId === 'glacier' ? 0x155e75 : 0x7398b8;
+      sunHex = 0xf8fbff;
+      ambInt = 0.74;
+      sunInt = 1.56;
+      rimColor = themeId === 'glacier' ? 0x67e8f9 : 0xe0f2fe;
+      rimIntensity = 0.54;
+    } else if (themeId === 'city' || themeId === 'industrial') {
+      ambSkyHex = themeId === 'industrial' ? 0xfde68a : 0x93c5fd;
+      ambGroundHex = themeId === 'industrial' ? 0x44403c : 0x334155;
+      sunHex = themeId === 'industrial' ? 0xfb923c : 0xfde68a;
+      ambInt = 0.74;
+      sunInt = 1.58;
+      rimColor = themeId === 'industrial' ? 0xf97316 : 0xfbbf24;
       rimIntensity = 0.58;
-    } else if (themeId === 'desert' || themeId === 'sunset') {
-      // Пустынный каньон: золотое солнце, тёплый терракотово-янтарный контровой свет
-      this.ambientLight.color.setHex(0xffedd5);
-      this.ambientLight.groundColor.setHex(0x92400e);
-      this.sunLight.color.setHex(0xfdba74);
-      this.ambientLight.intensity = 0.80;
-      this.sunLight.intensity = 1.78;
-      rimColor = 0xfb923c;
+    } else if (themeId === 'desert' || themeId === 'sunset' || themeId === 'canyon_red' || themeId === 'ruins') {
+      ambSkyHex = themeId === 'canyon_red' ? 0xffd7c2 : 0xffedd5;
+      ambGroundHex = themeId === 'canyon_red' ? 0x7c2d12 : 0x92400e;
+      sunHex = themeId === 'ruins' ? 0xfde68a : 0xfdba74;
+      ambInt = 0.8;
+      sunInt = 1.76;
+      rimColor = themeId === 'canyon_red' ? 0xef4444 : 0xfb923c;
       rimIntensity = 0.56;
-    } else if (themeId === 'volcano') {
-      // Вулканический кряж: огненный оранжево-красный контровой свет и жаркое солнце
-      this.ambientLight.color.setHex(0xfca5a5);
-      this.ambientLight.groundColor.setHex(0x450a0a);
-      this.sunLight.color.setHex(0xfb923c);
-      this.ambientLight.intensity = 0.68;
-      this.sunLight.intensity = 1.62;
-      rimColor = 0xf97316;
+    } else if (themeId === 'volcano' || themeId === 'citadel_omega') {
+      ambSkyHex = themeId === 'citadel_omega' ? 0xfecdd3 : 0xfca5a5;
+      ambGroundHex = 0x450a0a;
+      sunHex = themeId === 'citadel_omega' ? 0xf43f5e : 0xfb923c;
+      ambInt = 0.7;
+      sunInt = 1.62;
+      rimColor = themeId === 'citadel_omega' ? 0xfb7185 : 0xf97316;
       rimIntensity = 0.78;
-    } else if (themeId === 'cyber') {
-      // Кибер-Цитадель: цианово-фиолетовый амбиент + неоновый циановый контровой свет
-      this.ambientLight.color.setHex(0xa5f3fc);
-      this.ambientLight.groundColor.setHex(0x312e81);
-      this.sunLight.color.setHex(0x818cf8);
-      this.ambientLight.intensity = 0.72;
-      this.sunLight.intensity = 1.52;
-      rimColor = 0x22d3ee;
-      rimIntensity = 0.82;
-    } else {
-      this.ambientLight.color.setHex(this.theme.ambient || 0xffedd5);
-      this.ambientLight.groundColor.setHex(0x6b4c56);
-      this.sunLight.color.setHex(this.theme.sun || 0xfdba74);
-      this.ambientLight.intensity = 0.78;
-      this.sunLight.intensity = 1.72;
+    } else if (themeId === 'cyber' || themeId === 'neon_tokyo') {
+      ambSkyHex = themeId === 'neon_tokyo' ? 0xf5d0fe : 0xa5f3fc;
+      ambGroundHex = themeId === 'neon_tokyo' ? 0x2e1065 : 0x312e81;
+      sunHex = themeId === 'neon_tokyo' ? 0xe879f9 : 0x818cf8;
+      ambInt = 0.74;
+      sunInt = 1.54;
+      rimColor = themeId === 'neon_tokyo' ? 0xf43f5e : 0x22d3ee;
+      rimIntensity = 0.84;
+    } else if (themeId === 'jungle' || themeId === 'swamp') {
+      ambSkyHex = themeId === 'swamp' ? 0xbef264 : 0xd9f99d;
+      ambGroundHex = themeId === 'swamp' ? 0x1a2e05 : 0x14532d;
+      sunHex = themeId === 'swamp' ? 0xa3e635 : 0xfef08a;
+      ambInt = 0.76;
+      sunInt = 1.56;
+      rimColor = themeId === 'swamp' ? 0x84cc16 : 0x4ade80;
+      rimIntensity = 0.62;
+    } else if (themeId === 'spaceport' || themeId === 'lunar') {
+      ambSkyHex = themeId === 'lunar' ? 0xd1d5db : 0xbae6fd;
+      ambGroundHex = 0x1e293b;
+      sunHex = 0xf8fafc;
+      ambInt = 0.7;
+      sunInt = 1.65;
+      rimColor = themeId === 'lunar' ? 0xe2e8f0 : 0x38bdf8;
+      rimIntensity = 0.74;
     }
 
+    // Применяем модификаторы времени суток и погоды
+    const ambColorObj = new THREE.Color(ambSkyHex);
+    const sunColorObj = new THREE.Color(sunHex);
+    const rimColorObj = new THREE.Color(rimColor);
+
+    let weatherSunMult = 1.0;
+    if (weather === 'storm') weatherSunMult = 0.74;
+    else if (weather === 'rain' || weather === 'blizzard') weatherSunMult = 0.84;
+    else if (weather === 'fog' || weather === 'sand_ash') weatherSunMult = 0.82;
+
+    ambInt *= todPreset.ambientMult ?? 1.0;
+    sunInt *= (todPreset.sunMult ?? 1.0) * weatherSunMult;
+
+    if (timeOfDay === 'dawn') {
+      sunColorObj.lerp(new THREE.Color(0xffb38a), 0.45);
+      ambColorObj.lerp(new THREE.Color(0xffd2b3), 0.3);
+    } else if (timeOfDay === 'golden') {
+      sunColorObj.lerp(new THREE.Color(0xf97316), 0.5);
+      ambColorObj.lerp(new THREE.Color(0xffb38a), 0.35);
+      rimColorObj.lerp(new THREE.Color(0xfdba74), 0.45);
+      rimIntensity *= 1.15;
+    } else if (timeOfDay === 'dusk') {
+      sunColorObj.lerp(new THREE.Color(0xa5b4fc), 0.45);
+      ambColorObj.lerp(new THREE.Color(0x818cf8), 0.35);
+      rimColorObj.lerp(new THREE.Color(0x93c5fd), 0.5);
+      ambInt = Math.max(ambInt, 0.64);
+      sunInt = Math.max(sunInt, 0.92);
+      rimIntensity *= 1.32;
+    } else if (timeOfDay === 'night') {
+      // AAA-ночная миссия: тёмное небо и туман, но чёткая читаемость отряда, врагов и ворот
+      sunColorObj.lerp(new THREE.Color(0x93c5fd), 0.68);
+      ambColorObj.lerp(new THREE.Color(0x60a5fa), 0.48);
+      rimColorObj.lerp(new THREE.Color(0x7dd3fc), 0.65);
+      ambInt = Math.max(ambInt, 0.6);
+      sunInt = Math.max(sunInt, 0.78);
+      rimIntensity = Math.max(rimIntensity * 1.5, 0.88);
+    } else if (timeOfDay === 'blood_moon') {
+      sunColorObj.lerp(new THREE.Color(0xf87171), 0.62);
+      ambColorObj.lerp(new THREE.Color(0xfca5a5), 0.42);
+      rimColorObj.lerp(new THREE.Color(0xfb7185), 0.6);
+      ambInt = Math.max(ambInt, 0.6);
+      sunInt = Math.max(sunInt, 0.86);
+      rimIntensity = Math.max(rimIntensity * 1.48, 0.9);
+    }
+
+    this.ambientLight.color.copy(ambColorObj);
+    this.ambientLight.groundColor.setHex(ambGroundHex);
+    this.ambientLight.intensity = ambInt;
+
+    this.sunLight.color.copy(sunColorObj);
+    this.sunLight.intensity = sunInt;
+
     if (this.rimLight) {
-      this.rimLight.color.setHex(rimColor);
+      this.rimLight.color.copy(rimColorObj);
       this.rimLight.intensity = rimIntensity;
+    }
+
+    // Сохраняем базовые значения света для корректного восстановления после вспышек молнии
+    this._baseAmbientIntensity = ambInt;
+    this._baseSunIntensity = sunInt;
+    this._baseRimIntensity = rimIntensity;
+    this._baseSunColor.copy(sunColorObj);
+    this._baseAmbientColor.copy(ambColorObj);
+    this._lightningFlash = 0;
+    this._lightningSecondPulse = 0;
+    this._lightningTimer = 3.5 + Math.random() * 4.0;
+
+    // Тактический свет сопровождения отряда для отличной читаемости в темноте и шторме
+    if (this.squadFollowLight) {
+      if (timeOfDay === 'night') {
+        this.squadFollowLight.color.setHex(0xdbeafe);
+        this.squadFollowLight.intensity = 2.15;
+      } else if (timeOfDay === 'blood_moon') {
+        this.squadFollowLight.color.setHex(0xffe4e6);
+        this.squadFollowLight.intensity = 1.95;
+      } else if (timeOfDay === 'dusk') {
+        this.squadFollowLight.color.setHex(0xe0f2fe);
+        this.squadFollowLight.intensity = 1.15;
+      } else if (weather === 'storm' || weather === 'fog') {
+        this.squadFollowLight.color.setHex(0xe0f2fe);
+        this.squadFollowLight.intensity = 0.85;
+      } else {
+        this.squadFollowLight.intensity = 0;
+      }
+    }
+
+    // IBL-отражения: усиливаем блеск мокрого асфальта и приглушаем в ночное время
+    if (surface === 'wet') {
+      this.scene.environmentIntensity = timeOfDay === 'night' || timeOfDay === 'blood_moon' ? 0.42 : 0.52;
+    } else if (timeOfDay === 'night' || timeOfDay === 'blood_moon') {
+      this.scene.environmentIntensity = 0.28;
+    } else {
+      this.scene.environmentIntensity = 0.36;
     }
 
     if (this.oceanMesh) {
@@ -749,28 +1025,101 @@ export class GameEngine {
       this.oceanMesh.material?.dispose();
       this.oceanMesh = null;
     }
-    this.oceanMesh = createOceanMesh(this.theme);
+    this.oceanMesh = createOceanMesh(this.theme, timeOfDay, weather);
     updateOcean(this.oceanMesh, this.elapsed, this.playerZ);
     this.scene.add(this.oceanMesh);
 
+    // Настройка 3D-частиц погоды (дождь/ливень + снег/метель/песок/пепел/споры/туман)
+    if (this._rainLines) {
+      const isRain = weather === 'rain' || weather === 'storm';
+      this._rainLines.visible = isRain;
+      if (isRain) {
+        const rainMat = this._rainLines.material;
+        rainMat.color.setHex(timeOfDay === 'blood_moon' ? 0xfecdd3 : weather === 'storm' ? 0xe0f2fe : 0xcbdff8);
+        rainMat.opacity = weather === 'storm' ? 0.58 : 0.42;
+      }
+    }
+
     if (this.snowPoints) {
       const snowMat = this.snowPoints.material;
-      if (this.theme.isWinter || themeId === 'winter') {
+      if (weather === 'snow') {
+        this._weatherParticleMode = 'snow';
         this.snowPoints.visible = true;
         snowMat.color.setHex(0xffffff);
-        snowMat.opacity = 0.48;
-        snowMat.size = 0.14;
-      } else if (themeId === 'volcano') {
+        snowMat.opacity = 0.72;
+        snowMat.size = 0.18;
+      } else if (weather === 'blizzard') {
+        this._weatherParticleMode = 'blizzard';
         this.snowPoints.visible = true;
-        snowMat.color.setHex(0xf97316);
-        snowMat.opacity = 0.55;
-        snowMat.size = 0.15;
-      } else if (themeId === 'cyber') {
+        snowMat.color.setHex(0xf0f9ff);
+        snowMat.opacity = 0.85;
+        snowMat.size = 0.22;
+      } else if (weather === 'sand_ash') {
         this.snowPoints.visible = true;
-        snowMat.color.setHex(0x22d3ee);
-        snowMat.opacity = 0.42;
-        snowMat.size = 0.12;
+        if (themeId === 'desert' || themeId === 'sunset' || themeId === 'canyon_red' || themeId === 'ruins') {
+          this._weatherParticleMode = 'sand';
+          snowMat.color.setHex(themeId === 'canyon_red' ? 0xfb923c : 0xfbbf24);
+          snowMat.opacity = 0.62;
+          snowMat.size = 0.18;
+        } else if (themeId === 'volcano' || themeId === 'industrial' || themeId === 'citadel_omega') {
+          this._weatherParticleMode = 'ember';
+          snowMat.color.setHex(themeId === 'citadel_omega' ? 0xf43f5e : 0xf97316);
+          snowMat.opacity = 0.72;
+          snowMat.size = 0.19;
+        } else if (themeId === 'swamp' || themeId === 'jungle') {
+          this._weatherParticleMode = 'spore';
+          snowMat.color.setHex(0xa3e635);
+          snowMat.opacity = 0.64;
+          snowMat.size = 0.17;
+        } else if (themeId === 'cyber' || themeId === 'neon_tokyo' || themeId === 'spaceport' || themeId === 'lunar') {
+          this._weatherParticleMode = 'spark';
+          snowMat.color.setHex(themeId === 'neon_tokyo' ? 0xe879f9 : 0x22d3ee);
+          snowMat.opacity = 0.65;
+          snowMat.size = 0.16;
+        } else {
+          this._weatherParticleMode = 'sand';
+          snowMat.color.setHex(0xd1d5db);
+          snowMat.opacity = 0.5;
+          snowMat.size = 0.16;
+        }
+      } else if (weather === 'fog') {
+        this._weatherParticleMode = 'fog';
+        this.snowPoints.visible = true;
+        snowMat.color.setHex(timeOfDay === 'blood_moon' ? 0xfca5a5 : 0xe2e8f0);
+        snowMat.opacity = 0.24;
+        snowMat.size = 0.36;
+      } else if (weather === 'clear') {
+        // Лёгкая фирменная атмосфера биома даже в ясную погоду
+        if (this.theme.isWinter || themeId === 'winter' || themeId === 'glacier') {
+          this._weatherParticleMode = 'snow';
+          this.snowPoints.visible = true;
+          snowMat.color.setHex(0xffffff);
+          snowMat.opacity = 0.42;
+          snowMat.size = 0.14;
+        } else if (themeId === 'volcano' || themeId === 'citadel_omega') {
+          this._weatherParticleMode = 'ember';
+          this.snowPoints.visible = true;
+          snowMat.color.setHex(0xf97316);
+          snowMat.opacity = 0.52;
+          snowMat.size = 0.15;
+        } else if (themeId === 'cyber' || themeId === 'neon_tokyo') {
+          this._weatherParticleMode = 'spark';
+          this.snowPoints.visible = true;
+          snowMat.color.setHex(themeId === 'neon_tokyo' ? 0xe879f9 : 0x22d3ee);
+          snowMat.opacity = 0.4;
+          snowMat.size = 0.12;
+        } else if (themeId === 'swamp') {
+          this._weatherParticleMode = 'spore';
+          this.snowPoints.visible = true;
+          snowMat.color.setHex(0xa3e635);
+          snowMat.opacity = 0.36;
+          snowMat.size = 0.13;
+        } else {
+          this._weatherParticleMode = 'none';
+          this.snowPoints.visible = false;
+        }
       } else {
+        this._weatherParticleMode = 'none';
         this.snowPoints.visible = false;
       }
     }
@@ -855,6 +1204,7 @@ export class GameEngine {
 
   _enhanceBridgeSegmentMaterials(seg) {
     const isWinter = Boolean(this.theme?.isWinter);
+    const surface = this.env?.surface || 'dry';
     if (!this._bridgeParapetMat) {
       this._bridgeParapetMat = new THREE.MeshStandardMaterial({
         color: isWinter ? 0x4b5e73 : 0x384452,
@@ -878,11 +1228,17 @@ export class GameEngine {
       if (!child.isMesh || !child.material) return;
       const mat = child.material;
       if (mat.bumpMap && mat.roughnessMap) {
-        // Палуба моста: сохраняем полную глубину текстуры выветренного асфальта и усиливаем рельеф
-        mat.color.setHex(0xffffff);
-        mat.bumpScale = isWinter ? 0.16 : 0.22;
-        mat.roughness = isWinter ? 0.9 : 0.94;
-        mat.metalness = 0.06;
+        // Уважаем PBR-настройки покрытия (мокрые глянцевые лужи / заснеженная трасса / техно-биомы)
+        if (surface === 'wet') {
+          mat.bumpScale = 0.055;
+          mat.roughness = Math.min(mat.roughness, 0.34);
+          mat.metalness = Math.max(mat.metalness, 0.24);
+        } else if (surface === 'snow') {
+          mat.bumpScale = 0.14;
+        } else if (mat.roughness > 0.75) {
+          mat.color.setHex(0xffffff);
+          mat.bumpScale = isWinter ? 0.16 : 0.2;
+        }
         mat.needsUpdate = true;
       } else if (mat.color) {
         const hex = mat.color.getHex();
@@ -899,7 +1255,7 @@ export class GameEngine {
     this._clearGroup(this.bridgeGroup);
     this.bridgeSegments.length = 0;
 
-    const first = createBridgeSegment(this.theme, DEFAULT_BRIDGE_SEG_LEN);
+    const first = createBridgeSegment(this.theme, DEFAULT_BRIDGE_SEG_LEN, this.env);
     let segLen = first.userData?.length;
     if (!segLen || !Number.isFinite(segLen)) {
       const box = new THREE.Box3().setFromObject(first);
@@ -914,7 +1270,7 @@ export class GameEngine {
     const count = Math.max(8, Math.ceil(targetSpan / segLen) + 1);
 
     for (let i = 0; i < count; i++) {
-      const seg = i === 0 ? first : createBridgeSegment(this.theme, segLen);
+      const seg = i === 0 ? first : createBridgeSegment(this.theme, segLen, this.env);
       this._enhanceBridgeSegmentMaterials(seg);
       seg.position.set(0, 0, startZ - i * segLen);
       this.bridgeGroup.add(seg);
@@ -1085,7 +1441,12 @@ export class GameEngine {
     this.stats.heroSquadDefs = this.heroSquadDefs;
 
     this._resetEntities();
-    this._applyTheme(THEMES[cfg.theme] || THEMES.highway);
+    const env = {
+      timeOfDay: cfg.timeOfDay || 'day',
+      weather: cfg.weather || 'clear',
+      surface: cfg.surface || 'dry'
+    };
+    this._applyTheme(THEMES[cfg.theme] || THEMES.highway, env);
 
     this.playerX = 0;
     this.targetX = 0;
@@ -1215,7 +1576,12 @@ export class GameEngine {
     };
 
     this._resetEntities();
-    this._applyTheme(THEMES[cfg.theme] || THEMES.highway);
+    const env = {
+      timeOfDay: cfg.timeOfDay || 'day',
+      weather: cfg.weather || 'clear',
+      surface: cfg.surface || 'dry'
+    };
+    this._applyTheme(THEMES[cfg.theme] || THEMES.highway, env);
 
     this.playerX = 0;
     this.targetX = 0;
@@ -1315,7 +1681,7 @@ export class GameEngine {
     };
 
     this._resetEntities();
-    this._applyTheme(THEMES.highway);
+    this._applyTheme(THEMES.highway, { timeOfDay: 'day', weather: 'clear', surface: 'dry' });
 
     this.raidMode = true;
     this.raidTimeLeft = 45;
@@ -1616,10 +1982,27 @@ export class GameEngine {
 
   _getDefaultBossType() {
     const themeId = this.theme?.id || 'highway';
-    if (themeId === 'winter' || this.theme?.isWinter) return 'ice';
-    if (themeId === 'city') return 'urban_juggernaut';
-    if (themeId === 'desert' || themeId === 'sunset') return 'sand_scorpion';
-    if (themeId === 'volcano' || themeId === 'cyber') return 'magma_overlord';
+    if (themeId === 'winter' || themeId === 'alpine' || themeId === 'glacier' || this.theme?.isWinter) {
+      return 'ice';
+    }
+    if (themeId === 'city' || themeId === 'industrial' || themeId === 'harbor') {
+      return 'urban_juggernaut';
+    }
+    if (themeId === 'desert' || themeId === 'sunset' || themeId === 'canyon_red' || themeId === 'ruins') {
+      return 'sand_scorpion';
+    }
+    if (themeId === 'volcano' || themeId === 'citadel_omega') {
+      return 'magma_overlord';
+    }
+    if (themeId === 'swamp' || themeId === 'jungle') {
+      return 'toxic_mutant';
+    }
+    if (themeId === 'spaceport' || themeId === 'lunar') {
+      return 'orbital_mech';
+    }
+    if (themeId === 'neon_tokyo' || themeId === 'cyber') {
+      return 'neon_samurai';
+    }
     return 'titan';
   }
 
@@ -4093,6 +4476,45 @@ export class GameEngine {
       const lavaHp = Math.max(6, Math.round(boss.maxHp * (isPhase2 ? 0.025 : 0.020)));
       this._spawnEnemyCluster(lavaCount, boss.z + 2.4, boss.x, 2.65, 2.2, lavaHp, 'lava');
       boss.speedMult = isPhase2 ? 1.38 : 1.22;
+    } else if (type === 'toxic_mutant') {
+      if (hitMat) hitMat.color.setRGB(0.65, isPhase2 ? 2.55 : 2.2, 0.35);
+      this.effects.spawnRing({ x: boss.x, y: 0.25, z: boss.z }, 0x84cc16, isPhase2 ? 6.6 : 5.5);
+      this.effects.spawnBurst(pos, 0xa3e635, isPhase2 ? 34 : 24, isPhase2 ? 10.8 : 9.5);
+      this.effects.spawnBurst({ x: boss.x, y: 2.0, z: boss.z }, 0x4ade80, isPhase2 ? 24 : 16, 8.8);
+      this.callbacks.onBanner?.(
+        isPhase2 ? '☣️ ФАЗА 2: МУТАНТ — ХИМИЧЕСКИЙ РОЙ!' : '☣️ ТОКСИЧНЫЙ МУТАНТ: КИСЛОТНЫЙ ВЫБРОС!',
+        '#84cc16'
+      );
+      const hazmatCount = isPhase2 ? 11 : 8;
+      const hazmatHp = Math.max(5, Math.round(boss.maxHp * (isPhase2 ? 0.022 : 0.017)));
+      this._spawnEnemyCluster(hazmatCount, boss.z + 2.3, boss.x, 2.75, 2.4, hazmatHp, 'hazmat');
+      boss.speedMult = isPhase2 ? 1.38 : 1.22;
+    } else if (type === 'orbital_mech') {
+      if (hitMat) hitMat.color.setRGB(0.45, isPhase2 ? 2.15 : 1.9, isPhase2 ? 2.7 : 2.4);
+      this.effects.spawnRing({ x: boss.x, y: 0.25, z: boss.z }, 0x38bdf8, isPhase2 ? 6.6 : 5.4);
+      this.effects.spawnBurst(pos, 0x22d3ee, isPhase2 ? 34 : 24, isPhase2 ? 10.6 : 9.4);
+      this.effects.spawnBurst({ x: boss.x, y: 2.1, z: boss.z }, 0xbae6fd, isPhase2 ? 24 : 16, 9.0);
+      this.callbacks.onBanner?.(
+        isPhase2 ? '🛸 ФАЗА 2: ОРБИТАЛЬНЫЙ МЕХ — ПРОТОКОЛ ОМЕГА!' : '🛸 ОРБИТАЛЬНЫЙ МЕХ: ДЕСАНТ-ОТРЯД!',
+        '#38bdf8'
+      );
+      const astroCount = isPhase2 ? 11 : 8;
+      const astroHp = Math.max(5, Math.round(boss.maxHp * (isPhase2 ? 0.021 : 0.017)));
+      this._spawnEnemyCluster(astroCount, boss.z + 2.3, boss.x, 2.75, 2.5, astroHp, 'astro');
+      boss.speedMult = isPhase2 ? 1.34 : 1.18;
+    } else if (type === 'neon_samurai') {
+      if (hitMat) hitMat.color.setRGB(isPhase2 ? 2.65 : 2.35, 0.45, isPhase2 ? 2.3 : 2.0);
+      this.effects.spawnRing({ x: boss.x, y: 0.25, z: boss.z }, 0xe879f9, isPhase2 ? 6.5 : 5.3);
+      this.effects.spawnBurst(pos, 0xf43f5e, isPhase2 ? 32 : 24, isPhase2 ? 11.2 : 9.8);
+      this.effects.spawnBurst({ x: boss.x, y: 2.0, z: boss.z }, 0x22d3ee, isPhase2 ? 24 : 16, 9.4);
+      this.callbacks.onBanner?.(
+        isPhase2 ? '⚔️ ФАЗА 2: НЕОН-САМУРАЙ — РЕЖИМ КЛИНКА!' : '⚔️ НЕОН-САМУРАЙ: КИБЕР-РЫВОК!',
+        '#e879f9'
+      );
+      const cyberCount = isPhase2 ? 12 : 9;
+      const cyberHp = Math.max(4, Math.round(boss.maxHp * (isPhase2 ? 0.018 : 0.014)));
+      this._spawnEnemyCluster(cyberCount, boss.z + 2.2, boss.x, 2.85, 2.6, cyberHp, 'cyber');
+      boss.speedMult = isPhase2 ? 1.54 : 1.34;
     } else {
       if (hitMat) hitMat.color.setRGB(isPhase2 ? 2.6 : 2.2, 0.45, 0.45);
       this.effects.spawnRing({ x: boss.x, y: 0.25, z: boss.z }, 0xef4444, isPhase2 ? 6.4 : 5.2);
@@ -4555,25 +4977,127 @@ export class GameEngine {
   }
 
   _updateSnow(dt) {
-    if (!this.snowPoints.visible) return;
-    this.snowPoints.position.set(0, 0, this.playerZ - 16);
+    this._updateWeather(dt);
+  }
+
+  _updateWeather(dt) {
+    const weather = this.env?.weather || 'clear';
+
+    // 1) Дождевые струи (LineSegments) для rain и storm
+    if (this._rainLines && this._rainLines.visible) {
+      const isStorm = weather === 'storm';
+      this._rainLines.position.set(this.playerX * 0.35, 0, this.playerZ - 14);
+      const attr = this._rainLines.geometry.getAttribute('position');
+      const arr = attr.array;
+      const vels = this._rainVelocities;
+      const lens = this._rainLengths;
+      const windX = isStorm ? -9.5 : -3.4;
+      const speedMult = isStorm ? 1.32 : 1.0;
+      const tiltX = isStorm ? 0.28 : 0.14;
+      const count = this._rainCount;
+
+      for (let i = 0; i < count; i++) {
+        const idx = i * 6;
+        const vy = vels[i] * speedMult;
+        const len = lens[i] * (isStorm ? 1.25 : 1.0);
+        let x = arr[idx] + windX * dt;
+        let y = arr[idx + 1] - vy * dt;
+        let z = arr[idx + 2];
+
+        if (y < -0.5) {
+          y = 14.5 + (i % 5) * 0.55;
+          x = ((i * 73.13 + this.elapsed * 11) % 30) - 15;
+          z = ((i * 37.71) % 56) - 28;
+        } else if (x < -16) {
+          x += 32;
+        }
+
+        arr[idx] = x;
+        arr[idx + 1] = y;
+        arr[idx + 2] = z;
+        arr[idx + 3] = x - len * tiltX;
+        arr[idx + 4] = y - len;
+        arr[idx + 5] = z - len * 0.08;
+      }
+      attr.needsUpdate = true;
+    }
+
+    // 2) Вспышки молний в грозу (двойной драматичный пробой каждые 3.5–7.5 сек)
+    if (weather === 'storm') {
+      this._lightningTimer -= dt;
+      if (this._lightningTimer <= 0) {
+        this._lightningFlash = 1.0;
+        this._lightningSecondPulse = 0.14;
+        this._lightningTimer = 3.5 + Math.random() * 4.0;
+      }
+      if (this._lightningSecondPulse > 0) {
+        this._lightningSecondPulse -= dt;
+        if (this._lightningSecondPulse <= 0) {
+          this._lightningFlash = Math.max(this._lightningFlash, 0.72);
+        }
+      }
+      if (this._lightningFlash > 0) {
+        this._lightningFlash = Math.max(0, this._lightningFlash - dt * 5.6);
+        const f = this._lightningFlash;
+        this.sunLight.intensity = this._baseSunIntensity + f * 3.4;
+        this.ambientLight.intensity = this._baseAmbientIntensity + f * 1.45;
+        this.sunLight.color.copy(this._baseSunColor).lerp(this._lightningColor, f * 0.85);
+        this.ambientLight.color.copy(this._baseAmbientColor).lerp(this._lightningColor, f * 0.85);
+      } else {
+        this.sunLight.intensity = this._baseSunIntensity;
+        this.ambientLight.intensity = this._baseAmbientIntensity;
+        this.sunLight.color.copy(this._baseSunColor);
+        this.ambientLight.color.copy(this._baseAmbientColor);
+      }
+    } else if (this._lightningFlash > 0) {
+      this._lightningFlash = 0;
+      this.sunLight.intensity = this._baseSunIntensity;
+      this.ambientLight.intensity = this._baseAmbientIntensity;
+      this.sunLight.color.copy(this._baseSunColor);
+      this.ambientLight.color.copy(this._baseAmbientColor);
+    }
+
+    // 3) Точечные погодные частицы (снег, метель, песок, пепел/искры, споры, дымка тумана)
+    if (!this.snowPoints || !this.snowPoints.visible) return;
+    this.snowPoints.position.set(this.playerX * 0.25, 0, this.playerZ - 16);
     const attr = this.snowPoints.geometry.getAttribute('position');
     const arr = attr.array;
-    const themeId = this.theme?.id;
-    const isEmber = themeId === 'volcano';
-    const isCyber = themeId === 'cyber';
+    const mode = this._weatherParticleMode;
+
     for (let i = 0; i < arr.length; i += 3) {
-      arr[i] += Math.sin(this.elapsed + i) * (isEmber ? 0.9 : 0.6) * dt;
-      if (isEmber) {
-        arr[i + 1] += 2.4 * dt;
-        if (arr[i + 1] > 14.5) {
-          arr[i + 1] = 0.4;
-        }
+      if (mode === 'blizzard') {
+        arr[i] += (-7.8 + Math.sin(this.elapsed * 2.2 + i) * 1.4) * dt;
+        arr[i + 1] -= 6.4 * dt;
+        if (arr[i] < -16) arr[i] += 32;
+        if (arr[i + 1] < 0) arr[i + 1] = 15;
+      } else if (mode === 'sand') {
+        arr[i] += (-9.4 + Math.sin(this.elapsed * 2.5 + i) * 1.2) * dt;
+        arr[i + 1] -= 1.35 * dt;
+        if (arr[i] < -16) arr[i] += 32;
+        if (arr[i + 1] < 0.2) arr[i + 1] = 12;
+      } else if (mode === 'ember') {
+        arr[i] += Math.sin(this.elapsed * 1.8 + i) * 1.15 * dt;
+        arr[i + 1] += 2.8 * dt;
+        if (arr[i + 1] > 15) arr[i + 1] = 0.3;
+      } else if (mode === 'spore') {
+        arr[i] += Math.sin(this.elapsed * 1.2 + i) * 0.85 * dt;
+        arr[i + 1] += (0.85 + Math.cos(this.elapsed + i) * 0.45) * dt;
+        if (arr[i + 1] > 14) arr[i + 1] = 0.4;
+      } else if (mode === 'spark') {
+        arr[i] += Math.sin(this.elapsed * 2.1 + i) * 0.75 * dt;
+        arr[i + 1] -= 2.1 * dt;
+        if (arr[i + 1] < 0) arr[i + 1] = 14.5;
+      } else if (mode === 'fog') {
+        arr[i] += (-1.4 + Math.sin(this.elapsed * 0.6 + i) * 0.4) * dt;
+        arr[i + 1] += Math.cos(this.elapsed * 0.5 + i) * 0.2 * dt;
+        if (arr[i] < -16) arr[i] += 32;
+        if (arr[i + 1] < 0.4) arr[i + 1] = 8;
+        if (arr[i + 1] > 12) arr[i + 1] = 1.2;
       } else {
-        arr[i + 1] -= (isCyber ? 1.8 : 3.6) * dt;
-        if (arr[i + 1] < 0) {
-          arr[i + 1] = 14;
-        }
+        // snow
+        arr[i] += Math.sin(this.elapsed * 1.4 + i) * 0.85 * dt;
+        arr[i + 1] -= 3.6 * dt;
+        if (arr[i + 1] < 0) arr[i + 1] = 14.5;
       }
     }
     attr.needsUpdate = true;
@@ -4588,6 +5112,10 @@ export class GameEngine {
       this.rimLight.position.set(-12, 16, this.playerZ - 22);
       this.rimLight.target.position.set(0, 1.0, this.playerZ);
       this.rimLight.target.updateMatrixWorld();
+    }
+
+    if (this.squadFollowLight && this.squadFollowLight.intensity > 0) {
+      this.squadFollowLight.position.set(this.playerX * 0.45, 5.4, this.playerZ - 3.5);
     }
   }
 
@@ -4699,6 +5227,8 @@ export class GameEngine {
     }
     this.snowPoints?.geometry?.dispose();
     this.snowPoints?.material?.dispose();
+    this._rainLines?.geometry?.dispose();
+    this._rainLines?.material?.dispose();
     this.skyDome?.geometry?.dispose();
     this.skyDome?.material?.dispose();
     this.bloomPass?.dispose?.();

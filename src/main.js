@@ -101,11 +101,27 @@ function startPatrolTicker() {
   }, 10000);
 }
 
-function renderMenu() {
+function syncMenuPreview(levelConfig = null) {
+  const cfg = levelConfig || getLevelConfig(save.level);
+  if (typeof engine.showMenuPreview === 'function') {
+    engine.showMenuPreview(cfg.id, save, cfg);
+  } else if (typeof engine.startPreview === 'function') {
+    engine.startPreview(cfg.id, save, cfg);
+  }
+  if (typeof engine.applyEnvironment === 'function') {
+    engine.applyEnvironment(cfg);
+  } else if (typeof engine.setEnvironment === 'function') {
+    engine.setEnvironment(cfg);
+  }
+  engine.setPreviewHero?.(save);
+  return cfg;
+}
+
+function renderMenu(precomputedConfig = null) {
   isPlaying = false;
   isPaused = false;
   ensureMetaFields(save);
-  const levelConfig = getLevelConfig(save.level);
+  const levelConfig = precomputedConfig || getLevelConfig(save.level);
   const stats = getFullPlayerStats(save);
   currentStats = stats;
   const rank = getRankInfo(save.xp);
@@ -376,9 +392,8 @@ const ui = new GameUI(uiRoot, {
     sound.unlock?.();
     const goMenu = () => {
       engine.setPaused?.(false);
-      engine.startPreview(save.level, save);
-      engine.setPreviewHero?.(save);
-      renderMenu();
+      const levelConfig = syncMenuPreview();
+      renderMenu(levelConfig);
     };
     if (!isPlaying) {
       runWithOptionalInterstitial('post_round', goMenu);
@@ -480,9 +495,8 @@ const ui = new GameUI(uiRoot, {
     writeSave(save);
 
     sound.playUpgrade?.();
-    renderMenu();
-    engine.startPreview(save.level);
-    engine.setPreviewHero?.(save);
+    const levelConfig = syncMenuPreview();
+    renderMenu(levelConfig);
   },
 
   onUpgradeBuilding(id) {
@@ -500,9 +514,8 @@ const ui = new GameUI(uiRoot, {
     writeSave(save);
     sound.playUpgrade?.();
     ui.showBanner(`${res.building.name}: УР. ${res.building.level}!`, '#34d399');
-    renderMenu();
-    engine.startPreview(save.level);
-    engine.setPreviewHero?.(save);
+    const levelConfig = syncMenuPreview();
+    renderMenu(levelConfig);
   },
 
   onSelectHero(id) {
@@ -690,9 +703,8 @@ const ui = new GameUI(uiRoot, {
 
     save.level = clamped;
     writeSave(save);
-    engine.startPreview(save.level);
-    engine.setPreviewHero?.(save);
-    renderMenu();
+    const levelConfig = syncMenuPreview();
+    renderMenu(levelConfig);
   }
 });
 
@@ -772,6 +784,5 @@ window.addEventListener(
 );
 
 engine.resize();
-engine.startPreview(save.level);
-engine.setPreviewHero?.(save);
-renderMenu();
+const initialLevelConfig = syncMenuPreview();
+renderMenu(initialLevelConfig);

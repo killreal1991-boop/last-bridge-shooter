@@ -1231,9 +1231,9 @@ body {
   padding: 2px 9px;
   border-radius: 999px;
   background: var(--loc-bg);
-  border: 1px solid color-mix(in srgb, var(--loc-accent) 40%, transparent);
+  border: 1px solid color-mix(in srgb, var(--loc-accent) 42%, transparent);
   font-size: 10px;
-  line-height: 1.25;
+  line-height: 1.2;
   white-space: nowrap;
   overflow: hidden;
 }
@@ -1265,8 +1265,68 @@ body {
 }
 
 .sector-location-pill[data-theme='cyber'] {
-  --loc-accent: #c084fc;
-  --loc-bg: rgba(192, 132, 252, 0.15);
+  --loc-accent: #22d3ee;
+  --loc-bg: rgba(34, 211, 238, 0.15);
+}
+
+.sector-location-pill[data-theme='jungle'] {
+  --loc-accent: #4ade80;
+  --loc-bg: rgba(74, 222, 128, 0.14);
+}
+
+.sector-location-pill[data-theme='industrial'] {
+  --loc-accent: #ea580c;
+  --loc-bg: rgba(234, 88, 12, 0.15);
+}
+
+.sector-location-pill[data-theme='harbor'] {
+  --loc-accent: #0ea5e9;
+  --loc-bg: rgba(14, 165, 233, 0.14);
+}
+
+.sector-location-pill[data-theme='swamp'] {
+  --loc-accent: #84cc16;
+  --loc-bg: rgba(132, 204, 22, 0.14);
+}
+
+.sector-location-pill[data-theme='alpine'] {
+  --loc-accent: #60a5fa;
+  --loc-bg: rgba(96, 165, 250, 0.14);
+}
+
+.sector-location-pill[data-theme='canyon_red'] {
+  --loc-accent: #ef4444;
+  --loc-bg: rgba(239, 68, 68, 0.15);
+}
+
+.sector-location-pill[data-theme='spaceport'] {
+  --loc-accent: #38bdf8;
+  --loc-bg: rgba(56, 189, 248, 0.15);
+}
+
+.sector-location-pill[data-theme='lunar'] {
+  --loc-accent: #cbd5e1;
+  --loc-bg: rgba(203, 213, 225, 0.13);
+}
+
+.sector-location-pill[data-theme='ruins'] {
+  --loc-accent: #d97706;
+  --loc-bg: rgba(217, 119, 6, 0.14);
+}
+
+.sector-location-pill[data-theme='glacier'] {
+  --loc-accent: #06b6d4;
+  --loc-bg: rgba(6, 182, 212, 0.15);
+}
+
+.sector-location-pill[data-theme='neon_tokyo'] {
+  --loc-accent: #f43f5e;
+  --loc-bg: rgba(244, 63, 94, 0.16);
+}
+
+.sector-location-pill[data-theme='citadel_omega'] {
+  --loc-accent: #e11d48;
+  --loc-bg: rgba(225, 29, 72, 0.18);
 }
 
 .loc-pill-ico {
@@ -1287,10 +1347,132 @@ body {
   flex-shrink: 0;
 }
 
+.loc-pill-zone,
 .loc-pill-next {
   font-weight: 700;
   color: var(--loc-accent);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sector-env-row {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: nowrap;
+  gap: 4px;
+  max-width: 100%;
+  min-width: 0;
+}
+
+.env-chip {
+  --env-accent: #94a3b8;
+  --env-bg: rgba(15, 23, 42, 0.62);
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--env-bg);
+  border: 1px solid color-mix(in srgb, var(--env-accent) 40%, transparent);
+  font-size: 9.5px;
+  font-weight: 700;
+  line-height: 1.25;
+  color: #e2e8f0;
+  white-space: nowrap;
+  overflow: hidden;
+  min-width: 0;
+}
+
+.env-chip-ico {
+  font-size: 10px;
+  line-height: 1;
   flex-shrink: 0;
+}
+
+.env-chip-lbl {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Time-of-day chip accents */
+.env-chip-time[data-tod='dawn'] {
+  --env-accent: #fb923c;
+  --env-bg: rgba(251, 146, 60, 0.14);
+  color: #fed7aa;
+}
+
+.env-chip-time[data-tod='day'] {
+  --env-accent: #facc15;
+  --env-bg: rgba(250, 204, 21, 0.13);
+  color: #fef08a;
+}
+
+.env-chip-time[data-tod='golden'] {
+  --env-accent: #f97316;
+  --env-bg: rgba(249, 115, 22, 0.16);
+  color: #ffedd5;
+}
+
+.env-chip-time[data-tod='dusk'] {
+  --env-accent: #a78bfa;
+  --env-bg: rgba(139, 92, 246, 0.16);
+  color: #ddd6fe;
+}
+
+.env-chip-time[data-tod='night'] {
+  --env-accent: #60a5fa;
+  --env-bg: rgba(30, 58, 138, 0.34);
+  color: #bfdbfe;
+}
+
+.env-chip-time[data-tod='blood_moon'] {
+  --env-accent: #f43f5e;
+  --env-bg: rgba(159, 18, 57, 0.3);
+  color: #fecdd3;
+}
+
+/* Weather chip accents */
+.env-chip-weather[data-weather='clear'] {
+  --env-accent: #38bdf8;
+  --env-bg: rgba(56, 189, 248, 0.12);
+  color: #e0f2fe;
+}
+
+.env-chip-weather[data-weather='rain'] {
+  --env-accent: #38bdf8;
+  --env-bg: rgba(14, 116, 144, 0.24);
+  color: #bae6fd;
+}
+
+.env-chip-weather[data-weather='storm'] {
+  --env-accent: #818cf8;
+  --env-bg: rgba(67, 56, 202, 0.28);
+  color: #e0e7ff;
+}
+
+.env-chip-weather[data-weather='snow'] {
+  --env-accent: #67e8f9;
+  --env-bg: rgba(103, 232, 249, 0.16);
+  color: #ecfeff;
+}
+
+.env-chip-weather[data-weather='blizzard'] {
+  --env-accent: #a5f3fc;
+  --env-bg: rgba(8, 145, 178, 0.28);
+  color: #cffafe;
+}
+
+.env-chip-weather[data-weather='fog'] {
+  --env-accent: #94a3b8;
+  --env-bg: rgba(71, 85, 105, 0.26);
+  color: #e2e8f0;
+}
+
+.env-chip-weather[data-weather='sand_ash'] {
+  --env-accent: #f59e0b;
+  --env-bg: rgba(180, 83, 9, 0.24);
+  color: #fde68a;
 }
 
 .boss-tag-text {

@@ -8,9 +8,30 @@
 //   - enemy_wave: плотная волна врагов (enemyType: 'raider' | 'shield' | 'runner' | 'cyber' | 'desert' | 'lava' | 'mixed')
 //   - boss: финальный босс уровня (bossType: 'titan' | 'ice' | 'mech' | 'general' | 'urban_juggernaut' | 'sand_scorpion' | 'magma_overlord', bossSubtitle, bossPhases)
 
+import { TIME_OF_DAY_PRESETS, WEATHER_PRESETS } from './config.js';
+
 export const MAX_LEVEL = 10000;
 
-export const LOCATION_THEMES = ['highway', 'city', 'desert', 'winter', 'volcano', 'cyber'];
+export const LOCATION_THEMES = [
+  'highway',
+  'city',
+  'desert',
+  'winter',
+  'volcano',
+  'cyber',
+  'jungle',
+  'industrial',
+  'harbor',
+  'swamp',
+  'alpine',
+  'canyon_red',
+  'spaceport',
+  'lunar',
+  'ruins',
+  'glacier',
+  'neon_tokyo',
+  'citadel_omega'
+];
 
 export const LOCATION_NAMES = {
   highway: 'Океанский мост',
@@ -19,16 +40,216 @@ export const LOCATION_NAMES = {
   winter: 'Арктическая трасса',
   volcano: 'Вулканический кряж',
   cyber: 'Кибер-Цитадель',
+  jungle: 'Тропические джунгли',
+  industrial: 'Стальной завод',
+  harbor: 'Портовый терминал',
+  swamp: 'Токсичное болото',
+  alpine: 'Альпийский перевал',
+  canyon_red: 'Марсианский каньон',
+  spaceport: 'Орбитальный космодром',
+  lunar: 'Лунная база',
+  ruins: 'Древний акведук',
+  glacier: 'Кристальный ледник',
+  neon_tokyo: 'Неоновый мегаполис',
+  citadel_omega: 'Крепость Омега',
   sunset: 'Пустынный каньон'
 };
 
+// 200 уникальных именованных локаций (смена каждые 10 уровней на L1..L2000)
+export const ZONE_NAMES_200 = [
+  // L1-30: highway
+  'Северный пролёт', 'Штормовой пирс', 'Океанская развязка',
+  // L31-60: city
+  'Затопленный квартал', 'Проспект руин', 'Деловой монолит',
+  // L61-90: desert
+  'Пыльный каньон', 'Солнечный обрыв', 'Дюнный перевал',
+  // L91-120: winter
+  'Ледяной тракт', 'Полярный пост', 'Заснеженный мост',
+  // L121-150: volcano
+  'Лавовый разлом', 'Пепельный гребень', 'Кальдера Огня',
+  // L151-180: cyber
+  'Кибер-эстакада', 'Серверный шлюз', 'Ядро Матрицы',
+  // L181-210: jungle
+  'Лиановый виадук', 'Тропический брод', 'Изумрудный грот',
+  // L211-240: industrial
+  'Доменный пролёт', 'Стальной конвейер', 'Литейный узел',
+  // L241-270: harbor
+  'Контейнерный док', 'Причал титанов', 'Грузовой мол',
+  // L271-300: swamp
+  'Кислотная топь', 'Туманный отстойник', 'Гнилой шлюз',
+  // L301-330: alpine
+  'Облачный хребет', 'Орлиный серпантин', 'Горный тоннель',
+  // L331-360: canyon_red
+  'Красный разлом', 'Пылевой кратер', 'Марсианский спуск',
+  // L361-390: spaceport
+  'Стартовый стол', 'Ангар шаттлов', 'Пусковая эстакада',
+  // L391-420: lunar
+  'Море Спокойствия', 'Лунный купол', 'Кратер Тихо',
+  // L421-450: ruins
+  'Аркадский мост', 'Каменный акведук', 'Забытый бастион',
+  // L451-480: glacier
+  'Ледяная расщелина', 'Кристальный грот', 'Синий торос',
+  // L481-510: neon_tokyo
+  'Неоновая развязка', 'Квартал голограмм', 'Башня Акира',
+  // L511-540: citadel_omega
+  'Врата Омеги', 'Багровый бастион', 'Тронный шпиль',
+  // L541-2000: 146 уникальных зон фронтира (главы 55..200)
+  'Волнорез Альфа', 'Маяк Свободы', 'Бухта Бурь', 'Рифовый виадук', 'Глубокий пролив',
+  'Морская застава', 'Шквалистый мыс', 'Приливный шлюз', 'Атлантический створ', 'Кордонный пирс',
+  'Стеклянный проспект', 'Бетонный каньон', 'Станция Метро-9', 'Эстакада Забвения', 'Квартал Теней',
+  'Разбитый вокзал', 'Башня Связи', 'Кольцевой пролёт', 'Тёмный бульвар', 'Руины Сената',
+  'Барханная трасса', 'Солёное плато', 'Ущелье Ветров', 'Караванный мост', 'Песчаная застава',
+  'Выжженный оазис', 'Янтарный обрыв', 'Сухое русло', 'Знойный каньон', 'Солнечный шпиль',
+  'Мёрзлый пролив', 'Снежная дамба', 'Инеевый гребень', 'Вьюжный рубеж', 'Полярный маяк',
+  'Студёный кордон', 'Белая застава', 'Морозный виадук', 'Северный редут', 'Холодный створ',
+  'Базальтовый мост', 'Огненная трещина', 'Дымный перевал', 'Магмовый канал', 'Шлаковый тракт',
+  'Жерло Титана', 'Пылающий уступ', 'Обсидиановый край', 'Серный пролёт', 'Раскалённый вал',
+  'Нейронный мост', 'Оптический канал', 'Узел Перехвата', 'Квантовый шлюз', 'Цифровой бастион',
+  'Сектор Брандмауэра', 'Линия Синтеза', 'Магистраль Кода', 'Реакторный пролёт', 'Шина Данных',
+  'Дикая переправа', 'Папоротниковый мост', 'Водопадный каньон', 'Бамбуковый рубеж', 'Душная просека',
+  'Корневой виадук', 'Джунглевый форт', 'Тропа Ягуара', 'Зелёный тоннель', 'Затерянная пристань',
+  'Прокатный стан', 'Цех Сборки-4', 'Коксовая эстакада', 'Крановый пролёт', 'Турбинный зал',
+  'Шламовый мост', 'Заводской шлюз', 'Кузница Синдиката', 'Паровой коллектор', 'Трубопроводный вал',
+  'Сухой док №7', 'Таможенный пирс', 'Якорная стоянка', 'Нефтяной терминал', 'Лоцманский мост',
+  'Фарватерный створ', 'Шлюзовая камера', 'Портовая стрела', 'Береговой кран', 'Гавань Акул',
+  'Ядовитая протока', 'Сероводородный мост', 'Болотный кордон', 'Зелёная лагуна', 'Химический сток',
+  'Мутный перекат', 'Торфяной рубеж', 'Сырой виадук', 'Испарительный пруд', 'Ржавый шлюз',
+  'Снежный пик', 'Каменный карниз', 'Ледниковый спуск', 'Перевал Грозы', 'Скальный мост',
+  'Высокогорный пост', 'Лавинный коридор', 'Хребет Кондора', 'Туманный перевал', 'Альпийский редут',
+  'Ржавый каньон', 'Охровое плато', 'Долина Маринера', 'Красная расщелина', 'Пыльная дуга',
+  'Багровый уступ', 'Каменная гряда', 'Марсианский мост', 'Ветровой гребень', 'Каньон Эхо',
+  'Орбитальный лифт', 'Топливная рампа', 'Радарное поле', 'Диспетчерский мост', 'Космодром Восток',
+  'Вакуумный шлюз', 'Разгонная полоса', 'Телеметрический пост', 'Пусковой сектор', 'Орбитальный пирс',
+  'База Селена', 'Реголитовый тракт', 'Кратер Коперник', 'Лунный монорельс', 'Станция Затмение',
+  'Мраморный пролёт', 'Колоннада Времён', 'Древний форпост', 'Руины Империи', 'Античный виадук',
+  'Алмазный разлом', 'Ледяной каньон', 'Аврора-мост', 'Неоновый квартал', 'Сияющий проспект',
+  'Цитадель Судьбы'
+];
+
+export function getLocationIndex(levelId) {
+  const L = Math.max(1, Math.floor(levelId || 1));
+  return ((Math.floor((L - 1) / 10)) % ZONE_NAMES_200.length) + 1;
+}
+
+export function getZoneNameForLevel(levelId) {
+  const L = Math.max(1, Math.floor(levelId || 1));
+  const idx = Math.floor((L - 1) / 10);
+  const baseName = ZONE_NAMES_200[idx % ZONE_NAMES_200.length];
+  if (L <= 2000) return baseName;
+  const cycle = Math.floor(idx / ZONE_NAMES_200.length) + 1;
+  return `${baseName} · Цикл ${cycle}`;
+}
+
 export function getThemeForLevel(levelId) {
   const L = Math.max(1, Math.floor(levelId || 1));
-  return LOCATION_THEMES[Math.floor((L - 1) / 30) % LOCATION_THEMES.length];
+  if (L <= 540) {
+    return LOCATION_THEMES[Math.floor((L - 1) / 30)];
+  }
+  const chapterIdx = Math.floor((L - 541) / 10);
+  // Шаг 5 взаимно прост с 18 -> все 18 биомов равномерно чередуются без повторов подряд
+  const biomeIdx = (chapterIdx * 5 + Math.floor(chapterIdx / 18)) % LOCATION_THEMES.length;
+  return LOCATION_THEMES[biomeIdx];
 }
 
 export function getLocationName(themeId) {
   return LOCATION_NAMES[themeId] || LOCATION_NAMES.highway;
+}
+
+const EARLY_ENV_SCHEDULE = {
+  1: { timeOfDay: 'day', weather: 'clear' },
+  2: { timeOfDay: 'golden', weather: 'clear' },
+  3: { timeOfDay: 'day', weather: 'rain' },
+  4: { timeOfDay: 'dusk', weather: 'fog' },
+  5: { timeOfDay: 'night', weather: 'clear' },
+  6: { timeOfDay: 'night', weather: 'storm' },
+  7: { timeOfDay: 'dawn', weather: 'clear' },
+  8: { timeOfDay: 'day', weather: 'snow' },
+  9: { timeOfDay: 'dusk', weather: 'blizzard' },
+  10: { timeOfDay: 'blood_moon', weather: 'storm' }
+};
+
+const BIOME_ENV_POOLS = {
+  lunar: {
+    times: ['night', 'dawn', 'blood_moon', 'dusk', 'night'],
+    weathers: ['clear', 'fog', 'sand_ash', 'clear'],
+    bossTime: 'blood_moon',
+    bossWeather: 'sand_ash'
+  },
+  cold: {
+    times: ['day', 'dawn', 'dusk', 'night', 'golden', 'blood_moon'],
+    weathers: ['snow', 'clear', 'blizzard', 'fog', 'snow'],
+    bossTime: 'night',
+    bossWeather: 'blizzard'
+  },
+  arid: {
+    times: ['golden', 'day', 'dusk', 'blood_moon', 'night', 'dawn'],
+    weathers: ['sand_ash', 'clear', 'fog', 'sand_ash', 'clear'],
+    bossTime: 'blood_moon',
+    bossWeather: 'sand_ash'
+  },
+  scifi: {
+    times: ['night', 'dusk', 'blood_moon', 'dawn', 'day', 'golden'],
+    weathers: ['clear', 'rain', 'storm', 'fog', 'sand_ash'],
+    bossTime: 'blood_moon',
+    bossWeather: 'storm'
+  },
+  full: {
+    times: ['day', 'golden', 'dusk', 'night', 'dawn', 'blood_moon'],
+    weathers: ['clear', 'rain', 'fog', 'storm', 'snow', 'blizzard', 'sand_ash'],
+    bossTime: 'blood_moon',
+    bossWeather: 'storm'
+  }
+};
+
+function getBiomeEnvPool(themeId) {
+  if (themeId === 'lunar') return BIOME_ENV_POOLS.lunar;
+  if (themeId === 'winter' || themeId === 'glacier' || themeId === 'alpine') {
+    return BIOME_ENV_POOLS.cold;
+  }
+  if (themeId === 'volcano' || themeId === 'desert' || themeId === 'canyon_red') {
+    return BIOME_ENV_POOLS.arid;
+  }
+  if (themeId === 'spaceport' || themeId === 'cyber' || themeId === 'citadel_omega') {
+    return BIOME_ENV_POOLS.scifi;
+  }
+  return BIOME_ENV_POOLS.full;
+}
+
+export function getEnvironmentForLevel(levelId, themeId) {
+  const L = Math.max(1, Math.floor(levelId || 1));
+  const resolvedTheme = themeId || getThemeForLevel(L);
+
+  let todId;
+  let weatherId;
+
+  if (EARLY_ENV_SCHEDULE[L]) {
+    todId = EARLY_ENV_SCHEDULE[L].timeOfDay;
+    weatherId = EARLY_ENV_SCHEDULE[L].weather;
+  } else {
+    const pool = getBiomeEnvPool(resolvedTheme);
+    if (L % 10 === 0) {
+      todId = pool.bossTime;
+      weatherId = pool.bossWeather;
+    } else {
+      const idx = L - 1;
+      const sectorShift = Math.floor(idx / 10);
+      todId = pool.times[(idx + sectorShift) % pool.times.length];
+      weatherId = pool.weathers[(idx * 2 + sectorShift) % pool.weathers.length];
+    }
+  }
+
+  const tod = TIME_OF_DAY_PRESETS[todId] || TIME_OF_DAY_PRESETS.day;
+  const w = WEATHER_PRESETS[weatherId] || WEATHER_PRESETS.clear;
+
+  return {
+    timeOfDay: tod.id,
+    timeOfDayName: tod.name,
+    timeOfDayIcon: tod.icon,
+    weather: w.id,
+    weatherName: w.name,
+    weatherIcon: w.icon,
+    surface: w.surface
+  };
 }
 
 const SCALE_AT_LEVEL_10 = 1 + 9 * 0.52 + Math.pow(9, 1.72) * 0.22; // ~15.31
@@ -151,6 +372,18 @@ const BOSS_ARCHETYPE_META = {
   magma_overlord: {
     subtitle: 'Магмовый владыка',
     endlessNames: ['МАГМОВЫЙ ВЛАДЫКА', 'ВУЛКАН-ОВЕРЛОРД', 'ОБСИДИАНОВЫЙ ТИТАН']
+  },
+  toxic_mutant: {
+    subtitle: 'Токсичный мутант',
+    endlessNames: ['ТОКСИЧНЫЙ МУТАНТ', 'КИСЛОТНЫЙ ГОЛИАФ', 'БИО-ЛЕВИАФАН']
+  },
+  orbital_mech: {
+    subtitle: 'Орбитальный мех',
+    endlessNames: ['ОРБИТАЛЬНЫЙ МЕХ', 'АСТРО-ДРЕДНОУТ', 'ЗВЁЗДНЫЙ СТРАЖ']
+  },
+  neon_samurai: {
+    subtitle: 'Неоновый самурай',
+    endlessNames: ['НЕОНОВЫЙ САМУРАЙ', 'КИБЕР-СЁГУН', 'ПРИЗРАК КЛИНКА']
   }
 };
 
@@ -171,7 +404,7 @@ const BIOME_ROSTER = {
     altObstacle: (id) => (id % 2 === 0 ? 'barrel' : 'tire_stack')
   },
   winter: {
-    enemies: ['shield', 'runner', 'raider', 'mixed'],
+    enemies: ['arctic', 'shield', 'runner', 'mixed'],
     bosses: ['ice', 'titan', 'general'],
     altObstacle: () => 'snowball'
   },
@@ -182,8 +415,68 @@ const BIOME_ROSTER = {
   },
   cyber: {
     enemies: ['cyber', 'lava', 'runner', 'mixed'],
-    bosses: ['magma_overlord', 'urban_juggernaut', 'titan'],
+    bosses: ['neon_samurai', 'urban_juggernaut', 'orbital_mech'],
     altObstacle: (id) => (id % 2 === 0 ? 'tire_stack' : 'barrel')
+  },
+  jungle: {
+    enemies: ['hazmat', 'runner', 'raider', 'mixed'],
+    bosses: ['toxic_mutant', 'general', 'titan'],
+    altObstacle: (id) => (id % 2 === 0 ? 'barrel' : 'tire_stack')
+  },
+  industrial: {
+    enemies: ['shield', 'lava', 'cyber', 'mixed'],
+    bosses: ['mech', 'urban_juggernaut', 'magma_overlord'],
+    altObstacle: (id) => (id % 2 === 0 ? 'barrel' : 'tire_stack')
+  },
+  harbor: {
+    enemies: ['raider', 'shield', 'hazmat', 'mixed'],
+    bosses: ['titan', 'general', 'urban_juggernaut'],
+    altObstacle: (id) => (id % 2 === 0 ? 'tire_stack' : 'barrel')
+  },
+  swamp: {
+    enemies: ['hazmat', 'runner', 'shield', 'mixed'],
+    bosses: ['toxic_mutant', 'magma_overlord', 'general'],
+    altObstacle: (id) => (id % 2 === 0 ? 'barrel' : 'tire_stack')
+  },
+  alpine: {
+    enemies: ['arctic', 'runner', 'shield', 'mixed'],
+    bosses: ['ice', 'titan', 'general'],
+    altObstacle: () => 'snowball'
+  },
+  canyon_red: {
+    enemies: ['desert', 'astro', 'lava', 'mixed'],
+    bosses: ['sand_scorpion', 'orbital_mech', 'magma_overlord'],
+    altObstacle: (id) => (id % 2 === 0 ? 'barrel' : 'tire_stack')
+  },
+  spaceport: {
+    enemies: ['astro', 'cyber', 'shield', 'mixed'],
+    bosses: ['orbital_mech', 'mech', 'neon_samurai'],
+    altObstacle: (id) => (id % 2 === 0 ? 'tire_stack' : 'barrel')
+  },
+  lunar: {
+    enemies: ['astro', 'cyber', 'runner', 'mixed'],
+    bosses: ['orbital_mech', 'titan', 'neon_samurai'],
+    altObstacle: (id) => (id % 2 === 0 ? 'barrel' : 'tire_stack')
+  },
+  ruins: {
+    enemies: ['desert', 'raider', 'shield', 'mixed'],
+    bosses: ['sand_scorpion', 'titan', 'general'],
+    altObstacle: (id) => (id % 2 === 0 ? 'tire_stack' : 'barrel')
+  },
+  glacier: {
+    enemies: ['arctic', 'shield', 'cyber', 'mixed'],
+    bosses: ['ice', 'orbital_mech', 'titan'],
+    altObstacle: () => 'snowball'
+  },
+  neon_tokyo: {
+    enemies: ['cyber', 'runner', 'shield', 'mixed'],
+    bosses: ['neon_samurai', 'urban_juggernaut', 'orbital_mech'],
+    altObstacle: (id) => (id % 2 === 0 ? 'tire_stack' : 'barrel')
+  },
+  citadel_omega: {
+    enemies: ['cyber', 'astro', 'lava', 'mixed'],
+    bosses: ['orbital_mech', 'neon_samurai', 'magma_overlord'],
+    altObstacle: (id) => (id % 2 === 0 ? 'barrel' : 'tire_stack')
   }
 };
 
@@ -1159,6 +1452,24 @@ function getEndlessWaveStats(enemyType, baseHp, baseCount) {
       hp: Math.max(1, Math.round(baseHp * 1.18))
     };
   }
+  if (enemyType === 'hazmat') {
+    return {
+      count: Math.min(94, Math.round(baseCount * 0.9)),
+      hp: Math.max(1, Math.round(baseHp * 1.08))
+    };
+  }
+  if (enemyType === 'astro') {
+    return {
+      count: Math.min(92, Math.round(baseCount * 0.88)),
+      hp: Math.max(1, Math.round(baseHp * 1.14))
+    };
+  }
+  if (enemyType === 'arctic') {
+    return {
+      count: Math.min(96, Math.round(baseCount * 0.92)),
+      hp: Math.max(1, Math.round(baseHp * 1.12))
+    };
+  }
   if (enemyType === 'mixed') {
     return {
       count: Math.min(110, Math.round(baseCount * 1.05)),
@@ -1226,12 +1537,24 @@ export function getLevelConfig(levelNumber) {
   const hardInfo = getLevelHardTier(id);
   const theme = getThemeForLevel(id);
   const locationName = getLocationName(theme);
+  const locationIndex = getLocationIndex(id);
+  const zoneName = getZoneNameForLevel(id);
+  const env = getEnvironmentForLevel(id, theme);
 
   if (id <= LEVELS.length) {
     const authored = structuredClone(LEVELS[id - 1]);
     applyHardScalingToShots(authored.shots, id);
     authored.theme = theme;
     authored.locationName = locationName;
+    authored.zoneName = zoneName;
+    authored.locationIndex = locationIndex;
+    authored.timeOfDay = env.timeOfDay;
+    authored.timeOfDayName = env.timeOfDayName;
+    authored.timeOfDayIcon = env.timeOfDayIcon;
+    authored.weather = env.weather;
+    authored.weatherName = env.weatherName;
+    authored.weatherIcon = env.weatherIcon;
+    authored.surface = env.surface;
     authored.enemySpeedMult = getEnemySpeedMult(id);
     authored.sector = Math.floor((id - 1) / 10) + 1;
     authored.difficultyScale = getLevelDifficultyScale(id);
@@ -1565,6 +1888,15 @@ export function getLevelConfig(levelNumber) {
     sector,
     theme,
     locationName,
+    zoneName,
+    locationIndex,
+    timeOfDay: env.timeOfDay,
+    timeOfDayName: env.timeOfDayName,
+    timeOfDayIcon: env.timeOfDayIcon,
+    weather: env.weather,
+    weatherName: env.weatherName,
+    weatherIcon: env.weatherIcon,
+    surface: env.surface,
     length,
     rewardCoins: getProceduralRewardCoins(id),
     enemySpeedMult,
@@ -1588,6 +1920,15 @@ export function getLevelPreviewInfo(levelId) {
     sector: cfg.sector || Math.floor((cfg.id - 1) / 10) + 1,
     theme: cfg.theme,
     locationName: cfg.locationName || getLocationName(cfg.theme),
+    zoneName: cfg.zoneName || getZoneNameForLevel(cfg.id),
+    locationIndex: cfg.locationIndex || getLocationIndex(cfg.id),
+    timeOfDay: cfg.timeOfDay,
+    timeOfDayName: cfg.timeOfDayName,
+    timeOfDayIcon: cfg.timeOfDayIcon,
+    weather: cfg.weather,
+    weatherName: cfg.weatherName,
+    weatherIcon: cfg.weatherIcon,
+    surface: cfg.surface,
     bossName: bossShot.name || 'БОСС',
     bossType,
     bossSubtitle: bossShot.bossSubtitle || meta.subtitle,
