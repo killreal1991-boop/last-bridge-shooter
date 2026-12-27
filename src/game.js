@@ -1,0 +1,4519 @@
+import * as THREE from 'three';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
+import { BRIDGE_WIDTH, PLAYER_HALF_LIMIT, RUN_SPEED, THEMES, WEAPONS, loadSave } from './config.js';
+import { getLevelConfig } from './levels.js';
+import { HERO_DEFS, formatBigNumber, getFullPlayerStats, getSelectedPerk } from './meta.js';
+import {
+  createBridgeSegment,
+  createSoldierMesh,
+  createHeroLeaderMesh,
+  createGateMesh,
+  updateGateVisual,
+  createObstacleMesh,
+  updateObstacleLabel,
+  createMotoMesh,
+  createBiplaneMesh,
+  createHelicopterMesh,
+  createBossMesh,
+  updateBossBar,
+  getSpriteTexture
+} from './models.js';
+import { createOceanMesh, updateOcean } from './ocean.js';
+import {
+  createSkyDomeTexture,
+  getWaterTexture,
+  getGatePatternTexture
+} from './textures.js';
+import { EffectsManager } from './effects.js';
+
+const MAX_VISUAL_SOLDIERS = 48;
+const MAX_BULLETS = 420;
+const MAX_ENEMIES = 240;
+const GATE_TICK_DAMAGE = 2.5;
+const DEFAULT_BRIDGE_SEG_LEN = 24;
+const HELI_DURATION = 12.0;
+
+const ENEMY_TYPES = ['raider', 'shield', 'runner'];
+const ENEMY_TYPE_CONFIG = {
+  raider: {
+    spriteKey: 'enemy_red',
+    size: 1.55,
+    baseY: 0.78,
+    speedMult: 1.0,
+    mixedHpMult: 1.0,
+    shadowScale: 1.0,
+    hitRadiusX: 0.62,
+    bobSpeed: 13
+  },
+  shield: {
+    spriteKey: 'enemy_shield',
+    size: 1.85,
+    baseY: 0.92,
+    speedMult: 0.72,
+    mixedHpMult: 2.2,
+    shadowScale: 1.24,
+    hitRadiusX: 0.74,
+    bobSpeed: 10
+  },
+  runner: {
+    spriteKey: 'enemy_runner',
+    size: 1.48,
+    baseY: 0.74,
+    speedMult: 1.42,
+    mixedHpMult: 0.6,
+    shadowScale: 0.88,
+    hitRadiusX: 0.58,
+    bobSpeed: 17
+  }
+};
+
+const BOSS_BASE_SPEED = {
+  titan: 2.6,
+  ice: 2.45,
+  mech: 2.35,
+  general: 2.75
+};
+
+export class GameEngine {
+  constructor(canvas, soundOrOptions, callbacks = {}) {
+    this.canvas = canvas;
+    if (
+      soundOrOptions &&
+      typeof soundOrOptions.playShot !== 'function' &&
+      ('sound' in soundOrOptions ||
+        'onHudUpdate' in soundOrOptions ||
+        'onHud' in soundOrOptions ||
+        'onVictory' in soundOrOptions)
+    ) {
+      this.sound = soundOrOptions.sound || null;
+      this.callbacks = soundOrOptions;
+    } else {
+      this.sound = soundOrOptions || null;
+      this.callbacks = callbacks || {};
+    }
+
+    this.state = 'idle'; // 'idle' | 'menu' | 'playing' | 'victory' | 'defeat'
+    this.paused = false;
+    this.destroyed = false;
+
+    this.level = null;
+    this.theme = THEMES.highway;
+    this.stats = {
+      startSquad: 3,
+      damageMult: 1,
+      fireRateMult: 1,
+      critChance: 0,
+      critMultiplier: 2,
+      armorChance: 0,
+      coinMult: 1,
+      rankDamageBonus: 0,
+      tierDamageBonus: 0,
+      overdriveChargeBonus: 0,
+      activeHero: 'vector',
+      heroDamageMult: 1,
+      heroSquadIds: ['vector'],
+      heroSquadDefs: [],
+      mixSynergyBonus: 0,
+      hangarBonus: 0,
+      reactorBonus: 0,
+      reactorDurationBonus: 0
+    };
+    this.selectedPerk = { id: 'none' };
+    this.bossDamageMult = 1.0;
+
+    this.activeHero = 'vector';
+    this.heroSquadDefs = [];
+    this.heroLeaderMeshes = [];
+    this.heroLeaderMesh = null;
+    this.squadClassMix = [];
+    this.heroSkillTimers = [];
+    this.heroSkillTimer = 2.4;
+    this.heroBeams = [];
+
+    this.playerX = 0;
+    this.targetX = 0;
+    this.playerZ = 0;
+    this.squadCount = 3;
+    this.weaponId = 'pistol';
+    this.hasMoto = false;
+    this.hasHeli = false;
+    this.coinsEarned = 0;
+
+    // Overdrive (ульта), комбо и статистика забега
+    this.overdriveCharge = 0;
+    this.overdriveTimer = 0;
+    this._overdriveAuraTimer = 0;
+    this.comboCount = 0;
+    this.comboTimer = 0;
+    this.maxCombo = 0;
+    this.maxSquad = 3;
+    this._critTextCooldown = 0;
+    this._dmgTextCooldown = 0;
+    this._enemyKillCoinCounter = 0;
+    this.runStats = {
+      kills: 0,
+      bossKills: 0,
+      gatesPassed: 0,
+      containersBroken: 0,
+      maxSquad: 3,
+      maxCombo: 0,
+      playTimeSec: 0
+    };
+
+    // Рейд на Левиафана
+    this.raidMode = false;
+    this.raidTimeLeft = 0;
+    this.raidTotalDamage = 0;
+    this._raidGateTimer = 0;
+    this._raidSupplyTimer = 0;
+    this._raidWaveTimer = 0;
+    this._raidSupplyStep = 0;
+
+    this.elapsed = 0;
+    this.lastTime = 0;
+    this.rafId = null;
+    this.fireTimer = 0;
+    this.hudTimer = 0;
+    this.bossContactTimer = 0;
+    this.cascadeCombo = 0;
+    this.cascadeComboTimer = 0;
+    this._squadLean = 0;
+
+    this.skyDome = null;
+    this.oceanMesh = null;
+    this.composer = null;
+    this.bloomPass = null;
+    this._pmremGenerator = null;
+    this._envRT = null;
+
+    // Input state
+    this.isDragging = false;
+    this.activePointerId = null;
+    this.lastPointerX = 0;
+    this.keys = { left: false, right: false };
+
+    // Entities
+    this.bridgeSegments = [];
+    this.bridgeSegLen = DEFAULT_BRIDGE_SEG_LEN;
+    this.soldierMeshes = [];
+    this.motoMesh = null;
+    this.helicopter = null;
+    this.heliRockets = [];
+    this.gatePairs = [];
+    this.cascadeGates = [];
+    this.obstacles = [];
+    this.enemies = [];
+    this.miniBosses = [];
+    this.boss = null;
+    this.biplanes = [];
+    this.bombs = [];
+    this.pendingExplosions = [];
+    this.menuProps = null;
+    this._bridgeParapetMat = null;
+    this._bridgeCapMat = null;
+
+    // Scratch objects (zero per-frame GC)
+    this._dummy = new THREE.Object3D();
+    this._tempPos = new THREE.Vector3();
+    this._whiteColor = new THREE.Color(0xffffff);
+    this._bulletColorScratch = new THREE.Color(0x38bdf8);
+    this._colorHexCache = new Map();
+    this._enemyNormalColor = new THREE.Color(1, 1, 1);
+    this._enemyFlashColor = new THREE.Color(2.2, 2.2, 2.2);
+
+    this._initRendererAndScene();
+    this._initBullets();
+    this._initEnemyHordeInstanced();
+    this._initSquadBadge();
+    this._initSnow();
+    this._bindEvents();
+    this.resize();
+  }
+
+  _initRendererAndScene() {
+    this.renderer = new THREE.WebGLRenderer({
+      canvas: this.canvas,
+      antialias: true,
+      powerPreference: 'high-performance'
+    });
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.0;
+    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+
+    this.scene = new THREE.Scene();
+    // Камера-диорама как на топовых рекламных роликах (узкий FOV, высокий крутой угол)
+    this.camera = new THREE.PerspectiveCamera(36, 9 / 16, 0.5, 220);
+
+    // IBL environment reflections (RoomEnvironment via PMREM)
+    this._pmremGenerator = new THREE.PMREMGenerator(this.renderer);
+    this._pmremGenerator.compileEquirectangularShader();
+    const roomEnv = new RoomEnvironment();
+    this._envRT = this._pmremGenerator.fromScene(roomEnv, 0.04);
+    roomEnv.dispose();
+    this.scene.environment = this._envRT.texture;
+    this.scene.environmentIntensity = 0.36;
+
+    // Сбалансированный дневной свет без пересвета бетонной палубы
+    this.ambientLight = new THREE.HemisphereLight(0xdceeff, 0x5c7c99, 0.78);
+    this.scene.add(this.ambientLight);
+
+    this.sunLight = new THREE.DirectionalLight(0xfff4e0, 1.68);
+    this.sunLight.position.set(16, 28, 16);
+    this.sunLight.castShadow = true;
+    this.sunLight.shadow.mapSize.set(2048, 2048);
+    this.sunLight.shadow.camera.near = 2;
+    this.sunLight.shadow.camera.far = 110;
+    const d = 32;
+    this.sunLight.shadow.camera.left = -d;
+    this.sunLight.shadow.camera.right = d;
+    this.sunLight.shadow.camera.top = d;
+    this.sunLight.shadow.camera.bottom = -d;
+    this.sunLight.shadow.bias = -0.0005;
+    this.sunLight.shadow.normalBias = 0.02;
+    this.scene.add(this.sunLight);
+    this.scene.add(this.sunLight.target);
+
+    // Мягкий контровой свет сверху-спереди для читаемости силуэтов
+    this.rimLight = new THREE.DirectionalLight(0xbae6fd, 0.48);
+    this.rimLight.position.set(-12, 16, -22);
+    this.rimLight.castShadow = false;
+    this.scene.add(this.rimLight);
+    this.scene.add(this.rimLight.target);
+
+    // Умеренный селективный Bloom только для аур апгрейда, выстрелов, взрывов и голограмм
+    const parent = this.canvas.parentElement;
+    const initW = Math.max(1, parent ? parent.clientWidth : window.innerWidth || 1);
+    const initH = Math.max(1, parent ? parent.clientHeight : window.innerHeight || 1);
+    try {
+      const composer = new EffectComposer(this.renderer);
+      composer.setPixelRatio(this.renderer.getPixelRatio());
+      composer.setSize(initW, initH);
+
+      const renderPass = new RenderPass(this.scene, this.camera);
+      const bloomPass = new UnrealBloomPass(
+        new THREE.Vector2(initW, initH),
+        0.18,
+        0.3,
+        1.02
+      );
+      const outputPass = new OutputPass();
+
+      composer.addPass(renderPass);
+      composer.addPass(bloomPass);
+      composer.addPass(outputPass);
+
+      this.composer = composer;
+      this.bloomPass = bloomPass;
+    } catch {
+      this.composer = null;
+      this.bloomPass = null;
+    }
+
+    // Scene hierarchy
+    this.bridgeGroup = new THREE.Group();
+    this.worldGroup = new THREE.Group();
+    this.squadGroup = new THREE.Group();
+    this.scene.add(this.bridgeGroup);
+    this.scene.add(this.worldGroup);
+    this.scene.add(this.squadGroup);
+
+    this.effects = new EffectsManager(this.scene);
+  }
+
+  _initBullets() {
+    const geo = new THREE.CylinderGeometry(0.085, 0.085, 0.92, 6);
+    geo.rotateX(Math.PI / 2);
+    this.bulletMaterial = new THREE.MeshBasicMaterial({
+      color: 0xffffff
+    });
+    this.bulletsMesh = new THREE.InstancedMesh(geo, this.bulletMaterial, MAX_BULLETS);
+    this.bulletsMesh.frustumCulled = false;
+    this.bulletsMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.scene.add(this.bulletsMesh);
+
+    this.bullets = [];
+    for (let i = 0; i < MAX_BULLETS; i++) {
+      this.bullets.push({
+        active: false,
+        x: 0,
+        y: -100,
+        z: 0,
+        vx: 0,
+        vy: 0,
+        vz: 0,
+        damage: 1,
+        life: 0,
+        scale: 1,
+        colorHex: WEAPONS.pistol.color
+      });
+      this.bulletsMesh.setColorAt(i, this._bulletColorScratch);
+    }
+    this._syncBulletsInstanced();
+  }
+
+  _initEnemyHordeInstanced() {
+    // 2.5D-орда врагов: общие тени + 3 раздельных InstancedMesh под типы (raider, shield, runner)
+    const shadowGeo = new THREE.CircleGeometry(0.55, 12);
+    shadowGeo.rotateX(-Math.PI / 2);
+    const shadowMat = new THREE.MeshBasicMaterial({
+      color: 0x0b1220,
+      transparent: true,
+      opacity: 0.4,
+      depthWrite: false
+    });
+    this.enemyShadowInst = new THREE.InstancedMesh(shadowGeo, shadowMat, MAX_ENEMIES);
+    this.enemyShadowInst.frustumCulled = false;
+    this.enemyShadowInst.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.enemyShadowInst.count = 0;
+    this.scene.add(this.enemyShadowInst);
+
+    this.enemySpriteInstMap = {};
+    for (const type of ENEMY_TYPES) {
+      const cfg = ENEMY_TYPE_CONFIG[type];
+      const spriteGeo = new THREE.PlaneGeometry(cfg.size, cfg.size);
+      const spriteMat = new THREE.MeshBasicMaterial({
+        map: getSpriteTexture(cfg.spriteKey),
+        transparent: true,
+        alphaTest: 0.22,
+        side: THREE.DoubleSide
+      });
+      const inst = new THREE.InstancedMesh(spriteGeo, spriteMat, MAX_ENEMIES);
+      inst.frustumCulled = false;
+      inst.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      inst.count = 0;
+      this.scene.add(inst);
+      this.enemySpriteInstMap[type] = inst;
+    }
+    this.enemySpriteInst = this.enemySpriteInstMap.raider;
+  }
+
+  _initSquadBadge() {
+    this._badgeCanvas = document.createElement('canvas');
+    this._badgeCanvas.width = 192;
+    this._badgeCanvas.height = 80;
+    this._badgeCtx = this._badgeCanvas.getContext('2d');
+    this._badgeTexture = new THREE.CanvasTexture(this._badgeCanvas);
+    this._badgeTexture.needsUpdate = true;
+
+    const mat = new THREE.SpriteMaterial({
+      map: this._badgeTexture,
+      transparent: true,
+      depthTest: false,
+      depthWrite: false
+    });
+    this.squadBadge = new THREE.Sprite(mat);
+    this.squadBadge.scale.set(2.1, 0.88, 1);
+    this.squadBadge.position.set(0, 2.55, 0.15);
+    this.squadBadge.renderOrder = 15;
+    this.squadGroup.add(this.squadBadge);
+    this._lastBadgeValue = -1;
+  }
+
+  _updateSquadBadge(force = false) {
+    const val = Math.max(0, Math.floor(this.squadCount));
+    if (!force && val === this._lastBadgeValue) return;
+    this._lastBadgeValue = val;
+
+    const ctx = this._badgeCtx;
+    if (!ctx) return;
+    const w = this._badgeCanvas.width;
+    const h = this._badgeCanvas.height;
+    ctx.clearRect(0, 0, w, h);
+
+    const r = 28;
+    const pad = 8;
+    ctx.beginPath();
+    ctx.roundRect(pad, pad, w - pad * 2, h - pad * 2, r);
+    const grad = ctx.createLinearGradient(0, pad, 0, h - pad);
+    grad.addColorStop(0, '#0284c7');
+    grad.addColorStop(1, '#1d4ed8');
+    ctx.fillStyle = grad;
+    ctx.fill();
+
+    ctx.lineWidth = 5;
+    ctx.strokeStyle = '#e0f2fe';
+    ctx.stroke();
+
+    ctx.font = '900 44px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.lineWidth = 6;
+    ctx.strokeStyle = 'rgba(15, 23, 42, 0.85)';
+    ctx.strokeText(String(val), w / 2, h / 2 + 2);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillText(String(val), w / 2, h / 2 + 2);
+
+    this._badgeTexture.needsUpdate = true;
+  }
+
+  _initSnow() {
+    const count = 110;
+    const positions = new Float32Array(count * 3);
+    for (let i = 0; i < count; i++) {
+      positions[i * 3] = (Math.random() - 0.5) * 28;
+      positions[i * 3 + 1] = Math.random() * 14 + 0.5;
+      positions[i * 3 + 2] = (Math.random() - 0.5) * 60;
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    const mat = new THREE.PointsMaterial({
+      color: 0xffffff,
+      size: 0.14,
+      transparent: true,
+      opacity: 0.45,
+      depthWrite: false
+    });
+    this.snowPoints = new THREE.Points(geo, mat);
+    this.snowPoints.visible = false;
+    this.scene.add(this.snowPoints);
+  }
+
+  _bindEvents() {
+    if (this.canvas?.style) {
+      this.canvas.style.touchAction = 'none';
+    }
+
+    this._onPointerDown = (e) => {
+      this.sound?.unlock?.();
+      if (this.state !== 'playing' || this.paused) return;
+      this.isDragging = true;
+      this.activePointerId = e.pointerId;
+      this.lastPointerX = e.clientX;
+      try {
+        this.canvas.setPointerCapture?.(e.pointerId);
+      } catch {
+        // ignore
+      }
+    };
+
+    this._onPointerMove = (e) => {
+      if (!this.isDragging || e.pointerId !== this.activePointerId) return;
+      if (this.state !== 'playing' || this.paused) return;
+      const dx = e.clientX - this.lastPointerX;
+      this.lastPointerX = e.clientX;
+      const width = Math.max(1, this.canvas.clientWidth || window.innerWidth);
+      const worldDelta = (dx / width) * (PLAYER_HALF_LIMIT * 2.55);
+      this.targetX = THREE.MathUtils.clamp(
+        this.targetX + worldDelta,
+        -PLAYER_HALF_LIMIT,
+        PLAYER_HALF_LIMIT
+      );
+    };
+
+    this._onPointerUp = (e) => {
+      if (e.pointerId === this.activePointerId || e.type === 'lostpointercapture') {
+        this.isDragging = false;
+        this.activePointerId = null;
+      }
+    };
+
+    // Prevent Android WebView pull-to-refresh / accidental scroll while dragging on canvas
+    this._onTouchMove = (e) => {
+      if (this.state === 'playing' && !this.paused && e.cancelable) {
+        e.preventDefault();
+      }
+    };
+
+    this._onKeyDown = (e) => {
+      if (e.code === 'ArrowLeft' || e.code === 'KeyA') this.keys.left = true;
+      if (e.code === 'ArrowRight' || e.code === 'KeyD') this.keys.right = true;
+      if (e.code === 'Space' && this.state === 'playing' && !this.paused) {
+        e.preventDefault();
+        this.activateOverdrive();
+      }
+    };
+
+    this._onKeyUp = (e) => {
+      if (e.code === 'ArrowLeft' || e.code === 'KeyA') this.keys.left = false;
+      if (e.code === 'ArrowRight' || e.code === 'KeyD') this.keys.right = false;
+    };
+
+    this._onBlur = () => {
+      this.isDragging = false;
+      this.activePointerId = null;
+      this.keys.left = false;
+      this.keys.right = false;
+    };
+
+    this._onResize = () => this.resize();
+    this._onOrientationChange = () => {
+      this.resize();
+      if (this._orientTimerId) clearTimeout(this._orientTimerId);
+      this._orientTimerId = setTimeout(() => {
+        this._orientTimerId = null;
+        this.resize();
+      }, 150);
+    };
+
+    this.canvas.addEventListener('pointerdown', this._onPointerDown);
+    this.canvas.addEventListener('pointermove', this._onPointerMove);
+    this.canvas.addEventListener('pointerup', this._onPointerUp);
+    this.canvas.addEventListener('pointercancel', this._onPointerUp);
+    this.canvas.addEventListener('lostpointercapture', this._onPointerUp);
+    this.canvas.addEventListener('touchmove', this._onTouchMove, { passive: false });
+    window.addEventListener('keydown', this._onKeyDown);
+    window.addEventListener('keyup', this._onKeyUp);
+    window.addEventListener('blur', this._onBlur);
+    window.addEventListener('resize', this._onResize);
+    window.addEventListener('orientationchange', this._onOrientationChange);
+  }
+
+  resize() {
+    if (this.destroyed) return;
+    const parent = this.canvas.parentElement;
+    const width = Math.max(1, parent ? parent.clientWidth : window.innerWidth);
+    const height = Math.max(1, parent ? parent.clientHeight : window.innerHeight);
+    this.renderer.setSize(width, height, false);
+    this.camera.aspect = width / height;
+    this.camera.updateProjectionMatrix();
+    if (this.composer) {
+      this.composer.setPixelRatio(this.renderer.getPixelRatio());
+      this.composer.setSize(width, height);
+    }
+    if (this.bloomPass) {
+      this.bloomPass.setSize(width, height);
+    }
+  }
+
+  setPaused(paused) {
+    this.paused = Boolean(paused);
+    if (!this.paused) {
+      this.lastTime = performance.now();
+    }
+  }
+
+  _applyTheme(theme) {
+    this.theme = theme || THEMES.highway;
+    const skyColor = new THREE.Color(this.theme.sky);
+    const fogColor = new THREE.Color(this.theme.fog);
+
+    this.scene.background = skyColor;
+    // Лёгкая атмосферная дымка только на горизонте: океан и мост остаются сочными и контрастными
+    const fogDensity = this.theme.isWinter ? 0.0014 : 0.0016;
+    this.scene.fog = new THREE.FogExp2(fogColor, fogDensity);
+
+    const skyTex = createSkyDomeTexture(this.theme);
+    if (!this.skyDome) {
+      const skyGeo = new THREE.SphereGeometry(170, 24, 16);
+      const skyMat = new THREE.MeshBasicMaterial({
+        map: skyTex,
+        side: THREE.BackSide,
+        depthWrite: false,
+        fog: false
+      });
+      this.skyDome = new THREE.Mesh(skyGeo, skyMat);
+      this.skyDome.frustumCulled = false;
+      this.skyDome.renderOrder = -10;
+      this.scene.add(this.skyDome);
+    } else {
+      this.skyDome.material.map = skyTex;
+      this.skyDome.material.needsUpdate = true;
+    }
+
+    if (this.theme.id === 'highway') {
+      this.ambientLight.color.setHex(0xdceeff);
+      this.ambientLight.groundColor.setHex(0x5c7c99);
+      this.sunLight.color.setHex(0xfff4e0);
+      this.ambientLight.intensity = 0.78;
+      this.sunLight.intensity = 1.68;
+    } else if (this.theme.isWinter) {
+      this.ambientLight.color.setHex(0xe2f2ff);
+      this.ambientLight.groundColor.setHex(0x7398b8);
+      this.sunLight.color.setHex(0xf8fbff);
+      this.ambientLight.intensity = 0.72;
+      this.sunLight.intensity = 1.54;
+    } else {
+      this.ambientLight.color.setHex(this.theme.ambient || 0xffedd5);
+      this.ambientLight.groundColor.setHex(0x6b4c56);
+      this.sunLight.color.setHex(this.theme.sun || 0xfdba74);
+      this.ambientLight.intensity = 0.78;
+      this.sunLight.intensity = 1.72;
+    }
+
+    if (this.rimLight) {
+      this.rimLight.color.setHex(this.theme.isWinter ? 0xe0f2fe : 0xbae6fd);
+    }
+
+    if (this.oceanMesh) {
+      this.scene.remove(this.oceanMesh);
+      this.oceanMesh.geometry?.dispose();
+      this.oceanMesh.material?.dispose();
+      this.oceanMesh = null;
+    }
+    this.oceanMesh = createOceanMesh(this.theme);
+    updateOcean(this.oceanMesh, this.elapsed, this.playerZ);
+    this.scene.add(this.oceanMesh);
+
+    this.snowPoints.visible = Boolean(this.theme.isWinter);
+  }
+
+  _clearGroup(group) {
+    while (group.children.length > 0) {
+      const child = group.children[0];
+      group.remove(child);
+      child.userData?.dispose?.();
+    }
+  }
+
+  _disposeSoldierMesh(s) {
+    if (!s || !s.userData) return;
+    s.userData.bodyMat?.dispose?.();
+    s.userData.ringMat?.dispose?.();
+    s.userData.auraRingMat?.dispose?.();
+    s.userData.innerAuraRingMat?.dispose?.();
+  }
+
+  _resetEntities() {
+    for (const r of this.heliRockets) {
+      r.mesh?.geometry?.dispose?.();
+      r.mesh?.material?.dispose?.();
+    }
+    for (const b of this.bombs) {
+      b.mesh?.geometry?.dispose?.();
+      b.mesh?.material?.dispose?.();
+    }
+    for (const beam of this.heroBeams) {
+      beam.mesh?.geometry?.dispose?.();
+      beam.mesh?.material?.dispose?.();
+    }
+    this.heroBeams.length = 0;
+
+    this._clearGroup(this.bridgeGroup);
+    this._clearGroup(this.worldGroup);
+    this.bridgeSegments.length = 0;
+
+    for (const s of this.soldierMeshes) {
+      this.squadGroup.remove(s);
+      this._disposeSoldierMesh(s);
+    }
+    this.soldierMeshes.length = 0;
+    this.heroLeaderMeshes.length = 0;
+    this.heroLeaderMesh = null;
+
+    if (this.motoMesh) {
+      this.squadGroup.remove(this.motoMesh);
+      this.motoMesh = null;
+    }
+
+    this.helicopter = null;
+    this.hasHeli = false;
+    this.heliRockets.length = 0;
+
+    this.gatePairs.length = 0;
+    this.cascadeGates.length = 0;
+    this.obstacles.length = 0;
+    this.enemies.length = 0;
+    this.miniBosses.length = 0;
+    this.boss = null;
+    this.biplanes.length = 0;
+    this.bombs.length = 0;
+    this.pendingExplosions.length = 0;
+    this.menuProps = null;
+    this.cascadeCombo = 0;
+    this.cascadeComboTimer = 0;
+    this.isDragging = false;
+    this.activePointerId = null;
+    this.keys.left = false;
+    this.keys.right = false;
+
+    for (let i = 0; i < MAX_BULLETS; i++) {
+      this.bullets[i].active = false;
+    }
+    this._syncBulletsInstanced();
+    this._syncEnemyHordeMatrices();
+    this.effects.clear();
+  }
+
+  _enhanceBridgeSegmentMaterials(seg) {
+    const isWinter = Boolean(this.theme?.isWinter);
+    if (!this._bridgeParapetMat) {
+      this._bridgeParapetMat = new THREE.MeshStandardMaterial({
+        color: isWinter ? 0x4b5e73 : 0x384452,
+        roughness: 0.84,
+        metalness: 0.14
+      });
+    } else {
+      this._bridgeParapetMat.color.setHex(isWinter ? 0x4b5e73 : 0x384452);
+    }
+    if (!this._bridgeCapMat) {
+      this._bridgeCapMat = new THREE.MeshStandardMaterial({
+        color: isWinter ? 0x6c8299 : 0x526173,
+        roughness: 0.72,
+        metalness: 0.22
+      });
+    } else {
+      this._bridgeCapMat.color.setHex(isWinter ? 0x6c8299 : 0x526173);
+    }
+
+    seg.traverse((child) => {
+      if (!child.isMesh || !child.material) return;
+      const mat = child.material;
+      if (mat.bumpMap && mat.roughnessMap) {
+        // Палуба моста: сохраняем полную глубину текстуры выветренного асфальта и усиливаем рельеф
+        mat.color.setHex(0xffffff);
+        mat.bumpScale = isWinter ? 0.16 : 0.22;
+        mat.roughness = isWinter ? 0.9 : 0.94;
+        mat.metalness = 0.06;
+        mat.needsUpdate = true;
+      } else if (mat.color) {
+        const hex = mat.color.getHex();
+        if (hex === 0x7c8ea3) {
+          child.material = this._bridgeParapetMat;
+        } else if (hex === 0xb4c2d1) {
+          child.material = isWinter && child.position.y < 0.5 ? this._bridgeParapetMat : this._bridgeCapMat;
+        }
+      }
+    });
+  }
+
+  _buildBridge(totalLength, isEndless = false) {
+    this._clearGroup(this.bridgeGroup);
+    this.bridgeSegments.length = 0;
+
+    const first = createBridgeSegment(this.theme, DEFAULT_BRIDGE_SEG_LEN);
+    let segLen = first.userData?.length;
+    if (!segLen || !Number.isFinite(segLen)) {
+      const box = new THREE.Box3().setFromObject(first);
+      const measured = box.max.z - box.min.z;
+      segLen = measured > 4 ? measured : DEFAULT_BRIDGE_SEG_LEN;
+    }
+    this.bridgeSegLen = segLen;
+
+    const startZ = 24;
+    const targetSpan = isEndless ? segLen * 8 : totalLength + 120;
+    const count = Math.max(8, Math.ceil(targetSpan / segLen) + 1);
+
+    for (let i = 0; i < count; i++) {
+      const seg = i === 0 ? first : createBridgeSegment(this.theme, segLen);
+      this._enhanceBridgeSegmentMaterials(seg);
+      seg.position.set(0, 0, startZ - i * segLen);
+      this.bridgeGroup.add(seg);
+      this.bridgeSegments.push(seg);
+    }
+  }
+
+  _recycleEndlessBridge() {
+    const segLen = this.bridgeSegLen;
+    let minZ = Infinity;
+    for (const seg of this.bridgeSegments) {
+      if (seg.position.z < minZ) minZ = seg.position.z;
+    }
+    for (const seg of this.bridgeSegments) {
+      if (seg.position.z > this.playerZ + segLen * 1.6) {
+        minZ -= segLen;
+        seg.position.z = minZ;
+      }
+    }
+  }
+
+  _parseColorHex(colorVal, fallback = 0x38bdf8) {
+    if (typeof colorVal === 'number' && Number.isFinite(colorVal)) {
+      return colorVal;
+    }
+    if (typeof colorVal === 'string') {
+      const cached = this._colorHexCache.get(colorVal);
+      if (cached !== undefined) return cached;
+      try {
+        const hex = new THREE.Color(colorVal).getHex();
+        this._colorHexCache.set(colorVal, hex);
+        return hex;
+      } catch {
+        return fallback;
+      }
+    }
+    return fallback;
+  }
+
+  _resolveHeroDef(heroId) {
+    return HERO_DEFS.find((h) => h.id === heroId) || HERO_DEFS[0];
+  }
+
+  _buildHeroSlotDef(entry) {
+    const base = this._resolveHeroDef(typeof entry === 'string' ? entry : entry?.id);
+    const baseRarity = base.baseRarity ?? 0;
+    const rarity = Math.max(baseRarity, Number(entry?.rarity ?? baseRarity) || 0);
+    return {
+      id: base.id,
+      name: entry?.name || base.name,
+      spriteKey: entry?.spriteKey || base.spriteKey || 'soldier_blue',
+      rarity,
+      baseRarity,
+      auraColor: entry?.auraColor || base.auraColor || '#38bdf8',
+      bulletColor: entry?.bulletColor || base.bulletColor || '#38bdf8',
+      skillType: entry?.skillType || base.skillType || 'twin_plasma',
+      skillCooldown: Number(entry?.skillCooldown || base.skillCooldown || 2.5),
+      dmgScale: Number(entry?.dmgScale || 1.0)
+    };
+  }
+
+  _resolveHeroSquadDefs(source) {
+    if (typeof source === 'string') {
+      return [this._buildHeroSlotDef(source)];
+    }
+    if (source && typeof source === 'object') {
+      if (Array.isArray(source.heroSquadDefs) && source.heroSquadDefs.length > 0) {
+        return source.heroSquadDefs.slice(0, 3).map((d) => this._buildHeroSlotDef(d));
+      }
+      if (Array.isArray(source.heroSquadIds) && source.heroSquadIds.length > 0) {
+        return source.heroSquadIds.slice(0, 3).map((id) => this._buildHeroSlotDef(id));
+      }
+      if ('outpost' in source || 'heroes' in source || 'heroSquad' in source || 'damageLevel' in source) {
+        const computed = getFullPlayerStats(source);
+        if (Array.isArray(computed.heroSquadDefs) && computed.heroSquadDefs.length > 0) {
+          return computed.heroSquadDefs.slice(0, 3).map((d) => this._buildHeroSlotDef(d));
+        }
+        return [this._buildHeroSlotDef(computed.activeHero)];
+      }
+      if ('activeHero' in source) {
+        return [this._buildHeroSlotDef(source.activeHero)];
+      }
+    }
+    if (typeof loadSave === 'function') {
+      const computed = getFullPlayerStats(loadSave());
+      if (Array.isArray(computed.heroSquadDefs) && computed.heroSquadDefs.length > 0) {
+        return computed.heroSquadDefs.slice(0, 3).map((d) => this._buildHeroSlotDef(d));
+      }
+      return [this._buildHeroSlotDef(computed.activeHero)];
+    }
+    return [this._buildHeroSlotDef(this.activeHero)];
+  }
+
+  _initHeroSkillTimers() {
+    const count = Math.max(1, this.heroSquadDefs.length);
+    this.heroSkillTimers = [];
+    for (let i = 0; i < count; i++) {
+      this.heroSkillTimers.push(1.4 + i * 0.65);
+    }
+    this.heroSkillTimer = this.heroSkillTimers[0] ?? 1.4;
+  }
+
+  _updateSquadClassMix() {
+    const heroDefs =
+      this.heroSquadDefs.length > 0
+        ? this.heroSquadDefs
+        : [this._buildHeroSlotDef(this.activeHero)];
+    const total = Math.max(0, Math.floor(this.squadCount));
+    const n = heroDefs.length;
+    const base = Math.floor(total / n);
+    const rem = total % n;
+    this.squadClassMix = heroDefs.map((h, idx) => ({
+      id: h.id,
+      name: h.name,
+      auraColor: h.auraColor,
+      count: base + (idx < rem ? 1 : 0)
+    }));
+  }
+
+  _extractHeroIdFromSave(saveOrHeroId) {
+    const defs = this._resolveHeroSquadDefs(saveOrHeroId);
+    return defs[0]?.id || HERO_DEFS[0].id;
+  }
+
+  setPreviewHero(saveOrHeroId) {
+    const nextDefs = this._resolveHeroSquadDefs(saveOrHeroId);
+    const nextHero = nextDefs[0]?.id || HERO_DEFS[0].id;
+    this.heroSquadDefs = nextDefs;
+    this.activeHero = nextHero;
+    this.stats.activeHero = nextHero;
+    this.stats.heroSquadIds = nextDefs.map((d) => d.id);
+    this.stats.heroSquadDefs = nextDefs;
+    this._syncSquadVisuals();
+  }
+
+  setSaveData(save) {
+    if (!save || typeof save !== 'object') return;
+    const computed = getFullPlayerStats(save);
+    const nextDefs = this._resolveHeroSquadDefs(computed);
+    this.heroSquadDefs = nextDefs;
+    this.activeHero = nextDefs[0]?.id || HERO_DEFS[0].id;
+    this.stats = {
+      ...this.stats,
+      ...computed,
+      activeHero: this.activeHero,
+      heroSquadIds: nextDefs.map((d) => d.id),
+      heroSquadDefs: nextDefs
+    };
+    if (this.state === 'menu') {
+      this._syncSquadVisuals();
+    }
+  }
+
+  showMenuPreview(levelId = 1, save = null) {
+    this.startPreview(levelId, save);
+  }
+
+  startPreview(levelNumber = 1, saveArg = null) {
+    const cfg = getLevelConfig(levelNumber);
+    this.level = cfg;
+    this.raidMode = false;
+    this.raidTimeLeft = 0;
+    this.raidTotalDamage = 0;
+    this.heroSquadDefs = this._resolveHeroSquadDefs(saveArg);
+    this.activeHero = this.heroSquadDefs[0]?.id || HERO_DEFS[0].id;
+    this.stats.activeHero = this.activeHero;
+    this.stats.heroSquadIds = this.heroSquadDefs.map((d) => d.id);
+    this.stats.heroSquadDefs = this.heroSquadDefs;
+
+    this._resetEntities();
+    this._applyTheme(THEMES[cfg.theme] || THEMES.highway);
+
+    this.playerX = 0;
+    this.targetX = 0;
+    this.playerZ = 0;
+    this._squadLean = 0;
+    this.squadCount = 12;
+    this.hasMoto = false;
+    this.hasHeli = false;
+    this.overdriveCharge = 0;
+    this.overdriveTimer = 0;
+    this.comboCount = 0;
+    this.comboTimer = 0;
+    this.weaponId = 'pistol';
+
+    this._buildBridge(180, true);
+    this._syncSquadVisuals();
+    this.squadGroup.position.set(this.playerX, 0, this.playerZ);
+    for (const m of this.soldierMeshes) {
+      m.position.x = m.userData.offsetX ?? 0;
+      m.position.z = m.userData.offsetZ ?? 0;
+    }
+    this.squadBadge.visible = false;
+
+    // Живая AAA-диорама в меню: синие тактические ворота +2, золотой контейнер и зависший вертолёт
+    const halfLane = BRIDGE_WIDTH / 4;
+    const gateMesh = createGateMesh({ op: 'add', value: 2, shootable: true });
+    gateMesh.position.set(-halfLane, 0, this.playerZ - 9.5);
+    this.worldGroup.add(gateMesh);
+
+    const containerMesh = createObstacleMesh('container', 40, { type: 'weapon', weapon: 'minigun' });
+    containerMesh.position.set(halfLane, 0, this.playerZ - 11.2);
+    this.worldGroup.add(containerMesh);
+
+    const heliMesh = createHelicopterMesh();
+    heliMesh.position.set(2.4, 3.25, this.playerZ - 5.2);
+    this.worldGroup.add(heliMesh);
+
+    this.menuProps = { gateMesh, containerMesh, heliMesh };
+
+    this.state = 'menu';
+    this.paused = false;
+    this._ensureLoop();
+  }
+
+  startLevel(levelNumber, playerStats = {}, selectedPerkArg = null) {
+    const cfg = getLevelConfig(levelNumber);
+    this.level = cfg;
+    this.raidMode = false;
+    this.raidTimeLeft = 0;
+    this.raidTotalDamage = 0;
+
+    const savedState = typeof loadSave === 'function' ? loadSave() : {};
+    const computedFromSave = getFullPlayerStats(savedState);
+    const hasStatsFields =
+      playerStats &&
+      typeof playerStats === 'object' &&
+      ('damageMult' in playerStats || 'startSquad' in playerStats);
+    const hasSaveFields =
+      playerStats &&
+      typeof playerStats === 'object' &&
+      !hasStatsFields &&
+      ('damageLevel' in playerStats || 'startSquadLevel' in playerStats);
+
+    const mergedStats = hasStatsFields
+      ? { ...computedFromSave, ...playerStats }
+      : hasSaveFields
+        ? getFullPlayerStats(playerStats)
+        : computedFromSave;
+
+    let resolvedPerk = null;
+    if (selectedPerkArg && typeof selectedPerkArg === 'object' && selectedPerkArg.id) {
+      resolvedPerk = selectedPerkArg;
+    } else if (typeof selectedPerkArg === 'string') {
+      resolvedPerk = getSelectedPerk({ ...savedState, selectedPerk: selectedPerkArg });
+    } else if (playerStats?.selectedPerk && typeof playerStats.selectedPerk === 'object') {
+      resolvedPerk = playerStats.selectedPerk;
+    } else if (typeof playerStats?.selectedPerk === 'string') {
+      resolvedPerk = getSelectedPerk({ ...savedState, selectedPerk: playerStats.selectedPerk });
+    } else if (playerStats?.perk && typeof playerStats.perk === 'object') {
+      resolvedPerk = playerStats.perk;
+    } else if (typeof playerStats?.perk === 'string') {
+      resolvedPerk = getSelectedPerk({ ...savedState, selectedPerk: playerStats.perk });
+    } else {
+      resolvedPerk = getSelectedPerk(hasSaveFields ? playerStats : savedState);
+    }
+
+    this.selectedPerk = resolvedPerk || { id: 'none' };
+    const perkAlreadyApplied = Boolean(hasStatsFields && 'perkId' in playerStats);
+    const perkExtraSquad = !perkAlreadyApplied && this.selectedPerk.id === 'squad' ? 3 : 0;
+    const perkCoinMult = !perkAlreadyApplied && this.selectedPerk.id === 'coins' ? 1.5 : 1.0;
+    this.bossDamageMult =
+      perkAlreadyApplied && Number.isFinite(playerStats.bossDamageMult)
+        ? Math.max(0.1, playerStats.bossDamageMult)
+        : this.selectedPerk.id === 'boss_dmg'
+          ? 1.35
+          : 1.0;
+
+    const resolvedSquadDefs = this._resolveHeroSquadDefs(
+      mergedStats.heroSquadDefs?.length ? mergedStats : computedFromSave
+    );
+    const resolvedHero = resolvedSquadDefs[0]?.id || 'vector';
+    this.heroSquadDefs = resolvedSquadDefs;
+    this.activeHero = resolvedHero;
+
+    this.stats = {
+      startSquad: Math.max(1, Math.round((mergedStats.startSquad ?? 3) + perkExtraSquad)),
+      damageMult: Math.max(0.1, mergedStats.damageMult ?? 1),
+      fireRateMult: Math.max(0.1, mergedStats.fireRateMult ?? 1),
+      critChance: Math.max(0, Math.min(1, mergedStats.critChance ?? 0)),
+      critMultiplier: Math.max(1.5, mergedStats.critMultiplier ?? 2.0),
+      armorChance: Math.max(0, Math.min(0.85, mergedStats.armorChance ?? 0)),
+      coinMult: Math.max(0.1, (mergedStats.coinMult ?? 1) * perkCoinMult),
+      rankDamageBonus: Math.max(0, mergedStats.rankDamageBonus ?? 0),
+      tierDamageBonus: Math.max(0, mergedStats.tierDamageBonus ?? 0),
+      overdriveChargeBonus: Math.max(0, mergedStats.overdriveChargeBonus ?? 0),
+      activeHero: resolvedHero,
+      heroDamageMult: Math.max(1, mergedStats.heroDamageMult ?? computedFromSave.heroDamageMult ?? 1),
+      heroSquadIds: resolvedSquadDefs.map((d) => d.id),
+      heroSquadDefs: resolvedSquadDefs,
+      mixSynergyBonus: Math.max(0, mergedStats.mixSynergyBonus ?? computedFromSave.mixSynergyBonus ?? 0),
+      hangarBonus: Math.max(0, mergedStats.hangarBonus ?? computedFromSave.hangarBonus ?? 0),
+      reactorBonus: Math.max(0, mergedStats.reactorBonus ?? computedFromSave.reactorBonus ?? 0),
+      reactorDurationBonus: Math.max(
+        0,
+        mergedStats.reactorDurationBonus ?? computedFromSave.reactorDurationBonus ?? 0
+      )
+    };
+
+    this._resetEntities();
+    this._applyTheme(THEMES[cfg.theme] || THEMES.highway);
+
+    this.playerX = 0;
+    this.targetX = 0;
+    this.playerZ = 0;
+    this._squadLean = 0;
+    this.squadCount = this.stats.startSquad;
+    this.hasMoto = false;
+    this.hasHeli = false;
+    this.coinsEarned = 0;
+    this.fireTimer = 0;
+    this._initHeroSkillTimers();
+    this.hudTimer = 0;
+    this.bossContactTimer = 0;
+    this.cascadeCombo = 0;
+    this.cascadeComboTimer = 0;
+    this.overdriveCharge = 0;
+    this.overdriveTimer = 0;
+    this._overdriveAuraTimer = 0;
+    this.comboCount = 0;
+    this.comboTimer = 0;
+    this.maxCombo = 0;
+    this.maxSquad = this.squadCount;
+    this._critTextCooldown = 0;
+    this._dmgTextCooldown = 0;
+    this._enemyKillCoinCounter = 0;
+    this.runStats = {
+      kills: 0,
+      bossKills: 0,
+      gatesPassed: 0,
+      containersBroken: 0,
+      maxSquad: this.squadCount,
+      maxCombo: 0,
+      playTimeSec: 0
+    };
+    this.isDragging = false;
+    this.activePointerId = null;
+
+    this._setWeapon('pistol');
+    this._buildBridge(cfg.length || 285, false);
+    this._spawnLevelShots(cfg.shots || []);
+
+    this.squadBadge.visible = true;
+    this._syncSquadVisuals();
+    this._syncEnemyHordeMatrices();
+    this._updateSquadBadge(true);
+
+    this.state = 'playing';
+    this.paused = false;
+    this._emitHud(true);
+    this._ensureLoop();
+  }
+
+  startRaid(save = null) {
+    const savedState =
+      save && typeof save === 'object'
+        ? save
+        : typeof loadSave === 'function'
+          ? loadSave()
+          : {};
+    const computed = getFullPlayerStats(savedState);
+    const resolvedSquadDefs = this._resolveHeroSquadDefs(computed);
+    const resolvedHero = resolvedSquadDefs[0]?.id || 'vector';
+
+    this.level = {
+      id: 0,
+      name: 'РЕЙД НА ЛЕВИАФАНА',
+      theme: 'highway',
+      length: 99999,
+      enemySpeedMult: 1.0,
+      rewardCoins: 0
+    };
+
+    this.selectedPerk = { id: 'none' };
+    this.bossDamageMult = 1.0;
+    this.heroSquadDefs = resolvedSquadDefs;
+    this.activeHero = resolvedHero;
+
+    this.stats = {
+      startSquad: Math.max(3, Math.round(computed.startSquad ?? 3)),
+      damageMult: Math.max(0.1, computed.damageMult ?? 1),
+      fireRateMult: Math.max(0.1, computed.fireRateMult ?? 1),
+      critChance: Math.max(0, Math.min(1, computed.critChance ?? 0)),
+      critMultiplier: Math.max(1.5, computed.critMultiplier ?? 2.0),
+      armorChance: Math.max(0, Math.min(0.85, computed.armorChance ?? 0)),
+      coinMult: Math.max(0.1, computed.coinMult ?? 1),
+      rankDamageBonus: Math.max(0, computed.rankDamageBonus ?? 0),
+      tierDamageBonus: Math.max(0, computed.tierDamageBonus ?? 0),
+      overdriveChargeBonus: Math.max(0, computed.overdriveChargeBonus ?? 0),
+      activeHero: resolvedHero,
+      heroDamageMult: Math.max(1, computed.heroDamageMult ?? 1),
+      heroSquadIds: resolvedSquadDefs.map((d) => d.id),
+      heroSquadDefs: resolvedSquadDefs,
+      mixSynergyBonus: Math.max(0, computed.mixSynergyBonus ?? 0),
+      hangarBonus: Math.max(0, computed.hangarBonus ?? 0),
+      reactorBonus: Math.max(0, computed.reactorBonus ?? 0),
+      reactorDurationBonus: Math.max(0, computed.reactorDurationBonus ?? 0)
+    };
+
+    this._resetEntities();
+    this._applyTheme(THEMES.highway);
+
+    this.raidMode = true;
+    this.raidTimeLeft = 45;
+    this.raidTotalDamage = 0;
+    this._raidGateTimer = 4.5;
+    this._raidSupplyTimer = 8.5;
+    this._raidWaveTimer = 2.8;
+    this._raidSupplyStep = 0;
+
+    this.playerX = 0;
+    this.targetX = 0;
+    this.playerZ = 0;
+    this._squadLean = 0;
+    this.squadCount = this.stats.startSquad;
+    this.hasMoto = false;
+    this.hasHeli = false;
+    this.coinsEarned = 0;
+    this.fireTimer = 0;
+    this._initHeroSkillTimers();
+    this.hudTimer = 0;
+    this.bossContactTimer = 0;
+    this.cascadeCombo = 0;
+    this.cascadeComboTimer = 0;
+    this.overdriveCharge = 0;
+    this.overdriveTimer = 0;
+    this._overdriveAuraTimer = 0;
+    this.comboCount = 0;
+    this.comboTimer = 0;
+    this.maxCombo = 0;
+    this.maxSquad = this.squadCount;
+    this._critTextCooldown = 0;
+    this._dmgTextCooldown = 0;
+    this._enemyKillCoinCounter = 0;
+    this.runStats = {
+      kills: 0,
+      bossKills: 0,
+      gatesPassed: 0,
+      containersBroken: 0,
+      maxSquad: this.squadCount,
+      maxCombo: 0,
+      playTimeSec: 0
+    };
+    this.isDragging = false;
+    this.activePointerId = null;
+
+    this._setWeapon('pistol');
+    this._buildBridge(180, true);
+
+    // Колоссальный ОКЕАНСКИЙ ЛЕВИАФАН впереди на боевой дистанции (~17 ед.)
+    const raidBossHp = 999999999;
+    const bossName = 'ОКЕАНСКИЙ ЛЕВИАФАН';
+    const bossSubtitle = 'РЕЙД-БОСС';
+    const bossMesh = createBossMesh(bossName, raidBossHp, this.theme, 'ice', bossSubtitle);
+    bossMesh.position.set(0, 0, -17);
+    bossMesh.scale.setScalar(1.28);
+    updateBossBar(bossMesh, raidBossHp, raidBossHp, bossName, bossSubtitle);
+    this.worldGroup.add(bossMesh);
+
+    this.boss = {
+      mesh: bossMesh,
+      name: bossName,
+      bossType: 'ice',
+      bossSubtitle,
+      x: 0,
+      z: -17,
+      hp: raidBossHp,
+      maxHp: raidBossHp,
+      radius: 2.6,
+      baseScale: 1.28,
+      baseSpeed: 0,
+      speedMult: 1.0,
+      maxPhases: 0,
+      phasesTriggered: 0,
+      phaseTriggered: false,
+      phaseFlashTimer: 0,
+      flashTimer: 0,
+      punchScale: 1,
+      frostSlowTimer: 0,
+      isRaidBoss: true,
+      alive: true
+    };
+
+    this.squadBadge.visible = true;
+    this._syncSquadVisuals();
+    this._syncEnemyHordeMatrices();
+    this._updateSquadBadge(true);
+
+    this.state = 'playing';
+    this.paused = false;
+    this.callbacks.onBanner?.('🌊 РЕЙД НА ЛЕВИАФАНА · 45с!', '#38bdf8');
+    this._emitHud(true);
+    this._ensureLoop();
+  }
+
+  _setWeapon(weaponId) {
+    const w = WEAPONS[weaponId] || WEAPONS.pistol;
+    this.weaponId = w.id;
+    // Цвет каждой пули задаётся через instanceColor (под цвет героя или Перегрузку)
+    this.bulletMaterial.color.setHex(0xffffff);
+  }
+
+  _getTotalDamageMult() {
+    // stats.damageMult из getFullPlayerStats уже включает damageLevel, rankDamageBonus и tierDamageBonus
+    return this.stats.damageMult || 1;
+  }
+
+  _addCoins(baseAmount) {
+    const mult = this.stats.coinMult || 1;
+    this.coinsEarned += Math.max(1, Math.round(baseAmount * mult));
+  }
+
+  _addOverdrive(amount) {
+    if (this.overdriveTimer > 0 || amount <= 0) return;
+    const bonusMult = 1 + Math.max(this.stats.overdriveChargeBonus || 0, this.stats.reactorBonus || 0);
+    this.overdriveCharge = Math.min(100, this.overdriveCharge + amount * bonusMult);
+  }
+
+  _registerKill(isBoss = false) {
+    this.runStats.kills += 1;
+    if (isBoss) {
+      this.runStats.bossKills += 1;
+    }
+    this.comboCount += 1;
+    if (this.comboCount > this.maxCombo) {
+      this.maxCombo = this.comboCount;
+    }
+    if (this.maxCombo > (this.runStats.maxCombo || 0)) {
+      this.runStats.maxCombo = this.maxCombo;
+    }
+    this.comboTimer = 2.6;
+  }
+
+  _rollBulletDamage(baseDamage, pos, showNormalText = false) {
+    if (this.stats.critChance > 0 && Math.random() < this.stats.critChance) {
+      const critDamage = baseDamage * (this.stats.critMultiplier || 2.0);
+      if (this._critTextCooldown <= 0 && pos) {
+        this._critTextCooldown = 0.32;
+        const dmgLabel = `${formatBigNumber(Math.max(1, Math.round(critDamage)))}!`;
+        this.effects.spawnFloatingText(
+          { x: pos.x, y: 1.95, z: pos.z },
+          dmgLabel,
+          '#facc15'
+        );
+      }
+      return critDamage;
+    }
+    if (showNormalText && this._dmgTextCooldown <= 0 && pos) {
+      this._dmgTextCooldown = 0.28;
+      this.effects.spawnFloatingText(
+        { x: pos.x + (Math.random() - 0.5) * 0.6, y: 1.75, z: pos.z },
+        formatBigNumber(Math.max(1, Math.round(baseDamage))),
+        '#f8fafc'
+      );
+    }
+    return baseDamage;
+  }
+
+  _tryArmorBlock(pos) {
+    if (this.stats.armorChance > 0 && Math.random() < this.stats.armorChance) {
+      const fxPos = pos || { x: this.playerX, y: 1.9, z: this.playerZ };
+      this.effects.spawnFloatingText(
+        { x: fxPos.x, y: 1.95, z: fxPos.z },
+        'БЛОК!',
+        '#38bdf8'
+      );
+      this.effects.spawnRing(
+        { x: this.playerX, y: 0.2, z: this.playerZ },
+        0x38bdf8,
+        2.2
+      );
+      return true;
+    }
+    return false;
+  }
+
+  activateOverdrive() {
+    if (this.state !== 'playing' || this.paused) return false;
+    if (this.overdriveCharge < 100 || this.overdriveTimer > 0) return false;
+
+    this.overdriveCharge = 0;
+    this.overdriveTimer = 5.0 + (this.stats.reactorDurationBonus || 0);
+    this._overdriveAuraTimer = 0.55;
+    this.bulletMaterial.color.setHex(0xffffff);
+
+    if (typeof this.effects.spawnUpgradeAura === 'function') {
+      this.effects.spawnUpgradeAura({ x: this.playerX, y: 0.15, z: this.playerZ }, 3.1);
+    } else {
+      this.effects.spawnRing({ x: this.playerX, y: 0.2, z: this.playerZ }, 0xfacc15, 3.6);
+    }
+    this.effects.addShake(0.25);
+    this.sound?.playUpgrade?.();
+    this.callbacks.onBanner?.('⚡ ПЕРЕГРУЗКА! ×2 ОГОНЬ!', '#facc15');
+    this._emitHud(true);
+    return true;
+  }
+
+  _grantMoto() {
+    if (this.hasMoto) {
+      this.squadCount += 6;
+      this.effects.spawnFloatingText({ x: this.playerX, y: 2.6, z: this.playerZ }, '+6', '#38bdf8');
+      return;
+    }
+    this.hasMoto = true;
+    this.motoMesh = createMotoMesh();
+    this.motoMesh.position.set(0, 0, -0.85);
+    this.squadGroup.add(this.motoMesh);
+    this.sound?.playUpgrade?.();
+  }
+
+  _grantHelicopter(spawnX, spawnZ) {
+    const heliDuration = HELI_DURATION * (1 + (this.stats.hangarBonus || 0) * 0.35);
+    if (this.helicopter && this.helicopter.active) {
+      this.helicopter.timer = heliDuration;
+      this.helicopter.departing = false;
+      this.hasHeli = true;
+      this.effects.spawnRing({ x: this.helicopter.x, y: 1.5, z: this.helicopter.z }, 0xfacc15, 3.8);
+      this.sound?.playUpgrade?.();
+      return;
+    }
+
+    const mesh = createHelicopterMesh();
+    const startX = Number.isFinite(spawnX) ? spawnX : this.playerX;
+    const startZ = Number.isFinite(spawnZ) ? spawnZ : this.playerZ - 2;
+    mesh.position.set(startX, 2.2, startZ);
+    this.worldGroup.add(mesh);
+
+    this.helicopter = {
+      mesh,
+      active: true,
+      departing: false,
+      x: startX,
+      y: 2.2,
+      z: startZ,
+      timer: heliDuration,
+      mgTimer: 0.15,
+      rocketTimer: 0.65,
+      smokeTimer: 0
+    };
+    this.hasHeli = true;
+
+    this.effects.spawnRing({ x: startX, y: 0.4, z: startZ }, 0xfacc15, 4.0);
+    this.sound?.playUpgrade?.();
+    this.sound?.playBiplane?.();
+  }
+
+  _spawnEnemyCluster(count, zFront, laneX, spreadX, depth, hp, enemyType = 'raider') {
+    const clampedCount = Math.max(1, Math.round(count));
+    const minX = -PLAYER_HALF_LIMIT - 0.55;
+    const maxX = PLAYER_HALF_LIMIT + 0.55;
+    const cols = Math.max(4, Math.min(12, Math.round(spreadX * 2.9)));
+    const rows = Math.max(1, Math.ceil(clampedCount / cols));
+    const rowStep = Math.max(0.62, Math.min(1.02, (depth || rows * 0.85) / rows));
+    const isMixed = enemyType === 'mixed';
+    const fixedType = ENEMY_TYPE_CONFIG[enemyType] ? enemyType : 'raider';
+    const baseHp = Math.max(1, hp || 5);
+
+    for (let i = 0; i < clampedCount; i++) {
+      const row = Math.floor(i / cols);
+      const col = i % cols;
+      const u = cols > 1 ? col / (cols - 1) - 0.5 : 0;
+      const jitterX = (Math.random() - 0.5) * 0.38;
+      const jitterZ = (Math.random() - 0.5) * 0.34;
+      const ex = THREE.MathUtils.clamp(laneX + u * 2 * spreadX + jitterX, minX, maxX);
+      const ez = zFront - row * rowStep + jitterZ;
+
+      let type = fixedType;
+      if (isMixed) {
+        const rowFrac = rows > 1 ? row / rows : 0.5;
+        if (rowFrac < 0.25) {
+          type = 'shield';
+        } else if (rowFrac >= 0.75) {
+          type = 'runner';
+        } else {
+          type = 'raider';
+        }
+      }
+
+      const typeCfg = ENEMY_TYPE_CONFIG[type] || ENEMY_TYPE_CONFIG.raider;
+      const enemyHp = isMixed
+        ? Math.max(1, Math.round(baseHp * typeCfg.mixedHpMult))
+        : baseHp;
+
+      this.enemies.push({
+        type,
+        speedMult: typeCfg.speedMult,
+        hitRadiusX: typeCfg.hitRadiusX,
+        x: ex,
+        z: ez,
+        hp: enemyHp,
+        maxHp: enemyHp,
+        phase: Math.random() * Math.PI * 2,
+        flashTimer: 0,
+        alive: true
+      });
+    }
+  }
+
+  _spawnLevelShots(shots) {
+    const halfLane = BRIDGE_WIDTH / 4;
+
+    for (const shot of shots) {
+      if (shot.type === 'gate_cascade') {
+        const count = Math.max(1, shot.count || 8);
+        const stepZ = shot.stepZ ?? 2.2;
+        const zStart = shot.zStart ?? shot.z ?? -16;
+        const value = shot.value ?? 1;
+        const x = shot.side === 'left' ? -halfLane : halfLane;
+
+        for (let i = 0; i < count; i++) {
+          const gz = zStart - i * stepZ;
+          const gateData = {
+            op: shot.op || 'add',
+            value,
+            shootable: Boolean(shot.shootable),
+            step: shot.step || 1,
+            max: shot.max ?? 99
+          };
+          const mesh = createGateMesh(gateData);
+          mesh.position.set(x, 0, gz);
+          this.worldGroup.add(mesh);
+
+          this.cascadeGates.push({
+            ...gateData,
+            mesh,
+            x,
+            z: gz,
+            active: true,
+            hitAccum: 0,
+            punchScale: 1
+          });
+        }
+      } else if (shot.type === 'gate_pair') {
+        const leftData = { ...shot.left };
+        const rightData = { ...shot.right };
+
+        const leftMesh = createGateMesh(leftData);
+        leftMesh.position.set(-halfLane, 0, shot.z);
+        this.worldGroup.add(leftMesh);
+
+        const rightMesh = createGateMesh(rightData);
+        rightMesh.position.set(halfLane, 0, shot.z);
+        this.worldGroup.add(rightMesh);
+
+        this.gatePairs.push({
+          z: shot.z,
+          active: true,
+          left: {
+            ...leftData,
+            mesh: leftMesh,
+            x: -halfLane,
+            z: shot.z,
+            hitAccum: 0,
+            punchScale: 1
+          },
+          right: {
+            ...rightData,
+            mesh: rightMesh,
+            x: halfLane,
+            z: shot.z,
+            hitAccum: 0,
+            punchScale: 1
+          }
+        });
+      } else if (shot.type === 'obstacle_row') {
+        for (const item of shot.items || []) {
+          const obsMesh = createObstacleMesh(item.kind, item.hp, item.reward);
+          obsMesh.position.set(item.x, 0, shot.z);
+          this.worldGroup.add(obsMesh);
+
+          const radius =
+            item.kind === 'container'
+              ? 1.55
+              : item.kind === 'snowball'
+                ? 1.25
+                : 1.05;
+
+          this.obstacles.push({
+            kind: item.kind,
+            x: item.x,
+            z: shot.z,
+            hp: item.hp,
+            maxHp: item.hp,
+            reward: item.reward,
+            radius,
+            mesh: obsMesh,
+            punchScale: 1,
+            flashTimer: 0,
+            smokeTimer: 0,
+            alive: true
+          });
+        }
+      } else if (shot.type === 'miniboss_horde') {
+        const laneX =
+          shot.laneX !== undefined
+            ? shot.laneX
+            : shot.side === 'right'
+              ? halfLane * 0.9
+              : shot.side === 'left'
+                ? -halfLane * 0.9
+                : 0;
+        const bossHp = shot.bossHp ?? shot.hp ?? 200;
+        const bossName = shot.bossName || shot.name || 'МИНИ-БОСС';
+        const bossType = shot.bossType || (this.theme?.isWinter ? 'ice' : 'titan');
+        const bossSubtitle = shot.bossSubtitle || '';
+        const mbMesh = createBossMesh(bossName, bossHp, this.theme, bossType, bossSubtitle);
+        mbMesh.position.set(laneX, 0, shot.z);
+        mbMesh.scale.setScalar(0.78);
+        updateBossBar(mbMesh, bossHp, bossHp, bossName, bossSubtitle);
+        this.worldGroup.add(mbMesh);
+
+        this.miniBosses.push({
+          mesh: mbMesh,
+          name: bossName,
+          bossType,
+          bossSubtitle,
+          x: laneX,
+          z: shot.z,
+          hp: bossHp,
+          maxHp: bossHp,
+          radius: 1.55,
+          baseScale: 0.78,
+          punchScale: 1,
+          flashTimer: 0,
+          contactTimer: 0,
+          alive: true
+        });
+
+        // Плотный строй врагов сразу за мини-боссом (raider / shield / runner / mixed)
+        const count = shot.count || 70;
+        const spreadX = shot.spreadX ?? 2.0;
+        const depth = shot.depth ?? 13.5;
+        this._spawnEnemyCluster(
+          count,
+          shot.z - 2.1,
+          laneX,
+          spreadX,
+          depth,
+          shot.enemyHp || 5,
+          shot.enemyType || 'raider'
+        );
+      } else if (shot.type === 'enemy_wave') {
+        const count = shot.count || 40;
+        const spreadX = shot.spreadX ?? 3.4;
+        const laneX = shot.laneX ?? 0;
+        const depth = shot.depth ?? Math.max(8, count * 0.16);
+        this._spawnEnemyCluster(
+          count,
+          shot.z,
+          laneX,
+          spreadX,
+          depth,
+          shot.hp || 5,
+          shot.enemyType || 'raider'
+        );
+      } else if (shot.type === 'boss') {
+        const bossName = shot.name || 'БОСС';
+        const bossHp = shot.hp || 380;
+        const bossType = shot.bossType || (this.theme?.isWinter ? 'ice' : 'titan');
+        const bossSubtitle = shot.bossSubtitle || '';
+        const maxPhases = Math.max(1, shot.bossPhases || 1);
+        const bossMesh = createBossMesh(bossName, bossHp, this.theme, bossType, bossSubtitle);
+        bossMesh.position.set(0, 0, shot.z);
+        updateBossBar(bossMesh, bossHp, bossHp, bossName, bossSubtitle);
+        this.worldGroup.add(bossMesh);
+
+        this.boss = {
+          mesh: bossMesh,
+          name: bossName,
+          bossType,
+          bossSubtitle,
+          x: 0,
+          z: shot.z,
+          hp: bossHp,
+          maxHp: bossHp,
+          radius: 2.1,
+          baseSpeed: BOSS_BASE_SPEED[bossType] || 2.6,
+          speedMult: 1.0,
+          maxPhases,
+          phasesTriggered: 0,
+          phaseTriggered: false,
+          phaseFlashTimer: 0,
+          flashTimer: 0,
+          punchScale: 1,
+          alive: true
+        };
+      }
+    }
+  }
+
+  _syncSquadVisuals() {
+    const targetVisuals = Math.min(Math.max(0, Math.floor(this.squadCount)), MAX_VISUAL_SOLDIERS);
+    const heroDefs =
+      this.heroSquadDefs.length > 0
+        ? this.heroSquadDefs
+        : [this._buildHeroSlotDef(this._resolveHeroDef(this.activeHero))];
+
+    this._updateSquadClassMix();
+
+    const heroCount = Math.min(targetVisuals, heroDefs.length);
+
+    // Обрезаем лишних бойцов, если отряд уменьшился
+    while (this.soldierMeshes.length > targetVisuals) {
+      const m = this.soldierMeshes.pop();
+      this.squadGroup.remove(m);
+      this._disposeSoldierMesh(m);
+    }
+
+    // 1. Первые 1..3 позиции — Герои-лидеры в первом ряду строя
+    for (let i = 0; i < heroCount; i++) {
+      const h = heroDefs[i];
+      const existing = this.soldierMeshes[i];
+      const targetRarity = h.rarity ?? h.baseRarity ?? 0;
+      const needsHeroSwap =
+        !existing ||
+        !existing.userData?.isHeroLeader ||
+        existing.userData?.heroId !== h.id ||
+        existing.userData?.rarity !== targetRarity;
+
+      if (needsHeroSwap) {
+        const leaderMesh = createHeroLeaderMesh(h.spriteKey, h.id, targetRarity, h.auraColor);
+        leaderMesh.userData.phase = i * 1.1;
+        if (existing) {
+          this.squadGroup.remove(existing);
+          this._disposeSoldierMesh(existing);
+          this.soldierMeshes[i] = leaderMesh;
+        } else {
+          this.soldierMeshes.push(leaderMesh);
+        }
+        this.squadGroup.add(leaderMesh);
+      }
+
+      const leader = this.soldierMeshes[i];
+      leader.userData.heroClassIndex = i;
+      leader.userData.heroDef = h;
+    }
+
+    // 2. Остальные бойцы — пропорционально распределены по классам микс-отряда (i % heroDefs.length)
+    const enableEliteClones = this.squadCount >= 6 && heroDefs.length >= 2;
+    const eliteCloneEndIdx = heroCount + 6;
+
+    for (let i = heroCount; i < targetVisuals; i++) {
+      let m = this.soldierMeshes[i];
+      if (!m || m.userData?.isHeroLeader) {
+        const soldier = createSoldierMesh(true);
+        soldier.userData.phase = Math.random() * Math.PI * 2;
+        if (m) {
+          this.squadGroup.remove(m);
+          this._disposeSoldierMesh(m);
+          this.soldierMeshes[i] = soldier;
+        } else {
+          this.soldierMeshes.push(soldier);
+        }
+        this.squadGroup.add(soldier);
+        m = soldier;
+      }
+
+      const classIdx = i % heroDefs.length;
+      const classHero = heroDefs[classIdx];
+      m.userData.heroClassIndex = classIdx;
+      m.userData.heroDef = classHero;
+
+      // Красим ауру под ногами каждого бойца в цвет его класса из микса
+      if (m.userData.ringMat) {
+        m.userData.ringMat.color.setHex(this._parseColorHex(classHero.auraColor, 0x38bdf8));
+      }
+
+      // Первые 6 элитных клонов за лидерами при миксе (squad >= 6) показывают спрайты классов
+      const desiredSpriteKey =
+        enableEliteClones && i < eliteCloneEndIdx
+          ? classHero.spriteKey || 'soldier_blue'
+          : m.userData.defaultSpriteKey || 'soldier_blue';
+
+      if (m.userData.bodyMat && m.userData.spriteKey !== desiredSpriteKey) {
+        m.userData.bodyMat.map = getSpriteTexture(desiredSpriteKey);
+        m.userData.bodyMat.needsUpdate = true;
+        m.userData.spriteKey = desiredSpriteKey;
+      }
+    }
+
+    this.heroLeaderMeshes = this.soldierMeshes.slice(0, heroCount);
+    this.heroLeaderMesh = this.heroLeaderMeshes[0] || null;
+
+    const goldenAngle = 2.39996323;
+    const spacing = 0.41;
+    const zShift = this.hasMoto ? 0.55 : 0;
+    const minWorldX = -BRIDGE_WIDTH / 2 + 0.55;
+    const maxWorldX = BRIDGE_WIDTH / 2 - 0.55;
+
+    for (let i = 0; i < this.soldierMeshes.length; i++) {
+      const m = this.soldierMeshes[i];
+      let ox;
+      let oz;
+      if (i < heroCount) {
+        // Построение первого ряда для 1, 2 или 3 Героев-лидеров
+        if (heroCount === 1) {
+          ox = 0;
+          oz = this.hasMoto ? 0.32 : -0.35;
+        } else if (heroCount === 2) {
+          ox = i === 0 ? -0.95 : 0.95;
+          oz = -0.35 + zShift;
+        } else {
+          if (i === 0) {
+            ox = 0;
+            oz = -0.55 + zShift;
+          } else if (i === 1) {
+            ox = -1.25;
+            oz = -0.05 + zShift;
+          } else {
+            ox = 1.25;
+            oz = -0.05 + zShift;
+          }
+        }
+      } else {
+        const backIdx = i - heroCount + 1;
+        const r = spacing * Math.sqrt(backIdx + (this.hasMoto ? 1.8 : 0.45));
+        const angle = backIdx * goldenAngle;
+        ox = Math.cos(angle) * r;
+        oz = Math.sin(angle) * r * 0.85 + zShift + (heroCount >= 2 ? 0.68 : 0.22);
+      }
+
+      const clampedWorldX = THREE.MathUtils.clamp(this.playerX + ox, minWorldX, maxWorldX);
+      ox = clampedWorldX - this.playerX;
+
+      m.userData.offsetX = ox;
+      m.userData.offsetZ = oz;
+    }
+  }
+
+  _ensureLoop() {
+    if (this.rafId !== null || this.destroyed) return;
+    this.lastTime = performance.now();
+    const tick = (now) => {
+      if (this.destroyed) return;
+      this.rafId = requestAnimationFrame(tick);
+      const rawDt = (now - this.lastTime) / 1000;
+      this.lastTime = now;
+      const dt = Math.min(Math.max(rawDt, 0), 0.05);
+
+      if (!this.paused) {
+        this._update(dt);
+      }
+      if (this.composer) {
+        this.composer.render();
+      } else {
+        this.renderer.render(this.scene, this.camera);
+      }
+    };
+    this.rafId = requestAnimationFrame(tick);
+  }
+
+  _updateWorldTextures(dt) {
+    const gateTex = getGatePatternTexture();
+    if (gateTex) {
+      gateTex.offset.y -= dt * 1.45;
+    }
+    const waterTex = getWaterTexture();
+    if (waterTex) {
+      waterTex.offset.y += dt * 0.28;
+    }
+    if (this.oceanMesh) {
+      updateOcean(this.oceanMesh, this.elapsed, this.playerZ);
+    }
+  }
+
+  _update(dt) {
+    this.elapsed += dt;
+    this._updateWorldTextures(dt);
+
+    if (this.state === 'menu') {
+      this._updateMenuPreview(dt);
+      return;
+    }
+
+    if (this.state === 'playing') {
+      this._updatePlaying(dt);
+    } else if (this.state === 'victory' || this.state === 'defeat') {
+      this._updatePostGame(dt);
+    }
+
+    this.effects.update(dt);
+    this._updateSnow(dt);
+    this._updateLighting();
+    this._updateCamera();
+  }
+
+  _updateMenuPreview(dt) {
+    this.playerZ -= RUN_SPEED * 0.68 * dt;
+    this.playerX = Math.sin(this.elapsed * 0.85) * 1.15;
+    const previewVx = Math.cos(this.elapsed * 0.85) * 1.15 * 0.85;
+    this._recycleEndlessBridge();
+
+    this.squadGroup.position.set(this.playerX, 0, this.playerZ);
+    this._animateSquad(dt, previewVx);
+
+    // Держим объекты диорамы в идеальном среднем плане впереди отряда
+    if (this.menuProps) {
+      const halfLane = BRIDGE_WIDTH / 4;
+      const { gateMesh, containerMesh, heliMesh } = this.menuProps;
+      if (gateMesh) {
+        gateMesh.position.set(-halfLane, 0, this.playerZ - 9.5);
+      }
+      if (containerMesh) {
+        containerMesh.position.set(halfLane, 0, this.playerZ - 11.2);
+        const rewardGroup = containerMesh.userData?.rewardMesh || containerMesh.userData?.rewardGroup;
+        if (rewardGroup) {
+          rewardGroup.rotation.y += dt * 1.6;
+        }
+      }
+      if (heliMesh) {
+        const hx = 2.4 + Math.sin(this.elapsed * 1.05) * 0.55;
+        const hy = 3.25 + Math.sin(this.elapsed * 2.2) * 0.22;
+        heliMesh.position.set(hx, hy, this.playerZ - 5.2);
+        heliMesh.rotation.z = -Math.cos(this.elapsed * 1.05) * 0.08;
+        if (heliMesh.userData?.mainRotor) {
+          heliMesh.userData.mainRotor.rotation.y += 28 * dt;
+        }
+        if (heliMesh.userData?.tailRotor) {
+          heliMesh.userData.tailRotor.rotation.x += 34 * dt;
+        }
+      }
+    }
+
+    this._updateSnow(dt);
+    this._updateLighting();
+
+    // Ракурс меню: отряд Синих Акул + Герой в верхне-среднем центре (44–49% от верха),
+    // полностью над нижней панелью консоли и под верхним баром, с живой диорамой впереди
+    const sway = Math.sin(this.elapsed * 0.55) * 0.95;
+    this.camera.position.set(
+      sway * 0.45,
+      14.5 + Math.sin(this.elapsed * 0.5) * 0.25,
+      this.playerZ + 22.0
+    );
+    this.camera.lookAt(sway * 0.12, 0.5, this.playerZ + 1.2);
+    if (this.skyDome) {
+      this.skyDome.position.copy(this.camera.position);
+    }
+  }
+
+  _updatePostGame(dt) {
+    for (let i = this.pendingExplosions.length - 1; i >= 0; i--) {
+      const ex = this.pendingExplosions[i];
+      ex.delay -= dt;
+      if (ex.delay <= 0) {
+        if (typeof this.effects.spawnExplosion === 'function') {
+          this.effects.spawnExplosion(ex.pos, 1.45, Boolean(this.theme?.isWinter));
+        } else {
+          this.effects.spawnBurst(ex.pos, ex.color, 26, 9.5);
+          this.effects.spawnRing(ex.pos, 0xfacc15, 5.0);
+        }
+        this.effects.addShake(0.35);
+        this.sound?.playExplode?.();
+        this.pendingExplosions.splice(i, 1);
+      }
+    }
+    this._updateBiplanesAndBombs(dt);
+    this._updateHelicopter(dt);
+    this._updateHeliRockets(dt);
+  }
+
+  _updatePlaying(dt) {
+    this.runStats.playTimeSec += dt;
+    if (this.squadCount > this.runStats.maxSquad) {
+      this.runStats.maxSquad = this.squadCount;
+    }
+    if (this.squadCount > this.maxSquad) {
+      this.maxSquad = this.squadCount;
+    }
+
+    if (this.raidMode) {
+      this.raidTimeLeft = Math.max(0, this.raidTimeLeft - dt);
+      if (this.raidTimeLeft <= 0) {
+        this._triggerRaidComplete();
+        return;
+      }
+    }
+
+    if (this._critTextCooldown > 0) {
+      this._critTextCooldown -= dt;
+    }
+    if (this._dmgTextCooldown > 0) {
+      this._dmgTextCooldown -= dt;
+    }
+
+    if (this.comboTimer > 0) {
+      this.comboTimer -= dt;
+      if (this.comboTimer <= 0) {
+        this.comboCount = 0;
+      }
+    }
+
+    if (this.overdriveTimer > 0) {
+      this.overdriveTimer = Math.max(0, this.overdriveTimer - dt);
+      this._overdriveAuraTimer -= dt;
+      if (this._overdriveAuraTimer <= 0 && this.overdriveTimer > 0) {
+        this._overdriveAuraTimer = 0.55;
+        if (typeof this.effects.spawnUpgradeAura === 'function') {
+          this.effects.spawnUpgradeAura({ x: this.playerX, y: 0.15, z: this.playerZ }, 2.9);
+        }
+      }
+      if (this.overdriveTimer <= 0) {
+        this.bulletMaterial.color.setHex(0xffffff);
+      }
+    }
+
+    if (this.cascadeComboTimer > 0) {
+      this.cascadeComboTimer -= dt;
+      if (this.cascadeComboTimer <= 0) {
+        this.cascadeCombo = 0;
+      }
+    }
+
+    // 1. Horizontal keyboard input
+    const keyDir = (this.keys.right ? 1 : 0) - (this.keys.left ? 1 : 0);
+    if (keyDir !== 0) {
+      this.targetX = THREE.MathUtils.clamp(
+        this.targetX + keyDir * 10.8 * dt,
+        -PLAYER_HALF_LIMIT,
+        PLAYER_HALF_LIMIT
+      );
+    }
+
+    const prevX = this.playerX;
+    this.playerX = THREE.MathUtils.lerp(this.playerX, this.targetX, Math.min(1, dt * 16));
+    const vx = dt > 0 ? (this.playerX - prevX) / dt : 0;
+
+    // 2. Forward speed (slow down when engaging boss; raid keeps full ocean run)
+    let forwardSpeed = RUN_SPEED;
+    if (!this.raidMode && this.boss && this.boss.alive) {
+      const distToBoss = this.playerZ - this.boss.z;
+      if (distToBoss <= 5.5) {
+        forwardSpeed = 0;
+      } else if (distToBoss <= 16) {
+        forwardSpeed = RUN_SPEED * 0.24;
+      }
+    }
+    this.playerZ -= forwardSpeed * dt;
+    if (this.raidMode) {
+      this._recycleEndlessBridge();
+      this._updateRaidSpawns(dt);
+    }
+
+    // 3. Squad positioning & animation
+    this.squadGroup.position.set(this.playerX, 0, this.playerZ);
+    this._syncSquadVisuals();
+    this._animateSquad(dt, vx);
+    this._updateSquadBadge();
+
+    // 4. Auto-firing, Hero Skills & Helicopter support
+    this._updateShooting(dt);
+    this._updateHeroSkill(dt);
+    if (this.state !== 'playing') return;
+    this._updateHeroBeams(dt);
+    this._updateHelicopter(dt);
+    this._updateHeliRockets(dt);
+    if (this.state !== 'playing') return;
+
+    // 5. Bullets & collisions
+    this._updateBullets(dt);
+    if (this.state !== 'playing') return;
+
+    // 6. Gates, cascades, obstacles, horde, mini-bosses, boss, airstrikes
+    this._updateGates(dt);
+    if (this.state !== 'playing') return;
+    this._updateCascadeGates(dt);
+    if (this.state !== 'playing') return;
+    this._updateObstacles(dt);
+    if (this.state !== 'playing') return;
+    this._updateEnemies(dt);
+    if (this.state !== 'playing') return;
+    this._updateMiniBosses(dt);
+    if (this.state !== 'playing') return;
+    this._updateBoss(dt);
+    if (this.state !== 'playing') return;
+    this._updateBiplanesAndBombs(dt);
+
+    // 7. HUD update (~15 Hz)
+    this.hudTimer += dt;
+    if (this.hudTimer >= 0.065) {
+      this.hudTimer = 0;
+      this._emitHud(false);
+    }
+  }
+
+  _updateRaidSpawns(dt) {
+    const halfLane = BRIDGE_WIDTH / 4;
+
+    // 1. Периодические полезные ворота (+2/+4/×2 каждые ~7с)
+    this._raidGateTimer -= dt;
+    if (this._raidGateTimer <= 0) {
+      this._raidGateTimer = 7.0;
+      const gz = this.playerZ - 42;
+      const roll = Math.random();
+      let leftData;
+      let rightData;
+      if (roll < 0.35) {
+        leftData = { op: 'add', value: 4, shootable: true, step: 1, max: 14 };
+        rightData = { op: 'mul', value: 2, shootable: false };
+      } else if (roll < 0.7) {
+        leftData = { op: 'mul', value: 2, shootable: false };
+        rightData = { op: 'add', value: 4, shootable: true, step: 1, max: 14 };
+      } else {
+        leftData = { op: 'add', value: 2, shootable: true, step: 1, max: 12 };
+        rightData = { op: 'add', value: 4, shootable: true, step: 1, max: 16 };
+      }
+
+      const leftMesh = createGateMesh(leftData);
+      leftMesh.position.set(-halfLane, 0, gz);
+      this.worldGroup.add(leftMesh);
+
+      const rightMesh = createGateMesh(rightData);
+      rightMesh.position.set(halfLane, 0, gz);
+      this.worldGroup.add(rightMesh);
+
+      this.gatePairs.push({
+        z: gz,
+        active: true,
+        left: { ...leftData, mesh: leftMesh, x: -halfLane, z: gz, hitAccum: 0, punchScale: 1 },
+        right: { ...rightData, mesh: rightMesh, x: halfLane, z: gz, hitAccum: 0, punchScale: 1 }
+      });
+    }
+
+    // 2. Контейнеры снабжения (вертолёт / оружие) каждые ~11.5с
+    this._raidSupplyTimer -= dt;
+    if (this._raidSupplyTimer <= 0) {
+      this._raidSupplyTimer = 11.5;
+      const cz = this.playerZ - 46;
+      const cx = (Math.random() < 0.5 ? -1 : 1) * (halfLane * 0.82);
+      const weaponChain = ['smg', 'shotgun', 'minigun', 'laser'];
+      const isHeli = this._raidSupplyStep % 2 === 1;
+      const reward = isHeli
+        ? { type: 'helicopter' }
+        : {
+            type: 'weapon',
+            weapon: weaponChain[Math.min(weaponChain.length - 1, Math.floor(this._raidSupplyStep / 2))]
+          };
+      this._raidSupplyStep += 1;
+
+      const obsHp = Math.max(18, Math.round(24 * this._getTotalDamageMult()));
+      const obsMesh = createObstacleMesh('container', obsHp, reward);
+      obsMesh.position.set(cx, 0, cz);
+      this.worldGroup.add(obsMesh);
+      this.obstacles.push({
+        kind: 'container',
+        x: cx,
+        z: cz,
+        hp: obsHp,
+        maxHp: obsHp,
+        reward,
+        radius: 1.55,
+        mesh: obsMesh,
+        punchScale: 1,
+        flashTimer: 0,
+        smokeTimer: 0,
+        alive: true
+      });
+    }
+
+    // 3. Небольшие волны миньонов для зарядки Перегрузки, комбо и маневров
+    this._raidWaveTimer -= dt;
+    if (this._raidWaveTimer <= 0) {
+      this._raidWaveTimer = 6.0;
+      const wz = this.playerZ - 36;
+      const laneX = (Math.random() - 0.5) * (PLAYER_HALF_LIMIT * 1.2);
+      const minionHp = Math.max(4, Math.round(5.5 * this._getTotalDamageMult()));
+      const minionType = Math.random() < 0.35 ? 'runner' : 'raider';
+      this._spawnEnemyCluster(9, wz, laneX, 1.9, 3.2, minionHp, minionType);
+    }
+  }
+
+  _findHeroSkillTarget(preferHeavy = false) {
+    const maxRange = 38;
+    if (preferHeavy) {
+      if (this.boss && this.boss.alive) {
+        const dz = this.playerZ - this.boss.z;
+        if (dz > -1 && dz < maxRange) {
+          return { kind: 'boss', entity: this.boss, x: this.boss.x, z: this.boss.z };
+        }
+      }
+      let bestMb = null;
+      let bestMbDist = maxRange;
+      for (const mb of this.miniBosses) {
+        if (!mb.alive) continue;
+        const dz = this.playerZ - mb.z;
+        if (dz > -1 && dz < bestMbDist) {
+          bestMbDist = dz;
+          bestMb = mb;
+        }
+      }
+      if (bestMb) {
+        return { kind: 'miniboss', entity: bestMb, x: bestMb.x, z: bestMb.z };
+      }
+      let bestShield = null;
+      let bestShieldDist = maxRange;
+      for (const e of this.enemies) {
+        if (!e.alive || e.type !== 'shield') continue;
+        const dz = this.playerZ - e.z;
+        if (dz > -1 && dz < bestShieldDist) {
+          bestShieldDist = dz;
+          bestShield = e;
+        }
+      }
+      if (bestShield) {
+        return { kind: 'enemy', entity: bestShield, x: bestShield.x, z: bestShield.z };
+      }
+    }
+
+    let nearest = null;
+    let nearestDist = maxRange;
+    for (const e of this.enemies) {
+      if (!e.alive) continue;
+      const dz = this.playerZ - e.z;
+      if (dz > -1 && dz < nearestDist) {
+        nearestDist = dz;
+        nearest = { kind: 'enemy', entity: e, x: e.x, z: e.z };
+      }
+    }
+    for (const mb of this.miniBosses) {
+      if (!mb.alive) continue;
+      const dz = this.playerZ - mb.z;
+      if (dz > -1 && dz < nearestDist) {
+        nearestDist = dz;
+        nearest = { kind: 'miniboss', entity: mb, x: mb.x, z: mb.z };
+      }
+    }
+    if (this.boss && this.boss.alive) {
+      const dz = this.playerZ - this.boss.z;
+      if (dz > -1 && dz < nearestDist) {
+        nearest = { kind: 'boss', entity: this.boss, x: this.boss.x, z: this.boss.z };
+      }
+    }
+    return nearest;
+  }
+
+  _spawnRailgunBeam(startX, startZ, endX, endZ, colorHex = 0x22d3ee, width = 0.24, life = 0.26) {
+    const dx = endX - startX;
+    const dz = endZ - startZ;
+    const length = Math.max(1.0, Math.hypot(dx, dz));
+    const geo = new THREE.BoxGeometry(width, width, length);
+    const mat = new THREE.MeshBasicMaterial({
+      color: colorHex,
+      transparent: true,
+      opacity: 0.95,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false
+    });
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.position.set((startX + endX) * 0.5, 1.15, (startZ + endZ) * 0.5);
+    mesh.rotation.y = Math.atan2(dx, dz);
+    this.worldGroup.add(mesh);
+    this.heroBeams.push({ mesh, life, maxLife: life, mode: 'beam' });
+  }
+
+  _spawnOrbitalColumn(x, z, colorHex = 0xf43f5e, radius = 0.85, life = 0.48) {
+    const height = 24;
+    const geo = new THREE.CylinderGeometry(radius * 0.72, radius * 1.15, height, 14, 1, true);
+    const mat = new THREE.MeshBasicMaterial({
+      color: colorHex,
+      transparent: true,
+      opacity: 0.92,
+      side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false
+    });
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.position.set(x, height * 0.5, z);
+    this.worldGroup.add(mesh);
+    this.heroBeams.push({ mesh, life, maxLife: life, mode: 'column' });
+  }
+
+  _spawnSingularityOrb(x, z, colorHex = 0x2dd4bf, life = 0.46) {
+    const geo = new THREE.IcosahedronGeometry(1.15, 2);
+    const mat = new THREE.MeshBasicMaterial({
+      color: colorHex,
+      transparent: true,
+      opacity: 0.85,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false
+    });
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.position.set(x, 1.35, z);
+    this.worldGroup.add(mesh);
+    this.heroBeams.push({ mesh, life, maxLife: life, mode: 'vortex' });
+  }
+
+  _updateHeroBeams(dt) {
+    for (let i = this.heroBeams.length - 1; i >= 0; i--) {
+      const beam = this.heroBeams[i];
+      beam.life -= dt;
+      if (beam.life <= 0) {
+        this.worldGroup.remove(beam.mesh);
+        beam.mesh.geometry?.dispose?.();
+        beam.mesh.material?.dispose?.();
+        this.heroBeams.splice(i, 1);
+      } else {
+        const frac = beam.life / beam.maxLife;
+        beam.mesh.material.opacity = frac * 0.95;
+        if (beam.mode === 'column') {
+          beam.mesh.scale.set(0.35 + frac * 1.15, 1, 0.35 + frac * 1.15);
+          beam.mesh.rotation.y += dt * 8.0;
+        } else if (beam.mode === 'vortex') {
+          const pulse = 0.4 + Math.sin((1 - frac) * Math.PI) * 1.35;
+          beam.mesh.scale.setScalar(pulse);
+          beam.mesh.rotation.y += dt * 11.0;
+          beam.mesh.rotation.x += dt * 6.5;
+        } else {
+          beam.mesh.scale.set(frac * 1.4, frac * 1.4, 1);
+        }
+      }
+    }
+  }
+
+  _updateHeroSkill(dt) {
+    if (this.squadCount <= 0) return;
+    const heroDefs =
+      this.heroSquadDefs.length > 0
+        ? this.heroSquadDefs
+        : [this._buildHeroSlotDef(this._resolveHeroDef(this.activeHero))];
+
+    if (this.heroSkillTimers.length !== heroDefs.length) {
+      this._initHeroSkillTimers();
+    }
+
+    const w = WEAPONS[this.weaponId] || WEAPONS.pistol;
+    const isOverdrive = this.overdriveTimer > 0;
+    const squadScale = Math.max(3, Math.sqrt(this.squadCount) * 2.2);
+    const baseCoreDmg = Math.max(
+      12,
+      w.damage * squadScale * this._getTotalDamageMult() * (isOverdrive ? 1.4 : 1.0)
+    );
+
+    for (let slotIdx = 0; slotIdx < heroDefs.length; slotIdx++) {
+      this.heroSkillTimers[slotIdx] -= dt;
+      if (slotIdx === 0) {
+        this.heroSkillTimer = this.heroSkillTimers[0];
+      }
+      if (this.heroSkillTimers[slotIdx] > 0) continue;
+
+      const hero = heroDefs[slotIdx];
+      const skillType = hero.skillType || 'twin_plasma';
+      const preferHeavy =
+        skillType === 'railgun_pierce' ||
+        skillType === 'rocket_barrage' ||
+        skillType === 'orbital_beam';
+      const target = this._findHeroSkillTarget(preferHeavy);
+      if (!target) {
+        this.heroSkillTimers[slotIdx] = 0.25;
+        continue;
+      }
+
+      this.heroSkillTimers[slotIdx] = Math.max(1.2, hero.skillCooldown || 2.4);
+      const slotWeight = slotIdx === 0 ? 1.0 : 0.72;
+      const heroBaseDmg = baseCoreDmg * slotWeight;
+
+      const leaderMesh = this.heroLeaderMeshes[slotIdx];
+      const originX = leaderMesh ? this.playerX + leaderMesh.position.x : this.playerX;
+      const originZ = leaderMesh ? this.playerZ + leaderMesh.position.z - 0.55 : this.playerZ - 0.65;
+
+      this._castHeroSkill(hero, skillType, originX, originZ, target, heroBaseDmg);
+    }
+  }
+
+  _castHeroSkill(hero, skillType, originX, originZ, target, heroBaseDmg) {
+    if (!target || this.state !== 'playing') return;
+    if (skillType === 'twin_plasma') {
+      // Вектор: сдвоенные яркие циановые плазменные болты (2.0x урона героя)
+      const boltDmg = heroBaseDmg; // 2 болта × 1.0x = 2.0x
+      const speed = 64;
+      for (const offset of [-0.34, 0.34]) {
+        this._spawnBullet(originX + offset, 1.0, originZ, 0, 0, -speed, boltDmg, 1.55, 0x38bdf8);
+        if (typeof this.effects.spawnMuzzleFlash === 'function') {
+          this.effects.spawnMuzzleFlash({ x: originX + offset, y: 1.0, z: originZ - 0.15 }, 0x38bdf8);
+        }
+      }
+      this.effects.spawnRing({ x: originX, y: 0.2, z: originZ }, 0x38bdf8, 2.2);
+      this.sound?.playShot?.('laser');
+    } else if (skillType === 'fire_aoe') {
+      // Вулкан: огненный залп по площади (2.2x урона героя в радиусе 3.4)
+      const blastDmg = heroBaseDmg * 2.2;
+      const radius = 3.4;
+      const pos = { x: target.x, y: 1.1, z: target.z };
+
+      for (const e of this.enemies) {
+        if (!e.alive) continue;
+        if (Math.hypot(e.x - target.x, e.z - target.z) <= radius) {
+          this._damageEnemy(e, blastDmg);
+        }
+      }
+      for (const mb of this.miniBosses) {
+        if (!mb.alive) continue;
+        if (Math.hypot(mb.x - target.x, mb.z - target.z) <= radius + mb.radius * 0.5) {
+          this._damageMiniBoss(mb, blastDmg);
+        }
+      }
+      if (this.boss && this.boss.alive) {
+        if (Math.hypot(this.boss.x - target.x, this.boss.z - target.z) <= radius + this.boss.radius * 0.5) {
+          this._damageBoss(blastDmg);
+        }
+      }
+
+      if (typeof this.effects.spawnExplosion === 'function') {
+        this.effects.spawnExplosion(pos, 1.25, false);
+      } else {
+        this.effects.spawnBurst(pos, 0xf97316, 22, 9.2);
+      }
+      this.effects.spawnBurst(pos, 0xf97316, 16, 8.5);
+      this.effects.spawnRing({ x: target.x, y: 0.2, z: target.z }, 0xf97316, 3.8);
+      this.effects.spawnFloatingText({ x: target.x, y: 2.2, z: target.z }, '🔥 ВУЛКАН!', '#fb923c');
+      this.effects.addShake(0.16);
+      this.sound?.playExplode?.();
+    } else if (skillType === 'railgun_pierce') {
+      // Призрак: пробивной фиолетовый рельсотрон (3.5x по боссу/мини-боссу/щиту + пробитие линии)
+      const heavyDmg = heroBaseDmg * 3.5;
+      const pierceDmg = heroBaseDmg * 1.8;
+
+      this._spawnRailgunBeam(originX, originZ, target.x, target.z, 0xa855f7, 0.28, 0.28);
+
+      const segDx = target.x - originX;
+      const segDz = target.z - originZ;
+      const segLenSq = Math.max(0.01, segDx * segDx + segDz * segDz);
+      for (const e of this.enemies) {
+        if (!e.alive || e === target.entity) continue;
+        const proj = THREE.MathUtils.clamp(
+          ((e.x - originX) * segDx + (e.z - originZ) * segDz) / segLenSq,
+          0,
+          1
+        );
+        const px = originX + segDx * proj;
+        const pz = originZ + segDz * proj;
+        if (Math.hypot(e.x - px, e.z - pz) <= 1.05) {
+          this._damageEnemy(e, e.type === 'shield' ? heavyDmg : pierceDmg);
+        }
+      }
+
+      if (target.kind === 'boss' && this.boss && this.boss.alive) {
+        this._damageBoss(heavyDmg);
+      } else if (target.kind === 'miniboss' && target.entity?.alive) {
+        this._damageMiniBoss(target.entity, heavyDmg);
+      } else if (target.kind === 'enemy' && target.entity?.alive) {
+        this._damageEnemy(target.entity, heavyDmg);
+      }
+
+      this.effects.spawnRing({ x: target.x, y: 0.25, z: target.z }, 0xa855f7, 3.2);
+      this.effects.spawnBurst({ x: target.x, y: 1.2, z: target.z }, 0xc084fc, 16, 9.0);
+      this.effects.spawnFloatingText({ x: target.x, y: 2.3, z: target.z }, '⚡ ПРИЗРАК!', '#c084fc');
+      this.effects.addShake(0.14);
+      this.sound?.playShot?.('laser');
+    } else if (skillType === 'cryo_pulse') {
+      // Фрост: крио-импульс (2.0x урона + замедление 30% на 2.2с врагам и боссу)
+      const cryoDmg = heroBaseDmg * 2.0;
+      const pulseRadius = 5.5;
+      const pos = { x: target.x, y: 1.0, z: target.z };
+
+      for (const e of this.enemies) {
+        if (!e.alive) continue;
+        if (Math.hypot(e.x - target.x, e.z - target.z) <= pulseRadius) {
+          e.frostSlowTimer = Math.max(e.frostSlowTimer || 0, 2.2);
+          this._damageEnemy(e, cryoDmg);
+        }
+      }
+      for (const mb of this.miniBosses) {
+        if (!mb.alive) continue;
+        if (Math.hypot(mb.x - target.x, mb.z - target.z) <= pulseRadius + mb.radius) {
+          mb.frostSlowTimer = Math.max(mb.frostSlowTimer || 0, 2.2);
+          this._damageMiniBoss(mb, cryoDmg);
+        }
+      }
+      if (this.boss && this.boss.alive) {
+        const distZ = this.playerZ - this.boss.z;
+        if (
+          (distZ > -1 && distZ < 38) ||
+          Math.hypot(this.boss.x - target.x, this.boss.z - target.z) <= pulseRadius + this.boss.radius
+        ) {
+          this.boss.frostSlowTimer = Math.max(this.boss.frostSlowTimer || 0, 2.2);
+          this._damageBoss(cryoDmg);
+        }
+      }
+
+      this.effects.spawnRing({ x: target.x, y: 0.25, z: target.z }, 0x22d3ee, 5.4);
+      this.effects.spawnBurst(pos, 0x67e8f9, 22, 8.6);
+      this.effects.spawnFloatingText({ x: target.x, y: 2.2, z: target.z }, '❄️ ФРОСТ!', '#67e8f9');
+      this.sound?.playGateFlip?.();
+    } else if (skillType === 'rocket_barrage') {
+      // Титан-X (Легендарный): залп 6 разрывных золотых мини-ракет (5.0x суммарного урона)
+      const rocketCount = 6;
+      const perRocketDmg = (heroBaseDmg * 5.0) / rocketCount;
+      for (let r = 0; r < rocketCount; r++) {
+        const spreadX = (r - 2.5) * 0.42;
+        const spreadZ = (Math.random() - 0.5) * 1.4;
+        const tx = THREE.MathUtils.clamp(target.x + spreadX * 1.1, -PLAYER_HALF_LIMIT, PLAYER_HALF_LIMIT);
+        const tz = target.z + spreadZ;
+        this._spawnHeliRocket(
+          originX + (r % 2 === 0 ? -0.45 : 0.45),
+          1.6 + (r % 3) * 0.28,
+          originZ,
+          tx,
+          tz,
+          {
+            damage: perRocketDmg,
+            blastRadius: 3.1,
+            colorHex: 0xf59e0b,
+            explosionScale: 1.05,
+            speed: 48
+          }
+        );
+      }
+      this.effects.spawnRing({ x: originX, y: 0.25, z: originZ }, 0xf59e0b, 3.0);
+      this.effects.spawnFloatingText({ x: target.x, y: 2.5, z: target.z }, '🚀 ТИТАН-X!', '#fbbf24');
+      this.effects.addShake(0.22);
+      this.sound?.playExplode?.();
+    } else if (skillType === 'chain_lightning') {
+      // Валькирия (Легендарная): цепная молния до 5 врагов + босс (3.8x урона каждому)
+      const chainDmg = heroBaseDmg * 3.8;
+      const targets = [];
+
+      // Собираем ближайших живых врагов впереди (до 5)
+      const enemyCandidates = [];
+      for (const e of this.enemies) {
+        if (!e.alive) continue;
+        const dz = this.playerZ - e.z;
+        if (dz > -1 && dz < 38) {
+          enemyCandidates.push({ kind: 'enemy', entity: e, x: e.x, z: e.z, dist: dz });
+        }
+      }
+      enemyCandidates.sort((a, b) => a.dist - b.dist);
+      for (let i = 0; i < Math.min(5, enemyCandidates.length); i++) {
+        targets.push(enemyCandidates[i]);
+      }
+
+      // Добавляем мини-боссов в радиусе (если есть свободные слоты или приоритет)
+      for (const mb of this.miniBosses) {
+        if (!mb.alive) continue;
+        const dz = this.playerZ - mb.z;
+        if (dz > -1 && dz < 38 && targets.length < 5) {
+          targets.push({ kind: 'miniboss', entity: mb, x: mb.x, z: mb.z });
+        }
+      }
+
+      // Всегда поражаем босса, если он на дистанции боя
+      if (this.boss && this.boss.alive) {
+        const dz = this.playerZ - this.boss.z;
+        if (dz > -1 && dz < 42) {
+          targets.push({ kind: 'boss', entity: this.boss, x: this.boss.x, z: this.boss.z });
+        }
+      }
+
+      if (targets.length === 0 && target) {
+        targets.push(target);
+      }
+      if (targets.length === 0) return;
+
+      let prevX = originX;
+      let prevZ = originZ;
+      for (let i = 0; i < targets.length; i++) {
+        const tItem = targets[i];
+        const arcColor = i % 2 === 0 ? 0xfde047 : 0x38bdf8;
+        this._spawnRailgunBeam(prevX, prevZ, tItem.x, tItem.z, arcColor, 0.18, 0.24);
+        prevX = tItem.x;
+        prevZ = tItem.z;
+
+        if (tItem.kind === 'boss' && this.boss && this.boss.alive) {
+          this._damageBoss(chainDmg);
+        } else if (tItem.kind === 'miniboss' && tItem.entity?.alive) {
+          this._damageMiniBoss(tItem.entity, chainDmg);
+        } else if (tItem.kind === 'enemy' && tItem.entity?.alive) {
+          this._damageEnemy(tItem.entity, chainDmg);
+        }
+
+        this.effects.spawnBurst({ x: tItem.x, y: 1.2, z: tItem.z }, arcColor, 8, 7.2);
+        if (i === 0) {
+          this.effects.spawnFloatingText(
+            { x: tItem.x, y: 2.35, z: tItem.z },
+            `⚡ ${formatBigNumber(Math.round(chainDmg))}`,
+            '#fde047'
+          );
+        } else if (i <= 3) {
+          this.effects.spawnFloatingText({ x: tItem.x, y: 2.0, z: tItem.z }, '⚡', '#38bdf8');
+        }
+      }
+      this.effects.spawnRing({ x: targets[0].x, y: 0.25, z: targets[0].z }, 0xeab308, 3.6);
+      this.effects.addShake(0.18);
+      this.sound?.playShot?.('laser');
+    } else if (skillType === 'orbital_beam') {
+      // Омега-Зеро (Мифический): вертикально-продольный багрово-фиолетовый орбитальный луч (8.0x по боссу + срез линии)
+      const bossDmg = heroBaseDmg * 8.0;
+      const waveDmg = heroBaseDmg * 4.5;
+      const laneX = target.x;
+      const endZ = Math.min(target.z - 8, this.playerZ - 36);
+
+      // Вертикальная колонна аннигиляции с небес + продольный луч через полосу моста
+      this._spawnOrbitalColumn(laneX, target.z, 0xf43f5e, 1.05, 0.5);
+      this._spawnOrbitalColumn(laneX, target.z, 0xa855f7, 0.52, 0.45);
+      this._spawnRailgunBeam(originX, originZ, laneX, endZ, 0xf43f5e, 0.62, 0.44);
+      this._spawnRailgunBeam(originX, originZ, laneX, endZ, 0xa855f7, 0.26, 0.42);
+
+      // Срезаем врагов и мини-боссов по полосе луча
+      const halfBeamW = 2.1;
+      for (const e of this.enemies) {
+        if (!e.alive) continue;
+        if (e.z <= originZ && e.z >= endZ - 2 && Math.abs(e.x - laneX) <= halfBeamW) {
+          this._damageEnemy(e, waveDmg);
+        }
+      }
+      for (const mb of this.miniBosses) {
+        if (!mb.alive) continue;
+        if (mb.z <= originZ && mb.z >= endZ - 3 && Math.abs(mb.x - laneX) <= halfBeamW + mb.radius) {
+          this._damageMiniBoss(mb, bossDmg * 0.75);
+        }
+      }
+      if (this.boss && this.boss.alive) {
+        const dz = this.playerZ - this.boss.z;
+        if (dz > -1 && dz < 44) {
+          this._damageBoss(bossDmg);
+        }
+      }
+
+      this.effects.spawnRing({ x: laneX, y: 0.25, z: target.z }, 0xf43f5e, 6.2);
+      this.effects.spawnRing({ x: laneX, y: 0.35, z: target.z }, 0xa855f7, 4.2);
+      this.effects.spawnBurst({ x: laneX, y: 1.2, z: target.z }, 0xf43f5e, 24, 11.0);
+      this.effects.spawnBurst({ x: laneX, y: 3.4, z: target.z }, 0xa855f7, 18, 9.5);
+      this.effects.spawnFloatingText(
+        { x: laneX, y: 2.7, z: target.z },
+        '☄️ ОМЕГА-ЗЕРО!',
+        '#fb7185'
+      );
+      this.effects.addShake(0.36);
+      this.sound?.playExplode?.();
+      this.sound?.playShot?.('laser');
+    } else if (skillType === 'gravity_vortex') {
+      // Левиафан-Прайм (Мифический): бирюзово-пурпурный грави-вихрь (6.5x AoE + замедление 45% на 2.6с)
+      const vortexDmg = heroBaseDmg * 6.5;
+      const radius = 6.2;
+      const slowDuration = 2.6;
+
+      for (const e of this.enemies) {
+        if (!e.alive) continue;
+        if (Math.hypot(e.x - target.x, e.z - target.z) <= radius) {
+          e.gravitySlowTimer = Math.max(e.gravitySlowTimer || 0, slowDuration);
+          this._damageEnemy(e, vortexDmg);
+        }
+      }
+      for (const mb of this.miniBosses) {
+        if (!mb.alive) continue;
+        if (Math.hypot(mb.x - target.x, mb.z - target.z) <= radius + mb.radius) {
+          mb.gravitySlowTimer = Math.max(mb.gravitySlowTimer || 0, slowDuration);
+          this._damageMiniBoss(mb, vortexDmg);
+        }
+      }
+      if (this.boss && this.boss.alive) {
+        const dz = this.playerZ - this.boss.z;
+        if (
+          (dz > -1 && dz < 42) ||
+          Math.hypot(this.boss.x - target.x, this.boss.z - target.z) <= radius + this.boss.radius
+        ) {
+          this.boss.gravitySlowTimer = Math.max(this.boss.gravitySlowTimer || 0, slowDuration);
+          this._damageBoss(vortexDmg);
+        }
+      }
+
+      this._spawnSingularityOrb(target.x, target.z, 0x2dd4bf, 0.46);
+      this.effects.spawnRing({ x: target.x, y: 0.25, z: target.z }, 0x2dd4bf, 6.4);
+      this.effects.spawnRing({ x: target.x, y: 0.32, z: target.z }, 0xec4899, 4.4);
+      this.effects.spawnBurst({ x: target.x, y: 1.3, z: target.z }, 0x2dd4bf, 20, 9.2);
+      this.effects.spawnBurst({ x: target.x, y: 1.8, z: target.z }, 0xec4899, 16, 8.4);
+      this.effects.spawnFloatingText(
+        { x: target.x, y: 2.6, z: target.z },
+        '🌀 ЛЕВИАФАН!',
+        '#2dd4bf'
+      );
+      this.effects.addShake(0.28);
+      this.sound?.playGateFlip?.();
+      this.sound?.playExplode?.();
+    }
+  }
+
+  _animateSquad(dt, vx) {
+    const targetLean = THREE.MathUtils.clamp(-vx * 0.025, -0.22, 0.22);
+    this._squadLean = THREE.MathUtils.lerp(this._squadLean, targetLean, Math.min(1, dt * 12));
+    const lean = this._squadLean;
+
+    const t = this.elapsed;
+    for (let i = 0; i < this.soldierMeshes.length; i++) {
+      const m = this.soldierMeshes[i];
+      const ox = m.userData.offsetX ?? 0;
+      const oz = m.userData.offsetZ ?? 0;
+
+      m.position.x = THREE.MathUtils.lerp(m.position.x, ox, Math.min(1, dt * 14));
+      m.position.z = THREE.MathUtils.lerp(m.position.z, oz, Math.min(1, dt * 14));
+
+      if (m.userData.is25D) {
+        const swing = Math.sin(t * 14 + i);
+        const bounce = Math.abs(swing) * 0.14;
+        const spriteMesh = m.userData.spriteMesh;
+        if (spriteMesh) {
+          if (m.userData.baseY === undefined) m.userData.baseY = spriteMesh.position.y;
+          spriteMesh.position.y = m.userData.baseY + bounce;
+          spriteMesh.rotation.x = -0.56;
+          spriteMesh.rotation.z = lean + swing * 0.08;
+          m.position.y = 0;
+          m.rotation.z = 0;
+        } else {
+          if (m.userData.baseY === undefined) m.userData.baseY = m.position.y;
+          m.position.y = m.userData.baseY + bounce;
+          m.rotation.x = -0.56;
+          m.rotation.z = lean + swing * 0.08;
+        }
+        if (m.userData.isHeroLeader && m.userData.auraRing) {
+          const baseScale = m.userData.auraRingBaseScale || 1.38;
+          m.userData.auraRing.scale.setScalar(baseScale * (1 + Math.sin(t * 4.8 + i) * 0.07));
+          if (m.userData.innerAuraRing) {
+            const innerBase = m.userData.innerAuraRingBaseScale || baseScale * 0.72;
+            m.userData.innerAuraRing.scale.setScalar(innerBase * (1 + Math.cos(t * 6.2 + i) * 0.09));
+          }
+        }
+      } else {
+        const phase = m.userData.phase ?? 0;
+        const swing = Math.sin(t * 14 + phase);
+        const bob = Math.abs(swing) * 0.14;
+        m.position.y = bob;
+        m.rotation.z = lean + swing * 0.055;
+        if (m.userData.leftLeg && m.userData.rightLeg) {
+          m.userData.leftLeg.rotation.x = swing * 0.55;
+          m.userData.rightLeg.rotation.x = -swing * 0.55;
+        }
+      }
+    }
+
+    if (this.motoMesh) {
+      this.motoMesh.position.y = Math.abs(Math.sin(this.elapsed * 22)) * 0.04;
+      this.motoMesh.rotation.z = THREE.MathUtils.clamp(lean * 1.35, -0.22, 0.22);
+    }
+  }
+
+  _updateShooting(dt) {
+    if (this.squadCount <= 0) return;
+
+    const w = WEAPONS[this.weaponId] || WEAPONS.pistol;
+    const isOverdrive = this.overdriveTimer > 0;
+    const odRateMult = isOverdrive ? 2.0 : 1.0;
+    const odDmgMult = isOverdrive ? 1.6 : 1.0;
+    const totalDmgMult = this._getTotalDamageMult() * odDmgMult;
+
+    const effectiveRate =
+      w.fireRate * this.stats.fireRateMult * (this.hasMoto ? 1.35 : 1) * odRateMult;
+    const interval = 1 / Math.max(0.5, effectiveRate);
+
+    this.fireTimer += dt;
+    if (this.fireTimer < interval) return;
+    this.fireTimer -= interval;
+    if (this.fireTimer > interval) this.fireTimer = 0;
+
+    const activeShooters = Math.min(this.squadCount, 12);
+    const damagePerBullet =
+      w.damage * (this.squadCount / Math.max(1, activeShooters)) * totalDmgMult;
+    const pellets = w.pellets || 1;
+    const bulletSize = ((w.size || 0.16) / 0.16) * (isOverdrive ? 1.15 : 1);
+    const flashColor = isOverdrive ? 0xfacc15 : w.color;
+
+    const visualCount = this.soldierMeshes.length;
+    const isMixedSquad = this.heroSquadDefs.length >= 2;
+    const canMuzzleFlash = typeof this.effects.spawnMuzzleFlash === 'function';
+    let muzzleFlashesSpawned = 0;
+    const maxSoldierFlashes = this.hasMoto ? 2 : 3;
+
+    for (let s = 0; s < activeShooters; s++) {
+      let sx = this.playerX;
+      let sz = this.playerZ - 0.55;
+      let shotColor = flashColor;
+      if (visualCount > 0) {
+        const idx = Math.floor((s * visualCount) / activeShooters);
+        const m = this.soldierMeshes[idx];
+        sx = this.playerX + m.position.x;
+        sz = this.playerZ + m.position.z - 0.5;
+        if (!isOverdrive && m?.userData?.heroDef?.bulletColor) {
+          if (isMixedSquad || m.userData.isHeroLeader) {
+            shotColor = this._parseColorHex(m.userData.heroDef.bulletColor, flashColor);
+          }
+        }
+      }
+
+      if (canMuzzleFlash && muzzleFlashesSpawned < maxSoldierFlashes) {
+        this.effects.spawnMuzzleFlash({ x: sx, y: 0.95, z: sz - 0.08 }, shotColor);
+        muzzleFlashesSpawned++;
+      }
+
+      for (let p = 0; p < pellets; p++) {
+        const spreadAngle =
+          pellets > 1
+            ? (p / (pellets - 1) - 0.5) * w.spread + (Math.random() - 0.5) * 0.04
+            : (Math.random() - 0.5) * w.spread;
+        this._spawnBullet(
+          sx,
+          0.95,
+          sz,
+          Math.sin(spreadAngle) * w.bulletSpeed,
+          0,
+          -Math.cos(spreadAngle) * w.bulletSpeed,
+          damagePerBullet,
+          bulletSize,
+          shotColor
+        );
+      }
+    }
+
+    if (this.hasMoto) {
+      const motoDmg = w.damage * 1.35 * totalDmgMult;
+      this._spawnBullet(
+        this.playerX - 0.34,
+        0.92,
+        this.playerZ - 1.4,
+        0,
+        0,
+        -w.bulletSpeed * 1.12,
+        motoDmg,
+        bulletSize * 1.18,
+        flashColor
+      );
+      this._spawnBullet(
+        this.playerX + 0.34,
+        0.92,
+        this.playerZ - 1.4,
+        0,
+        0,
+        -w.bulletSpeed * 1.12,
+        motoDmg,
+        bulletSize * 1.18,
+        flashColor
+      );
+      if (canMuzzleFlash) {
+        this.effects.spawnMuzzleFlash(
+          { x: this.playerX - 0.34, y: 0.92, z: this.playerZ - 1.48 },
+          flashColor
+        );
+        this.effects.spawnMuzzleFlash(
+          { x: this.playerX + 0.34, y: 0.92, z: this.playerZ - 1.48 },
+          flashColor
+        );
+      }
+    }
+
+    this.sound?.playShot?.(this.weaponId);
+  }
+
+  _spawnBullet(x, y, z, vx, vy, vz, damage, scale = 1, colorHex = null) {
+    const resolvedColor =
+      colorHex !== null && colorHex !== undefined
+        ? this._parseColorHex(colorHex, 0x38bdf8)
+        : this.overdriveTimer > 0
+          ? 0xfacc15
+          : (WEAPONS[this.weaponId] || WEAPONS.pistol).color;
+    for (let i = 0; i < MAX_BULLETS; i++) {
+      const b = this.bullets[i];
+      if (!b.active) {
+        b.active = true;
+        b.x = x;
+        b.y = y;
+        b.z = z;
+        b.vx = vx;
+        b.vy = vy;
+        b.vz = vz;
+        b.damage = damage;
+        b.life = 1.35;
+        b.scale = scale;
+        b.colorHex = resolvedColor;
+        return;
+      }
+    }
+  }
+
+  _updateBullets(dt) {
+    const halfLane = BRIDGE_WIDTH / 4;
+
+    for (let i = 0; i < MAX_BULLETS; i++) {
+      const b = this.bullets[i];
+      if (!b.active) continue;
+
+      b.x += b.vx * dt;
+      b.y = Math.max(0.85, b.y + b.vy * dt);
+      b.z += b.vz * dt;
+      b.life -= dt;
+
+      if (b.life <= 0 || b.z < this.playerZ - 72) {
+        b.active = false;
+        continue;
+      }
+
+      let hit = false;
+
+      // 1. Check enemies (InstancedMesh horde)
+      for (let j = 0; j < this.enemies.length; j++) {
+        const e = this.enemies[j];
+        if (!e.alive) continue;
+        const hitX = e.hitRadiusX || 0.62;
+        if (Math.abs(b.z - e.z) < 0.85 && Math.abs(b.x - e.x) < hitX) {
+          this._damageEnemy(e, this._rollBulletDamage(b.damage, e));
+          hit = true;
+          break;
+        }
+      }
+      if (hit) {
+        b.active = false;
+        continue;
+      }
+
+      // 2. Check mini-bosses
+      for (let j = 0; j < this.miniBosses.length; j++) {
+        const mb = this.miniBosses[j];
+        if (!mb.alive) continue;
+        if (Math.abs(b.z - mb.z) < mb.radius && Math.abs(b.x - mb.x) < mb.radius) {
+          this._damageMiniBoss(mb, this._rollBulletDamage(b.damage, mb, true));
+          hit = true;
+          break;
+        }
+      }
+      if (hit) {
+        b.active = false;
+        continue;
+      }
+
+      // 3. Check obstacles (including containers)
+      for (let j = 0; j < this.obstacles.length; j++) {
+        const obs = this.obstacles[j];
+        if (!obs.alive) continue;
+        if (Math.abs(b.z - obs.z) < obs.radius + 0.35 && Math.abs(b.x - obs.x) < obs.radius) {
+          this._damageObstacle(obs, this._rollBulletDamage(b.damage, obs, obs.kind === 'container'));
+          hit = true;
+          break;
+        }
+      }
+      if (hit) {
+        b.active = false;
+        continue;
+      }
+
+      // 4. Check final boss
+      if (this.boss && this.boss.alive) {
+        if (
+          Math.abs(b.z - this.boss.z) < this.boss.radius &&
+          Math.abs(b.x - this.boss.x) < this.boss.radius
+        ) {
+          this._damageBoss(this._rollBulletDamage(b.damage, this.boss, true));
+          b.active = false;
+          continue;
+        }
+      }
+
+      // 5. Check gate pairs
+      for (let j = 0; j < this.gatePairs.length; j++) {
+        const pair = this.gatePairs[j];
+        if (!pair.active) continue;
+        if (Math.abs(b.z - pair.z) < 0.72) {
+          const gate = b.x < 0 ? pair.left : pair.right;
+          if (Math.abs(b.x - gate.x) < halfLane - 0.1) {
+            this._hitGate(gate, b.damage);
+            hit = true;
+            break;
+          }
+        }
+      }
+      if (hit) {
+        b.active = false;
+        continue;
+      }
+
+      // 6. Check shootable cascade gates (if any)
+      for (let j = 0; j < this.cascadeGates.length; j++) {
+        const cg = this.cascadeGates[j];
+        if (!cg.active || !cg.shootable) continue;
+        if (Math.abs(b.z - cg.z) < 0.65 && Math.abs(b.x - cg.x) < halfLane - 0.1) {
+          this._hitGate(cg, b.damage);
+          hit = true;
+          break;
+        }
+      }
+      if (hit) {
+        b.active = false;
+      }
+    }
+
+    this._syncBulletsInstanced();
+  }
+
+  _syncBulletsInstanced() {
+    const dummy = this._dummy;
+    const colorScratch = this._bulletColorScratch;
+    for (let i = 0; i < MAX_BULLETS; i++) {
+      const b = this.bullets[i];
+      if (b.active) {
+        dummy.position.set(b.x, b.y, b.z);
+        dummy.rotation.set(b.vy !== 0 ? Math.atan2(b.vy, -b.vz) : 0, 0, 0);
+        dummy.scale.set(b.scale, b.scale, b.scale);
+        colorScratch.setHex(b.colorHex ?? 0x38bdf8);
+        this.bulletsMesh.setColorAt(i, colorScratch);
+      } else {
+        dummy.position.set(0, -200, 0);
+        dummy.rotation.set(0, 0, 0);
+        dummy.scale.set(0.0001, 0.0001, 0.0001);
+      }
+      dummy.updateMatrix();
+      this.bulletsMesh.setMatrixAt(i, dummy.matrix);
+    }
+    this.bulletsMesh.instanceMatrix.needsUpdate = true;
+    if (this.bulletsMesh.instanceColor) {
+      this.bulletsMesh.instanceColor.needsUpdate = true;
+    }
+  }
+
+  _hitGate(gate, damage) {
+    if (!gate.shootable) return;
+    const maxVal = gate.max ?? 99;
+    if (gate.value >= maxVal) return;
+
+    gate.hitAccum += damage;
+    while (gate.hitAccum >= GATE_TICK_DAMAGE && gate.value < maxVal) {
+      gate.hitAccum -= GATE_TICK_DAMAGE;
+      const prevVal = gate.value;
+      gate.value = Math.min(maxVal, gate.value + (gate.step || 1));
+      updateGateVisual(gate.mesh, gate);
+      gate.punchScale = 1.12;
+      this.sound?.playGateTick?.(gate.value >= 0);
+
+      if (prevVal < 0 && gate.value >= 0) {
+        this.sound?.playGateFlip?.();
+        const pos = { x: gate.x, y: 1.5, z: gate.z };
+        this.effects.spawnRing(pos, 0x38bdf8, 3.0);
+        this.effects.spawnBurst(pos, 0x38bdf8, 16, 8);
+      }
+    }
+  }
+
+  _updateGates(dt) {
+    for (let i = this.gatePairs.length - 1; i >= 0; i--) {
+      const pair = this.gatePairs[i];
+      if (!pair.active) continue;
+
+      for (const side of [pair.left, pair.right]) {
+        if (side.punchScale > 1.001) {
+          side.punchScale = THREE.MathUtils.lerp(side.punchScale, 1, Math.min(1, dt * 14));
+          side.mesh.scale.setScalar(side.punchScale);
+        }
+      }
+
+      if (this.playerZ <= pair.z + 0.35) {
+        pair.active = false;
+        const chosen = this.playerX < 0 ? pair.left : pair.right;
+        const prevCount = this.squadCount;
+
+        if (chosen.op === 'mul') {
+          this.squadCount = Math.max(0, Math.round(this.squadCount * chosen.value));
+        } else {
+          this.squadCount = Math.max(0, this.squadCount + chosen.value);
+        }
+
+        const isGood = this.squadCount >= prevCount;
+        this.runStats.gatesPassed += 1;
+        if (isGood) {
+          this._addOverdrive(4);
+        }
+        if (this.squadCount > this.runStats.maxSquad) {
+          this.runStats.maxSquad = this.squadCount;
+        }
+        const label =
+          chosen.op === 'mul'
+            ? `×${chosen.value}`
+            : chosen.value >= 0
+              ? `+${chosen.value}`
+              : `${chosen.value}`;
+
+        const fxPos = { x: this.playerX, y: 1.8, z: this.playerZ - 0.4 };
+        this.effects.spawnFloatingText(fxPos, label, isGood ? '#38bdf8' : '#f87171');
+        if (isGood && typeof this.effects.spawnUpgradeAura === 'function') {
+          this.effects.spawnUpgradeAura({ x: this.playerX, y: 0.15, z: this.playerZ }, 2.6);
+        } else {
+          this.effects.spawnRing({ x: this.playerX, y: 0.15, z: this.playerZ }, isGood ? 0x38bdf8 : 0xef4444, 3.0);
+        }
+        if (chosen.op === 'mul' && this.heroSquadDefs.length >= 2) {
+          this.effects.spawnFloatingText(
+            { x: this.playerX, y: 2.6, z: this.playerZ - 0.55 },
+            `МИКС ×${chosen.value}!`,
+            '#fde047'
+          );
+          this.effects.spawnBurst({ x: this.playerX, y: 1.2, z: this.playerZ }, 0xfacc15, 16, 8.2);
+          this.effects.spawnBurst({ x: this.playerX, y: 1.2, z: this.playerZ }, 0x38bdf8, 14, 7.6);
+        }
+        this._updateSquadClassMix();
+        this.sound?.playGatePass?.(isGood);
+
+        this.worldGroup.remove(pair.left.mesh);
+        pair.left.mesh.userData?.dispose?.();
+        this.worldGroup.remove(pair.right.mesh);
+        pair.right.mesh.userData?.dispose?.();
+        this.gatePairs.splice(i, 1);
+
+        if (this.squadCount <= 0) {
+          this._triggerDefeat();
+          return;
+        }
+      }
+    }
+  }
+
+  _updateCascadeGates(dt) {
+    const halfLane = BRIDGE_WIDTH / 4;
+
+    for (let i = this.cascadeGates.length - 1; i >= 0; i--) {
+      const gate = this.cascadeGates[i];
+      if (!gate.active) continue;
+
+      if (gate.punchScale > 1.001) {
+        gate.punchScale = THREE.MathUtils.lerp(gate.punchScale, 1, Math.min(1, dt * 14));
+        gate.mesh.scale.setScalar(gate.punchScale);
+      }
+
+      if (this.playerZ <= gate.z + 0.45) {
+        const onGateLane = Math.abs(this.playerX - gate.x) < halfLane + 0.42;
+
+        if (onGateLane) {
+          gate.active = false;
+          const prevCount = this.squadCount;
+          if (gate.op === 'mul') {
+            this.squadCount = Math.max(0, Math.round(this.squadCount * gate.value));
+          } else {
+            this.squadCount = Math.max(0, this.squadCount + gate.value);
+          }
+
+          const isGood = this.squadCount >= prevCount;
+          this.runStats.gatesPassed += 1;
+          if (isGood) {
+            this._addOverdrive(4);
+          }
+          if (this.squadCount > this.runStats.maxSquad) {
+            this.runStats.maxSquad = this.squadCount;
+          }
+
+          this.cascadeCombo = isGood ? Math.min(16, this.cascadeCombo + 1) : 0;
+          this.cascadeComboTimer = isGood ? 0.85 : 0;
+
+          const squadCenter = { x: this.playerX, y: 0.15, z: this.playerZ };
+          if (isGood && typeof this.effects.spawnUpgradeAura === 'function') {
+            this.effects.spawnUpgradeAura(squadCenter, 2.5);
+          } else {
+            this.effects.spawnRing(squadCenter, isGood ? 0xfacc15 : 0xef4444, 3.2);
+            this.effects.spawnBurst({ x: this.playerX, y: 1.0, z: this.playerZ }, isGood ? 0xfde047 : 0xef4444, 10, 6.2);
+          }
+
+          const label =
+            gate.op === 'mul'
+              ? `×${gate.value}`
+              : gate.value >= 0
+                ? `+${gate.value}`
+                : `${gate.value}`;
+          this.effects.spawnFloatingText(
+            { x: this.playerX, y: 1.9, z: this.playerZ - 0.3 },
+            label,
+            isGood ? '#fde047' : '#f87171'
+          );
+          if (gate.op === 'mul' && this.heroSquadDefs.length >= 2) {
+            this.effects.spawnFloatingText(
+              { x: this.playerX, y: 2.65, z: this.playerZ - 0.45 },
+              `МИКС ×${gate.value}!`,
+              '#fde047'
+            );
+            this.effects.spawnBurst({ x: this.playerX, y: 1.2, z: this.playerZ }, 0xfacc15, 14, 7.8);
+            this.effects.spawnBurst({ x: this.playerX, y: 1.2, z: this.playerZ }, 0x38bdf8, 12, 7.2);
+          }
+          this._updateSquadClassMix();
+
+          // Нарастающий по тону звук прохода каскада ворот
+          this.sound?.playGatePass?.(isGood, this.cascadeCombo);
+          this.worldGroup.remove(gate.mesh);
+          gate.mesh.userData?.dispose?.();
+          this.cascadeGates.splice(i, 1);
+
+          if (this.squadCount <= 0) {
+            this._triggerDefeat();
+            return;
+          }
+        } else if (this.playerZ < gate.z - 1.5) {
+          gate.active = false;
+          this.worldGroup.remove(gate.mesh);
+          gate.mesh.userData?.dispose?.();
+          this.cascadeGates.splice(i, 1);
+        }
+      }
+    }
+  }
+
+  _setMeshHitFlash(root, active) {
+    if (root.userData?.is25D && root.userData?.hitMat) {
+      if (active) {
+        root.userData.hitMat.color.setRGB(2.0, 2.0, 2.0);
+      } else {
+        root.userData.hitMat.color.setRGB(1, 1, 1);
+      }
+      return;
+    }
+    root.traverse((obj) => {
+      if (obj.isMesh && obj.material && obj.material.emissive) {
+        if (active) {
+          if (!obj.userData._origEmissive) {
+            obj.userData._origEmissive = obj.material.emissive.clone();
+            obj.userData._origEmissiveIntensity = obj.material.emissiveIntensity ?? 1;
+          }
+          obj.material.emissive.copy(this._whiteColor);
+          obj.material.emissiveIntensity = 0.75;
+        } else if (obj.userData._origEmissive) {
+          obj.material.emissive.copy(obj.userData._origEmissive);
+          obj.material.emissiveIntensity = obj.userData._origEmissiveIntensity ?? 1;
+        }
+      }
+    });
+  }
+
+  _damageObstacle(obs, damage) {
+    if (!obs.alive) return;
+    obs.hp -= damage;
+    obs.punchScale = 1.08;
+    obs.flashTimer = 0.065;
+    this._setMeshHitFlash(obs.mesh, true);
+    updateObstacleLabel(obs.mesh, Math.max(0, Math.ceil(obs.hp)));
+    this.sound?.playHit?.();
+
+    if (obs.hp <= 0) {
+      this._destroyObstacle(obs, true);
+    }
+  }
+
+  _destroyObstacle(obs, grantReward) {
+    if (!obs.alive) return;
+    obs.alive = false;
+    this.worldGroup.remove(obs.mesh);
+    obs.mesh.userData?.dispose?.();
+
+    const pos = { x: obs.x, y: 1.0, z: obs.z };
+    const isSnow = obs.kind === 'snowball';
+    const expScale = obs.kind === 'container' ? 1.45 : isSnow ? 1.15 : 1.0;
+    const burstColor =
+      isSnow ? 0xe0f2fe : obs.kind === 'container' ? 0xfacc15 : obs.kind === 'tire_stack' ? 0xf97316 : 0xfacc15;
+
+    if (typeof this.effects.spawnExplosion === 'function') {
+      this.effects.spawnExplosion(pos, expScale, isSnow);
+    } else {
+      this.effects.spawnBurst(pos, burstColor, 22, 8.5);
+      this.effects.spawnRing({ x: obs.x, y: 0.15, z: obs.z }, burstColor, 3.4);
+    }
+    this.effects.addShake(obs.kind === 'container' ? 0.28 : 0.22);
+    this.sound?.playExplode?.();
+
+    if (!grantReward) return;
+
+    this.runStats.containersBroken += 1;
+    this._addOverdrive(14);
+    this._addCoins(obs.kind === 'container' ? 4 : 2);
+    if (!obs.reward) return;
+
+    const r = obs.reward;
+    if (r.type === 'squad') {
+      const add = r.value || 6;
+      this.squadCount += add;
+      this.effects.spawnFloatingText(pos, `+${add}`, '#38bdf8');
+      if (typeof this.effects.spawnUpgradeAura === 'function') {
+        this.effects.spawnUpgradeAura({ x: this.playerX, y: 0.15, z: this.playerZ }, 2.6);
+      }
+      this.sound?.playUpgrade?.();
+    } else if (r.type === 'weapon' && r.weapon && WEAPONS[r.weapon]) {
+      this._setWeapon(r.weapon);
+      this.sound?.playUpgrade?.();
+      this.effects.spawnFloatingText(pos, WEAPONS[r.weapon].name.toUpperCase(), '#facc15');
+      this.callbacks.onBanner?.(`${WEAPONS[r.weapon].name.toUpperCase()}!`, '#facc15');
+    } else if (r.type === 'moto') {
+      this._grantMoto();
+      this.effects.spawnFloatingText(pos, 'МОТОЦИКЛ!', '#38bdf8');
+      this.callbacks.onBanner?.('БОЕВОЙ МОТОЦИКЛ!', '#38bdf8');
+    } else if (r.type === 'helicopter') {
+      this._grantHelicopter(obs.x, obs.z);
+      this.effects.spawnFloatingText(pos, 'ВЕРТОЛЁТ!', '#fde047');
+      this.callbacks.onBanner?.('УДАРНЫЙ ВЕРТОЛЁТ!', '#fde047');
+    } else if (r.type === 'biplane') {
+      this.spawnBiplaneStrike();
+      this.callbacks.onBanner?.('АВИАУДАР БИПЛАНА!', '#fbbf24');
+    }
+  }
+
+  _updateObstacles(dt) {
+    for (let i = this.obstacles.length - 1; i >= 0; i--) {
+      const obs = this.obstacles[i];
+      if (!obs.alive) {
+        this.obstacles.splice(i, 1);
+        continue;
+      }
+
+      const rewardMesh = obs.mesh.userData?.rewardMesh;
+      if (rewardMesh) {
+        rewardMesh.rotation.y += 2.2 * dt;
+        if (rewardMesh.userData.baseY === undefined) {
+          rewardMesh.userData.baseY = rewardMesh.position.y;
+        }
+        rewardMesh.position.y =
+          rewardMesh.userData.baseY + Math.sin(this.elapsed * 4.2 + obs.x) * 0.12;
+      }
+
+      const distZ = this.playerZ - obs.z;
+      if (obs.kind === 'snowball' && distZ > -2 && distZ < 44) {
+        obs.z += 3.2 * dt;
+        obs.mesh.position.z = obs.z;
+        const body = obs.mesh.userData?.bodyMesh || obs.mesh.userData?.rollMesh;
+        if (body) {
+          body.rotation.x += 2.8 * dt;
+        }
+        obs.smokeTimer = (obs.smokeTimer || 0) + dt;
+        if (obs.smokeTimer >= 0.18) {
+          obs.smokeTimer = 0;
+          if (typeof this.effects.spawnSmokePuff === 'function') {
+            this.effects.spawnSmokePuff(
+              { x: obs.x + (Math.random() - 0.5) * 0.5, y: 0.35, z: obs.z - 0.7 },
+              0xe0f2fe,
+              0.75
+            );
+          }
+        }
+      }
+
+      if (obs.flashTimer > 0) {
+        obs.flashTimer -= dt;
+        if (obs.flashTimer <= 0) {
+          this._setMeshHitFlash(obs.mesh, false);
+        }
+      }
+      if (obs.punchScale > 1.001) {
+        obs.punchScale = THREE.MathUtils.lerp(obs.punchScale, 1, Math.min(1, dt * 14));
+        obs.mesh.scale.setScalar(obs.punchScale);
+      }
+
+      if (
+        Math.abs(this.playerZ - obs.z) < 1.25 &&
+        Math.abs(this.playerX - obs.x) < obs.radius + 0.6
+      ) {
+        if (!this._tryArmorBlock({ x: obs.x, y: 1.8, z: obs.z })) {
+          const loss = Math.max(2, Math.min(10, Math.ceil(obs.hp / 12)));
+          this.squadCount = Math.max(0, this.squadCount - loss);
+          this.effects.addShake(0.32);
+          this.effects.spawnFloatingText(
+            { x: obs.x, y: 1.8, z: obs.z },
+            `-${loss}`,
+            '#f87171'
+          );
+        }
+        this._destroyObstacle(obs, false);
+
+        if (this.squadCount <= 0) {
+          this._triggerDefeat();
+          return;
+        }
+      } else if (obs.z > this.playerZ + 12) {
+        obs.alive = false;
+        this.worldGroup.remove(obs.mesh);
+        obs.mesh.userData?.dispose?.();
+        this.obstacles.splice(i, 1);
+      }
+    }
+  }
+
+  _damageEnemy(e, damage) {
+    if (!e.alive) return;
+    e.hp -= damage;
+    e.flashTimer = 0.065;
+
+    if (e.hp <= 0) {
+      e.alive = false;
+      this._enemyKillCoinCounter += 1;
+      if (this._enemyKillCoinCounter >= 12) {
+        this._enemyKillCoinCounter = 0;
+        this._addCoins(1);
+      }
+      this._addOverdrive(1.8);
+      this._registerKill(false);
+      this.effects.spawnBurst({ x: e.x, y: 0.85, z: e.z }, 0xef4444, 6, 6.2);
+      this.sound?.playHit?.();
+    }
+  }
+
+  _updateEnemies(dt) {
+    const squadRadius = Math.min(2.35, 0.78 + Math.sqrt(Math.max(1, this.squadCount)) * 0.19);
+    const minX = -PLAYER_HALF_LIMIT - 0.5;
+    const maxX = PLAYER_HALF_LIMIT + 0.5;
+    const levelSpeedMult = this.level?.enemySpeedMult || 1;
+
+    for (let i = this.enemies.length - 1; i >= 0; i--) {
+      const e = this.enemies[i];
+      if (!e.alive) {
+        this.enemies.splice(i, 1);
+        continue;
+      }
+
+      if (e.flashTimer > 0) {
+        e.flashTimer -= dt;
+      }
+      if (e.frostSlowTimer > 0) {
+        e.frostSlowTimer = Math.max(0, e.frostSlowTimer - dt);
+      }
+      if (e.gravitySlowTimer > 0) {
+        e.gravitySlowTimer = Math.max(0, e.gravitySlowTimer - dt);
+      }
+
+      const distZ = this.playerZ - e.z;
+      if (distZ > -2 && distZ < 52) {
+        const slowMult = e.gravitySlowTimer > 0 ? 0.55 : e.frostSlowTimer > 0 ? 0.7 : 1.0;
+        const speedMult = (e.speedMult || 1.0) * levelSpeedMult * slowMult;
+        e.z += 5.0 * speedMult * dt;
+        const dx = this.playerX - e.x;
+        e.x += THREE.MathUtils.clamp(dx, -1, 1) * 1.45 * speedMult * dt;
+        e.x = THREE.MathUtils.clamp(e.x, minX, maxX);
+      }
+
+      // Контакт с отрядом игрока
+      if (Math.abs(e.z - this.playerZ) < 1.05 && Math.abs(e.x - this.playerX) < squadRadius) {
+        e.alive = false;
+        this.enemies.splice(i, 1);
+        if (!this._tryArmorBlock({ x: e.x, y: 1.7, z: e.z })) {
+          this.squadCount = Math.max(0, this.squadCount - 1);
+          this.effects.addShake(0.08);
+          this.sound?.playHit?.();
+        }
+        this.effects.spawnBurst({ x: e.x, y: 0.85, z: e.z }, 0xef4444, 7, 5.8);
+
+        if (this.squadCount <= 0) {
+          this._triggerDefeat();
+          return;
+        }
+      } else if (e.z > this.playerZ + 12) {
+        e.alive = false;
+        this.enemies.splice(i, 1);
+      }
+    }
+
+    this._syncEnemyHordeMatrices();
+  }
+
+  _syncEnemyHordeMatrices() {
+    const dummy = this._dummy;
+    const shadowInst = this.enemyShadowInst;
+    const spriteMap = this.enemySpriteInstMap;
+
+    if (!shadowInst || !spriteMap) return;
+
+    let shadowIdx = 0;
+    const counts = { raider: 0, shield: 0, runner: 0 };
+    const zMin = this.playerZ - 100;
+    const zMax = this.playerZ + 16;
+
+    for (let i = 0; i < this.enemies.length && shadowIdx < MAX_ENEMIES; i++) {
+      const e = this.enemies[i];
+      if (!e.alive || e.z < zMin || e.z > zMax) continue;
+
+      const type = spriteMap[e.type] ? e.type : 'raider';
+      const cfg = ENEMY_TYPE_CONFIG[type];
+      const typeIdx = counts[type];
+      if (typeIdx >= MAX_ENEMIES) continue;
+
+      const phase = this.elapsed * cfg.bobSpeed + e.phase;
+      const swing = Math.sin(phase);
+      const bounce = Math.abs(swing) * (type === 'runner' ? 0.17 : type === 'shield' ? 0.10 : 0.14);
+      const isFlash = e.flashTimer > 0;
+
+      // Тень под ногами (масштабируется под архетип)
+      dummy.position.set(e.x, 0.03, e.z);
+      dummy.rotation.set(0, 0, 0);
+      dummy.scale.set(cfg.shadowScale, 1, cfg.shadowScale);
+      dummy.updateMatrix();
+      shadowInst.setMatrixAt(shadowIdx, dummy.matrix);
+      shadowIdx++;
+
+      // 2.5D-спрайт в своём InstancedMesh-пуле
+      const spriteInst = spriteMap[type];
+      dummy.position.set(e.x, cfg.baseY + bounce, e.z);
+      dummy.rotation.set(-0.56, 0, swing * (type === 'shield' ? 0.07 : 0.12));
+      dummy.scale.set(1, 1, 1);
+      dummy.updateMatrix();
+      spriteInst.setMatrixAt(typeIdx, dummy.matrix);
+      spriteInst.setColorAt(typeIdx, isFlash ? this._enemyFlashColor : this._enemyNormalColor);
+      counts[type] = typeIdx + 1;
+    }
+
+    shadowInst.count = shadowIdx;
+    shadowInst.instanceMatrix.needsUpdate = true;
+
+    for (const type of ENEMY_TYPES) {
+      const inst = spriteMap[type];
+      if (!inst) continue;
+      inst.count = counts[type];
+      inst.instanceMatrix.needsUpdate = true;
+      if (inst.instanceColor) inst.instanceColor.needsUpdate = true;
+    }
+  }
+
+  _damageMiniBoss(mb, damage) {
+    if (!mb.alive) return;
+    const finalDmg = damage * (this.bossDamageMult || 1.0);
+    mb.hp = Math.max(0, mb.hp - finalDmg);
+    mb.flashTimer = 0.06;
+    mb.punchScale = 1.06;
+    this._addOverdrive(1);
+    this._setMeshHitFlash(mb.mesh, true);
+    updateBossBar(mb.mesh, mb.hp, mb.maxHp, mb.name, mb.bossSubtitle);
+
+    if (mb.hp <= 0) {
+      mb.alive = false;
+      this.worldGroup.remove(mb.mesh);
+      mb.mesh.userData?.dispose?.();
+      this._registerKill(true);
+
+      const pos = { x: mb.x, y: 1.4, z: mb.z };
+      if (typeof this.effects.spawnExplosion === 'function') {
+        this.effects.spawnExplosion(pos, 1.75, Boolean(this.theme?.isWinter));
+      } else {
+        this.effects.spawnBurst(pos, 0xf97316, 28, 10);
+        this.effects.spawnRing({ x: mb.x, y: 0.2, z: mb.z }, 0xfacc15, 5.0);
+      }
+      // Золотой салют монет
+      this.effects.spawnBurst({ x: mb.x, y: 1.8, z: mb.z }, 0xfacc15, 18, 9.0);
+      const mbBonus = Math.max(1, Math.round(8 * (this.stats.coinMult || 1)));
+      this.effects.spawnFloatingText({ x: mb.x, y: 2.6, z: mb.z }, `+${formatBigNumber(mbBonus)}`, '#facc15');
+      this.effects.addShake(0.32);
+      this._addCoins(8);
+      this.sound?.playExplode?.();
+      this.sound?.playUpgrade?.();
+    }
+  }
+
+  _updateMiniBosses(dt) {
+    for (let i = this.miniBosses.length - 1; i >= 0; i--) {
+      const mb = this.miniBosses[i];
+      if (!mb.alive) {
+        this.miniBosses.splice(i, 1);
+        continue;
+      }
+
+      if (mb.flashTimer > 0) {
+        mb.flashTimer -= dt;
+        if (mb.flashTimer <= 0) {
+          this._setMeshHitFlash(mb.mesh, false);
+        }
+      }
+      if (mb.punchScale > 1.001) {
+        mb.punchScale = THREE.MathUtils.lerp(mb.punchScale, 1, Math.min(1, dt * 15));
+      }
+      mb.mesh.scale.setScalar(mb.baseScale * mb.punchScale);
+
+      const ud = mb.mesh.userData || {};
+      if (ud.is25D && ud.auraRing) {
+        ud.auraRing.scale.setScalar(1 + Math.sin(this.elapsed * 5) * 0.08);
+        ud.auraRing.rotation.z += dt * 1.2;
+      }
+
+      if (mb.frostSlowTimer > 0) {
+        mb.frostSlowTimer = Math.max(0, mb.frostSlowTimer - dt);
+      }
+      if (mb.gravitySlowTimer > 0) {
+        mb.gravitySlowTimer = Math.max(0, mb.gravitySlowTimer - dt);
+      }
+
+      const distZ = this.playerZ - mb.z;
+      if (distZ > -2 && distZ < 44) {
+        const slowMult = mb.gravitySlowTimer > 0 ? 0.55 : mb.frostSlowTimer > 0 ? 0.7 : 1.0;
+        const levelSpeedMult = (this.level?.enemySpeedMult || 1) * slowMult;
+        mb.z += 3.1 * levelSpeedMult * dt;
+        const dx = this.playerX - mb.x;
+        mb.x += THREE.MathUtils.clamp(dx, -1, 1) * 1.15 * levelSpeedMult * dt;
+        mb.x = THREE.MathUtils.clamp(mb.x, -PLAYER_HALF_LIMIT * 0.78, PLAYER_HALF_LIMIT * 0.78);
+
+        if (ud.is25D) {
+          const swing = Math.sin(this.elapsed * 6);
+          const spriteMesh = ud.spriteMesh;
+          if (spriteMesh) {
+            if (ud.baseY === undefined) ud.baseY = spriteMesh.position.y;
+            spriteMesh.position.y = ud.baseY + Math.abs(swing) * 0.18;
+            spriteMesh.rotation.z = swing * 0.06;
+          }
+          mb.mesh.position.set(mb.x, 0, mb.z);
+          mb.mesh.rotation.z = 0;
+        } else {
+          const swing = Math.sin(this.elapsed * 7.5);
+          const stomp = Math.abs(swing) * 0.16;
+          mb.mesh.position.set(mb.x, stomp, mb.z);
+          mb.mesh.rotation.z = swing * 0.05;
+          if (ud.leftLeg && ud.rightLeg) {
+            ud.leftLeg.rotation.x = swing * 0.45;
+            ud.rightLeg.rotation.x = -swing * 0.45;
+          }
+        }
+      }
+
+      if (Math.abs(mb.z - this.playerZ) < 1.8 && Math.abs(mb.x - this.playerX) < mb.radius + 0.8) {
+        mb.contactTimer += dt;
+        if (mb.contactTimer >= 0.22) {
+          mb.contactTimer = 0;
+          if (!this._tryArmorBlock({ x: this.playerX, y: 1.8, z: this.playerZ - 0.5 })) {
+            this.squadCount = Math.max(0, this.squadCount - 1);
+            this.effects.spawnBurst({ x: this.playerX, y: 1.0, z: this.playerZ - 0.5 }, 0xef4444, 8, 6);
+            this.effects.addShake(0.14);
+            this.sound?.playHit?.();
+
+            if (this.squadCount <= 0) {
+              this._triggerDefeat();
+              return;
+            }
+          }
+        }
+      } else if (mb.z > this.playerZ + 12) {
+        mb.alive = false;
+        this.worldGroup.remove(mb.mesh);
+        mb.mesh.userData?.dispose?.();
+        this.miniBosses.splice(i, 1);
+      }
+    }
+  }
+
+  _findAirSupportTarget(maxAhead = 46) {
+    // Приоритет: ближайший мини-босс -> контейнер/препятствие -> плотный враг -> финальный босс
+    let best = null;
+    let bestDist = maxAhead;
+
+    for (const mb of this.miniBosses) {
+      if (!mb.alive) continue;
+      const dz = this.playerZ - mb.z;
+      if (dz > 2 && dz < bestDist) {
+        bestDist = dz;
+        best = { x: mb.x, y: 1.3, z: mb.z };
+      }
+    }
+    if (best) return best;
+
+    for (const obs of this.obstacles) {
+      if (!obs.alive) continue;
+      const dz = this.playerZ - obs.z;
+      if (dz > 2 && dz < bestDist) {
+        bestDist = dz;
+        best = { x: obs.x, y: 1.1, z: obs.z };
+      }
+    }
+    if (best) return best;
+
+    for (const e of this.enemies) {
+      if (!e.alive) continue;
+      const dz = this.playerZ - e.z;
+      if (dz > 2 && dz < bestDist) {
+        bestDist = dz;
+        best = { x: e.x, y: 0.9, z: e.z };
+      }
+    }
+    if (best) return best;
+
+    if (this.boss && this.boss.alive) {
+      const dz = this.playerZ - this.boss.z;
+      if (dz > 2 && dz < maxAhead + 10) {
+        return { x: this.boss.x, y: 1.8, z: this.boss.z };
+      }
+    }
+    return null;
+  }
+
+  _updateHelicopter(dt) {
+    const heli = this.helicopter;
+    if (!heli || !heli.active) return;
+
+    // Вращение главного и хвостового винтов
+    const ud = heli.mesh.userData || {};
+    const mainRotor = ud.mainRotor || ud.topRotor || ud.rotor || ud.propeller;
+    const tailRotor = ud.tailRotor || ud.rearRotor;
+    if (mainRotor) mainRotor.rotation.y += 32 * dt;
+    if (tailRotor) tailRotor.rotation.x += 42 * dt;
+
+    heli.timer -= dt;
+    if (heli.timer <= 0) {
+      heli.departing = true;
+      this.hasHeli = false;
+    }
+
+    if (heli.departing) {
+      heli.y += 8.5 * dt;
+      heli.z -= 26 * dt;
+      heli.x += 4.5 * dt;
+      heli.mesh.position.set(heli.x, heli.y, heli.z);
+      if (ud.is25D) {
+        heli.mesh.rotation.x = 0;
+        heli.mesh.rotation.z = -0.14;
+      } else {
+        heli.mesh.rotation.x = -0.22;
+        heli.mesh.rotation.z = -0.18;
+      }
+      if (heli.y > 26 || heli.z < this.playerZ - 75) {
+        heli.active = false;
+        this.worldGroup.remove(heli.mesh);
+        heli.mesh.userData?.dispose?.();
+        this.helicopter = null;
+      }
+      return;
+    }
+
+    // Полёт прямо над отрядом с живым покачиванием
+    const targetX = this.playerX + Math.sin(this.elapsed * 2.1) * 0.7;
+    const targetY = 5.4 + Math.sin(this.elapsed * 3.4) * 0.26;
+    const targetZ = this.playerZ - 1.4;
+
+    const prevX = heli.x;
+    heli.x = THREE.MathUtils.lerp(heli.x, targetX, Math.min(1, dt * 6.5));
+    heli.y = THREE.MathUtils.lerp(heli.y, targetY, Math.min(1, dt * 4.5));
+    heli.z = THREE.MathUtils.lerp(heli.z, targetZ, Math.min(1, dt * 9.0));
+
+    const hvx = dt > 0 ? (heli.x - prevX) / dt : 0;
+    heli.mesh.position.set(heli.x, heli.y, heli.z);
+    if (ud.is25D) {
+      heli.mesh.rotation.x = 0;
+      heli.mesh.rotation.z = THREE.MathUtils.clamp(-hvx * 0.025, -0.24, 0.24);
+    } else {
+      heli.mesh.rotation.z = THREE.MathUtils.clamp(-hvx * 0.045, -0.24, 0.24);
+      heli.mesh.rotation.x = -0.14 + Math.sin(this.elapsed * 2.8) * 0.04;
+    }
+
+    if (this.state !== 'playing') return;
+
+    // 1. Сдвоенные пулемётные очереди
+    heli.mgTimer -= dt;
+    if (heli.mgTimer <= 0) {
+      heli.mgTimer = 0.11;
+      const target = this._findAirSupportTarget(44);
+      const tx = target ? target.x : heli.x;
+      const ty = target ? target.y : 0.9;
+      const tz = target ? target.z : heli.z - 22;
+
+      const speed = 74;
+      const hangarMult = 1 + (this.stats.hangarBonus || 0);
+      const mgDmg = 2.6 * this._getTotalDamageMult() * hangarMult;
+      const canFlash = typeof this.effects.spawnMuzzleFlash === 'function';
+
+      for (const side of [-0.9, 0.9]) {
+        const sx = heli.x + side;
+        const sy = heli.y - 0.38;
+        const sz = heli.z - 0.95;
+        const dx = tx - sx + (Math.random() - 0.5) * 0.7;
+        const dy = ty - sy;
+        const dz = tz - sz;
+        const dist = Math.max(0.1, Math.hypot(dx, dy, dz));
+        this._spawnBullet(
+          sx,
+          sy,
+          sz,
+          (dx / dist) * speed,
+          (dy / dist) * speed,
+          (dz / dist) * speed,
+          mgDmg,
+          1.25
+        );
+        if (canFlash) {
+          this.effects.spawnMuzzleFlash({ x: sx, y: sy, z: sz - 0.15 }, 0xfef08a);
+        }
+      }
+      this.sound?.playShot?.('minigun');
+    }
+
+    // 2. Мини-ракеты со взрывами
+    heli.rocketTimer -= dt;
+    if (heli.rocketTimer <= 0) {
+      heli.rocketTimer = 1.15;
+      const target = this._findAirSupportTarget(48);
+      if (target) {
+        const side = Math.random() < 0.5 ? -1.05 : 1.05;
+        this._spawnHeliRocket(heli.x + side, heli.y - 0.45, heli.z - 0.6, target.x, target.z);
+      }
+    }
+  }
+
+  _spawnHeliRocket(x, y, z, targetX, targetZ, opts = null) {
+    const geo = new THREE.ConeGeometry(0.16, 0.75, 6);
+    geo.rotateX(-Math.PI / 2);
+    const mat = new THREE.MeshBasicMaterial({
+      color: opts?.colorHex ?? 0xffd166
+    });
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.position.set(x, y, z);
+    this.worldGroup.add(mesh);
+
+    const dx = targetX - x;
+    const dy = 0.6 - y;
+    const dz = targetZ - z;
+    const dist = Math.max(1, Math.hypot(dx, dy, dz));
+    const speed = opts?.speed ?? 42;
+
+    this.heliRockets.push({
+      mesh,
+      x,
+      y,
+      z,
+      vx: (dx / dist) * speed,
+      vy: (dy / dist) * speed,
+      vz: (dz / dist) * speed,
+      smokeTimer: 0,
+      life: 2.0,
+      damage: opts?.damage ?? null,
+      blastRadius: opts?.blastRadius ?? 3.9,
+      explosionScale: opts?.explosionScale ?? 1.2,
+      colorHex: opts?.colorHex ?? 0xf97316
+    });
+  }
+
+  _updateHeliRockets(dt) {
+    for (let i = this.heliRockets.length - 1; i >= 0; i--) {
+      const r = this.heliRockets[i];
+      r.life -= dt;
+      r.x += r.vx * dt;
+      r.y += r.vy * dt;
+      r.z += r.vz * dt;
+      r.mesh.position.set(r.x, r.y, r.z);
+
+      r.smokeTimer += dt;
+      if (r.smokeTimer >= 0.045) {
+        r.smokeTimer = 0;
+        if (typeof this.effects.spawnSmokePuff === 'function') {
+          this.effects.spawnSmokePuff({ x: r.x, y: r.y, z: r.z + 0.3 }, 0xe2e8f0, 0.45);
+        }
+      }
+
+      if (r.y <= 0.65 || r.life <= 0) {
+        this._detonateRocket(r.x, r.z, r);
+        this.worldGroup.remove(r.mesh);
+        r.mesh.geometry.dispose();
+        r.mesh.material.dispose();
+        this.heliRockets.splice(i, 1);
+      }
+    }
+  }
+
+  _detonateRocket(rx, rz, rocket = null) {
+    const blastRadius = rocket?.blastRadius ?? 3.9;
+    const hangarMult = 1 + (this.stats.hangarBonus || 0);
+    const blastDamage = rocket?.damage ?? 44 * this._getTotalDamageMult() * hangarMult;
+    const expScale = rocket?.explosionScale ?? 1.2;
+    const pos = { x: rx, y: 0.7, z: rz };
+
+    if (typeof this.effects.spawnExplosion === 'function') {
+      this.effects.spawnExplosion(pos, expScale, false);
+    } else {
+      this.effects.spawnBurst(pos, rocket?.colorHex ?? 0xf97316, 20, 9);
+      this.effects.spawnRing({ x: rx, y: 0.2, z: rz }, 0xfacc15, 4.0);
+    }
+    this.effects.addShake(0.24);
+    this.sound?.playExplode?.();
+
+    for (const e of this.enemies) {
+      if (!e.alive) continue;
+      if (Math.hypot(e.x - rx, e.z - rz) <= blastRadius) {
+        this._damageEnemy(e, blastDamage);
+      }
+    }
+    for (const mb of this.miniBosses) {
+      if (!mb.alive) continue;
+      if (Math.hypot(mb.x - rx, mb.z - rz) <= blastRadius + 0.8) {
+        this._damageMiniBoss(mb, blastDamage);
+      }
+    }
+    for (const obs of this.obstacles) {
+      if (!obs.alive) continue;
+      if (Math.hypot(obs.x - rx, obs.z - rz) <= blastRadius + 0.5) {
+        this._damageObstacle(obs, blastDamage);
+      }
+    }
+    if (this.boss && this.boss.alive) {
+      if (Math.hypot(this.boss.x - rx, this.boss.z - rz) <= blastRadius + 1.2) {
+        this._damageBoss(blastDamage);
+      }
+    }
+  }
+
+  _triggerBossPhase(boss, phaseNum = 1) {
+    if (!boss || boss.phasesTriggered >= phaseNum) return;
+    const isPhase2 = phaseNum >= 2;
+    boss.phasesTriggered = phaseNum;
+    boss.phaseTriggered = true;
+    boss.phaseFlashTimer = isPhase2 ? 0.52 : 0.42;
+    boss.punchScale = isPhase2 ? 1.16 : 1.12;
+
+    const pos = { x: boss.x, y: 1.6, z: boss.z };
+    const hitMat = boss.mesh?.userData?.hitMat;
+    const type = boss.bossType || 'titan';
+
+    if (type === 'mech') {
+      if (hitMat) hitMat.color.setRGB(isPhase2 ? 2.5 : 2.2, isPhase2 ? 0.95 : 1.15, 0.3);
+      this.effects.spawnRing({ x: boss.x, y: 0.25, z: boss.z }, 0xff6b1a, isPhase2 ? 6.2 : 5.2);
+      this.effects.spawnBurst(pos, 0xff6b1a, isPhase2 ? 32 : 24, isPhase2 ? 10.5 : 9.5);
+      this.callbacks.onBanner?.(
+        isPhase2 ? '🔥 ФАЗА 2: ПИРО-МЕХ — ШТУРМОВОЙ РОЙ!' : '🔥 ПИРО-МЕХ: ПОДКРЕПЛЕНИЕ!',
+        '#ff6b1a'
+      );
+      const runnerCount = isPhase2 ? 12 : 10;
+      const runnerHp = Math.max(3, Math.round(boss.maxHp * (isPhase2 ? 0.015 : 0.012)));
+      this._spawnEnemyCluster(runnerCount, boss.z + 2.2, boss.x, 2.85, 3.0, runnerHp, 'runner');
+    } else if (type === 'general') {
+      if (hitMat) hitMat.color.setRGB(isPhase2 ? 2.4 : 2.1, isPhase2 ? 1.5 : 1.65, 0.35);
+      this.effects.spawnRing({ x: boss.x, y: 0.25, z: boss.z }, 0xfbbf24, isPhase2 ? 6.0 : 5.0);
+      this.effects.spawnBurst(pos, 0xdc2626, isPhase2 ? 28 : 20, isPhase2 ? 10.0 : 8.8);
+      this.callbacks.onBanner?.(
+        isPhase2 ? '🔥 ФАЗА 2: ГЕНЕРАЛ — ГВАРДИЯ ЩИТОВ!' : '🛡️ ГЕНЕРАЛ: ЩИТОВОЙ ЗАСЛОН!',
+        '#fbbf24'
+      );
+      const shieldCount = isPhase2 ? 8 : 6;
+      const shieldHp = Math.max(6, Math.round(boss.maxHp * (isPhase2 ? 0.028 : 0.022)));
+      this._spawnEnemyCluster(shieldCount, boss.z + 2.4, boss.x, 2.6, 1.9, shieldHp, 'shield');
+    } else if (type === 'ice') {
+      if (hitMat) hitMat.color.setRGB(0.55, isPhase2 ? 2.1 : 1.9, 2.6);
+      this.effects.spawnRing({ x: boss.x, y: 0.25, z: boss.z }, 0x38bdf8, isPhase2 ? 6.6 : 5.4);
+      this.effects.spawnBurst(pos, 0x7dd3fc, isPhase2 ? 36 : 28, isPhase2 ? 11.2 : 10.0);
+      this.effects.spawnBurst({ x: boss.x, y: 2.2, z: boss.z + 1.0 }, 0xe0f2fe, isPhase2 ? 26 : 18, 8.8);
+      this.callbacks.onBanner?.(
+        isPhase2 ? '🔥 ФАЗА 2: КОЛОСС — АБСОЛЮТНЫЙ НОЛЬ!' : '❄️ КОЛОСС: ЛЕДЯНОЙ ШКВАЛ!',
+        '#38bdf8'
+      );
+      boss.speedMult = isPhase2 ? 1.52 : 1.32;
+    } else {
+      if (hitMat) hitMat.color.setRGB(isPhase2 ? 2.6 : 2.2, 0.45, 0.45);
+      this.effects.spawnRing({ x: boss.x, y: 0.25, z: boss.z }, 0xef4444, isPhase2 ? 6.4 : 5.2);
+      this.effects.spawnBurst(pos, 0xef4444, isPhase2 ? 34 : 24, isPhase2 ? 10.8 : 9.5);
+      this.callbacks.onBanner?.(
+        isPhase2 ? '🔥 ФАЗА 2: ТИТАН — ЯРОСТЬ БЕРСЕРКА!' : '⚡ ТИТАН В ЯРОСТИ!',
+        '#ef4444'
+      );
+      boss.speedMult = isPhase2 ? 1.50 : 1.3;
+    }
+
+    this.effects.addShake(isPhase2 ? 0.34 : 0.24);
+    this.sound?.playGateFlip?.();
+  }
+
+  _damageBoss(damage) {
+    if (!this.boss || !this.boss.alive) return;
+    const finalDmg = damage * (this.bossDamageMult || 1.0);
+    if (this.raidMode || this.boss.isRaidBoss) {
+      this.raidTotalDamage += finalDmg;
+      this.boss.hp = Math.max(1, this.boss.hp - finalDmg);
+      this.boss.flashTimer = 0.055;
+      this.boss.punchScale = 1.04;
+      this._addOverdrive(1.2);
+      if (this.boss.phaseFlashTimer <= 0) {
+        this._setMeshHitFlash(this.boss.mesh, true);
+      }
+      updateBossBar(
+        this.boss.mesh,
+        this.boss.hp,
+        this.boss.maxHp,
+        this.boss.name,
+        `УРОН: ${formatBigNumber(Math.round(this.raidTotalDamage))}`
+      );
+      return;
+    }
+
+    this.boss.hp = Math.max(0, this.boss.hp - finalDmg);
+    this.boss.flashTimer = 0.055;
+    this.boss.punchScale = 1.045;
+    this._addOverdrive(1);
+    if (this.boss.phaseFlashTimer <= 0) {
+      this._setMeshHitFlash(this.boss.mesh, true);
+    }
+    updateBossBar(this.boss.mesh, this.boss.hp, this.boss.maxHp, this.boss.name, this.boss.bossSubtitle);
+
+    if (this.boss.hp <= 0) {
+      this._triggerVictory();
+      return;
+    }
+
+    const hpRatio = this.boss.hp / Math.max(1, this.boss.maxHp);
+    if (this.boss.maxPhases >= 2) {
+      if (this.boss.phasesTriggered < 1 && hpRatio <= 0.66) {
+        this._triggerBossPhase(this.boss, 1);
+      }
+      if (this.boss.phasesTriggered < 2 && hpRatio <= 0.33) {
+        this._triggerBossPhase(this.boss, 2);
+      }
+    } else if (this.boss.phasesTriggered < 1 && hpRatio <= 0.5) {
+      this._triggerBossPhase(this.boss, 1);
+    }
+  }
+
+  _updateBoss(dt) {
+    const boss = this.boss;
+    if (!boss || !boss.alive) return;
+
+    if (boss.frostSlowTimer > 0) {
+      boss.frostSlowTimer = Math.max(0, boss.frostSlowTimer - dt);
+    }
+    if (boss.gravitySlowTimer > 0) {
+      boss.gravitySlowTimer = Math.max(0, boss.gravitySlowTimer - dt);
+    }
+    const frostMult = boss.gravitySlowTimer > 0 ? 0.55 : boss.frostSlowTimer > 0 ? 0.7 : 1.0;
+
+    if (boss.phaseFlashTimer > 0) {
+      boss.phaseFlashTimer -= dt;
+      if (boss.phaseFlashTimer <= 0) {
+        this._setMeshHitFlash(boss.mesh, false);
+      }
+    } else if (boss.flashTimer > 0) {
+      boss.flashTimer -= dt;
+      if (boss.flashTimer <= 0) {
+        this._setMeshHitFlash(boss.mesh, false);
+      }
+    }
+    const baseScale = boss.baseScale || 1.0;
+    if (boss.punchScale > 1.001) {
+      boss.punchScale = THREE.MathUtils.lerp(boss.punchScale, 1, Math.min(1, dt * 16));
+    }
+    boss.mesh.scale.setScalar(baseScale * boss.punchScale);
+
+    const ud = boss.mesh.userData || {};
+    if (ud.is25D && ud.auraRing) {
+      const pulseSpeed = boss.phasesTriggered >= 2 ? 11.0 : boss.phaseTriggered ? 8.5 : 5;
+      ud.auraRing.scale.setScalar(1 + Math.sin(this.elapsed * pulseSpeed) * 0.09);
+      ud.auraRing.rotation.z += dt * (boss.phasesTriggered >= 2 ? 2.8 : boss.phaseTriggered ? 2.0 : 1.2);
+    }
+
+    // Рейд-босс Левиафан держится на боевой дистанции (~16–18 ед. впереди) и никогда не ваншотит отряд
+    if (boss.isRaidBoss) {
+      boss.z = this.playerZ - 17 + Math.sin(this.elapsed * 0.85) * 1.0;
+      const targetX = Math.sin(this.elapsed * 0.65 * frostMult) * (PLAYER_HALF_LIMIT * 0.58);
+      boss.x = THREE.MathUtils.lerp(boss.x, targetX, Math.min(1, dt * 3.0 * frostMult));
+      if (ud.is25D) {
+        const swing = Math.sin(this.elapsed * 5.2);
+        const spriteMesh = ud.spriteMesh;
+        if (spriteMesh) {
+          if (ud.baseY === undefined) ud.baseY = spriteMesh.position.y;
+          spriteMesh.position.y = ud.baseY + Math.abs(swing) * 0.22;
+          spriteMesh.rotation.z = swing * 0.05;
+        }
+        boss.mesh.position.set(boss.x, 0, boss.z);
+        boss.mesh.rotation.z = 0;
+      } else {
+        boss.mesh.position.set(boss.x, Math.abs(Math.sin(this.elapsed * 5.2)) * 0.2, boss.z);
+      }
+      return;
+    }
+
+    const distZ = this.playerZ - boss.z;
+    if (distZ < 26) {
+      const levelSpeedMult = (this.level?.enemySpeedMult || 1) * frostMult;
+      const moveSpeed = (boss.baseSpeed || 2.6) * (boss.speedMult || 1.0) * levelSpeedMult;
+      if (distZ > 1.8) {
+        boss.z += moveSpeed * dt;
+      }
+      const dx = this.playerX - boss.x;
+      boss.x += THREE.MathUtils.clamp(dx, -1, 1) * 1.4 * (boss.speedMult || 1.0) * levelSpeedMult * dt;
+      boss.x = THREE.MathUtils.clamp(boss.x, -PLAYER_HALF_LIMIT * 0.65, PLAYER_HALF_LIMIT * 0.65);
+
+      if (ud.is25D) {
+        const swing = Math.sin(this.elapsed * 6);
+        const spriteMesh = ud.spriteMesh;
+        if (spriteMesh) {
+          if (ud.baseY === undefined) ud.baseY = spriteMesh.position.y;
+          spriteMesh.position.y = ud.baseY + Math.abs(swing) * 0.18;
+          spriteMesh.rotation.z = swing * 0.06;
+        }
+        boss.mesh.position.set(boss.x, 0, boss.z);
+        boss.mesh.rotation.z = 0;
+      } else {
+        const stomp = Math.abs(Math.sin(this.elapsed * 6.5)) * 0.18;
+        boss.mesh.position.set(boss.x, stomp, boss.z);
+        boss.mesh.rotation.z = Math.sin(this.elapsed * 6.5) * 0.05;
+      }
+    }
+
+    if (Math.abs(boss.z - this.playerZ) < 2.25) {
+      this.bossContactTimer += dt;
+      if (this.bossContactTimer >= 0.14) {
+        this.bossContactTimer = 0;
+        if (!this._tryArmorBlock({ x: this.playerX, y: 1.8, z: this.playerZ - 0.5 })) {
+          this.squadCount = Math.max(0, this.squadCount - 1);
+          this.effects.spawnBurst({ x: this.playerX, y: 1.0, z: this.playerZ - 0.5 }, 0xef4444, 8, 6);
+          this.effects.addShake(0.14);
+          this.sound?.playHit?.();
+
+          if (this.squadCount <= 0) {
+            this._triggerDefeat();
+          }
+        }
+      }
+    }
+  }
+
+  spawnBiplaneStrike() {
+    const mesh = createBiplaneMesh();
+    const startZ = this.playerZ + 14;
+    const endZ = this.playerZ - 78;
+    const startX = -5.8;
+    const endX = 5.8;
+
+    mesh.position.set(startX, 6.2, startZ);
+    mesh.rotation.y = -Math.atan2(endX - startX, -(endZ - startZ));
+    mesh.rotation.z = -0.24;
+    this.worldGroup.add(mesh);
+
+    const dropZs = [
+      this.playerZ - 14,
+      this.playerZ - 24,
+      this.playerZ - 34,
+      this.playerZ - 44
+    ];
+
+    this.biplanes.push({
+      mesh,
+      startX,
+      endX,
+      startZ,
+      endZ,
+      y: 6.2,
+      t: 0,
+      duration: 2.35,
+      dropZs,
+      droppedIndex: 0,
+      smokeTimer: 0
+    });
+
+    this.sound?.playBiplane?.();
+  }
+
+  _spawnBomb(x, y, z, targetX, targetZ) {
+    const geo = new THREE.SphereGeometry(0.32, 8, 8);
+    const mat = new THREE.MeshStandardMaterial({
+      color: 0x1e293b,
+      emissive: 0xf97316,
+      emissiveIntensity: 0.45,
+      roughness: 0.4
+    });
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.position.set(x, y, z);
+    this.worldGroup.add(mesh);
+
+    const fallTime = 0.52;
+    this.bombs.push({
+      mesh,
+      x,
+      y,
+      z,
+      vx: (targetX - x) / fallTime,
+      vz: (targetZ - z) / fallTime,
+      vy: -2.0
+    });
+  }
+
+  _updateBiplanesAndBombs(dt) {
+    for (let i = this.biplanes.length - 1; i >= 0; i--) {
+      const bp = this.biplanes[i];
+      bp.t += dt / bp.duration;
+
+      if (bp.t >= 1) {
+        this.worldGroup.remove(bp.mesh);
+        this.biplanes.splice(i, 1);
+        continue;
+      }
+
+      const x = THREE.MathUtils.lerp(bp.startX, bp.endX, bp.t);
+      const z = THREE.MathUtils.lerp(bp.startZ, bp.endZ, bp.t);
+      bp.mesh.position.set(x, bp.y + Math.sin(bp.t * Math.PI * 2) * 0.25, z);
+
+      const prop = bp.mesh.userData?.propeller;
+      if (prop) {
+        prop.rotation.z += 38 * dt;
+      }
+
+      bp.smokeTimer = (bp.smokeTimer || 0) + dt;
+      if (bp.smokeTimer >= 0.07) {
+        bp.smokeTimer = 0;
+        if (typeof this.effects.spawnSmokePuff === 'function') {
+          this.effects.spawnSmokePuff(
+            { x, y: bp.mesh.position.y - 0.1, z: z + 1.4 },
+            0xf8fafc,
+            0.65
+          );
+        }
+      }
+
+      while (bp.droppedIndex < bp.dropZs.length && z <= bp.dropZs[bp.droppedIndex] + 4) {
+        const dropZ = bp.dropZs[bp.droppedIndex];
+        bp.droppedIndex++;
+        const target = this._findBombTarget(dropZ);
+        this._spawnBomb(x, bp.y - 0.5, z, target.x, target.z);
+      }
+    }
+
+    for (let i = this.bombs.length - 1; i >= 0; i--) {
+      const bomb = this.bombs[i];
+      bomb.vy -= 26 * dt;
+      bomb.x += bomb.vx * dt;
+      bomb.y += bomb.vy * dt;
+      bomb.z += bomb.vz * dt;
+      bomb.mesh.position.set(bomb.x, bomb.y, bomb.z);
+
+      if (bomb.y <= 0.3) {
+        this._detonateBomb(bomb.x, bomb.z);
+        this.worldGroup.remove(bomb.mesh);
+        bomb.mesh.geometry.dispose();
+        bomb.mesh.material.dispose();
+        this.bombs.splice(i, 1);
+      }
+    }
+  }
+
+  _findBombTarget(approxZ) {
+    let best = null;
+    let bestDist = 14;
+
+    for (const mb of this.miniBosses) {
+      if (!mb.alive) continue;
+      const d = Math.abs(mb.z - approxZ);
+      if (d < bestDist) {
+        bestDist = d;
+        best = { x: mb.x, z: mb.z };
+      }
+    }
+    if (!best) {
+      for (const e of this.enemies) {
+        if (!e.alive) continue;
+        const d = Math.abs(e.z - approxZ);
+        if (d < bestDist) {
+          bestDist = d;
+          best = { x: e.x, z: e.z };
+        }
+      }
+    }
+    if (!best) {
+      for (const obs of this.obstacles) {
+        if (!obs.alive) continue;
+        const d = Math.abs(obs.z - approxZ);
+        if (d < bestDist) {
+          bestDist = d;
+          best = { x: obs.x, z: obs.z };
+        }
+      }
+    }
+    if (!best && this.boss && this.boss.alive && Math.abs(this.boss.z - approxZ) < 16) {
+      best = { x: this.boss.x, z: this.boss.z };
+    }
+    return best || { x: (Math.random() - 0.5) * 4.5, z: approxZ };
+  }
+
+  _detonateBomb(bx, bz) {
+    const blastRadius = 5.2;
+    const hangarMult = 1 + (this.stats.hangarBonus || 0);
+    const blastDamage = 65 * this._getTotalDamageMult() * hangarMult;
+    const pos = { x: bx, y: 0.7, z: bz };
+
+    if (typeof this.effects.spawnExplosion === 'function') {
+      this.effects.spawnExplosion(pos, 1.55, false);
+    } else {
+      this.effects.spawnBurst(pos, 0xf97316, 26, 10);
+      this.effects.spawnRing({ x: bx, y: 0.2, z: bz }, 0xfacc15, 5.2);
+    }
+    this.effects.addShake(0.36);
+    this.sound?.playExplode?.();
+
+    for (const e of this.enemies) {
+      if (!e.alive) continue;
+      if (Math.hypot(e.x - bx, e.z - bz) <= blastRadius) {
+        this._damageEnemy(e, blastDamage);
+      }
+    }
+
+    for (const mb of this.miniBosses) {
+      if (!mb.alive) continue;
+      if (Math.hypot(mb.x - bx, mb.z - bz) <= blastRadius + 0.8) {
+        this._damageMiniBoss(mb, blastDamage);
+      }
+    }
+
+    for (const obs of this.obstacles) {
+      if (!obs.alive) continue;
+      if (Math.hypot(obs.x - bx, obs.z - bz) <= blastRadius) {
+        this._damageObstacle(obs, blastDamage);
+      }
+    }
+
+    if (this.boss && this.boss.alive) {
+      if (Math.hypot(this.boss.x - bx, this.boss.z - bz) <= blastRadius + 1.2) {
+        this._damageBoss(blastDamage);
+      }
+    }
+  }
+
+  _buildRunReport(coinsOverride) {
+    return {
+      level: this.level?.id || 1,
+      coinsEarned: coinsOverride ?? this.coinsEarned,
+      squadLeft: this.squadCount,
+      squadCount: this.squadCount,
+      endSquad: this.squadCount,
+      kills: this.runStats.kills,
+      bossKills: this.runStats.bossKills,
+      gatesPassed: this.runStats.gatesPassed,
+      containersBroken: this.runStats.containersBroken,
+      maxSquad: Math.max(this.runStats.maxSquad, this.squadCount),
+      maxCombo: this.maxCombo,
+      comboCount: this.comboCount,
+      playTimeSec: Math.round(this.runStats.playTimeSec)
+    };
+  }
+
+  _triggerVictory() {
+    if (this.state !== 'playing') return;
+    this.state = 'victory';
+    this._registerKill(true);
+
+    const bx = this.boss ? this.boss.x : 0;
+    const bz = this.boss ? this.boss.z : this.playerZ - 10;
+
+    if (this.boss) {
+      this.boss.alive = false;
+      this.worldGroup.remove(this.boss.mesh);
+      this.boss.mesh.userData?.dispose?.();
+    }
+
+    const bossPos = { x: bx, y: 1.8, z: bz };
+    if (typeof this.effects.spawnExplosion === 'function') {
+      this.effects.spawnExplosion(bossPos, 2.2, Boolean(this.theme?.isWinter));
+    } else {
+      this.effects.spawnBurst(bossPos, 0xf97316, 32, 11);
+      this.effects.spawnRing({ x: bx, y: 0.3, z: bz }, 0xfacc15, 6.0);
+    }
+    this.effects.addShake(0.45);
+    this.sound?.playExplode?.();
+
+    this.pendingExplosions.push(
+      { delay: 0.16, pos: { x: bx - 1.4, y: 2.2, z: bz + 0.6 }, color: 0xfacc15 },
+      { delay: 0.34, pos: { x: bx + 1.5, y: 1.6, z: bz - 0.5 }, color: 0x38bdf8 },
+      { delay: 0.52, pos: { x: bx, y: 2.8, z: bz }, color: 0xf97316 }
+    );
+
+    this._addCoins(this.level?.rewardCoins || 120);
+    this.sound?.playVictory?.();
+    this._emitHud(true);
+
+    const runReport = this._buildRunReport(this.coinsEarned);
+    this.callbacks.onVictory?.(runReport);
+  }
+
+  _triggerRaidComplete() {
+    if (this.state !== 'playing') return;
+    this.state = 'victory';
+
+    this.effects.spawnRing({ x: this.playerX, y: 0.25, z: this.playerZ }, 0x38bdf8, 5.2);
+    this.sound?.playVictory?.();
+    this._emitHud(true);
+
+    const payload = {
+      totalDamage: Math.round(this.raidTotalDamage),
+      maxCombo: this.maxCombo,
+      maxSquad: Math.max(this.maxSquad, this.runStats.maxSquad, this.squadCount)
+    };
+    this.callbacks.onRaidComplete?.(payload);
+  }
+
+  _triggerDefeat() {
+    if (this.state !== 'playing') return;
+    if (this.raidMode) {
+      this.squadCount = 0;
+      this._syncSquadVisuals();
+      this._updateSquadBadge(true);
+      this._triggerRaidComplete();
+      return;
+    }
+    this.state = 'defeat';
+    this.squadCount = 0;
+    this._syncSquadVisuals();
+    this._updateSquadBadge(true);
+
+    this.effects.spawnBurst({ x: this.playerX, y: 0.9, z: this.playerZ }, 0xef4444, 24, 8);
+    this.effects.addShake(0.35);
+    this.sound?.playDefeat?.();
+    this._emitHud(true);
+
+    const runReport = this._buildRunReport(Math.floor(this.coinsEarned * 0.4));
+    this.callbacks.onDefeat?.(runReport);
+  }
+
+  _updateSnow(dt) {
+    if (!this.snowPoints.visible) return;
+    this.snowPoints.position.set(0, 0, this.playerZ - 16);
+    const attr = this.snowPoints.geometry.getAttribute('position');
+    const arr = attr.array;
+    for (let i = 0; i < arr.length; i += 3) {
+      arr[i] += Math.sin(this.elapsed + i) * 0.6 * dt;
+      arr[i + 1] -= 3.6 * dt;
+      if (arr[i + 1] < 0) {
+        arr[i + 1] = 14;
+      }
+    }
+    attr.needsUpdate = true;
+  }
+
+  _updateLighting() {
+    this.sunLight.position.set(16, 28, this.playerZ + 16);
+    this.sunLight.target.position.set(0, 0, this.playerZ - 12);
+    this.sunLight.target.updateMatrixWorld();
+
+    if (this.rimLight) {
+      this.rimLight.position.set(-12, 16, this.playerZ - 22);
+      this.rimLight.target.position.set(0, 1.0, this.playerZ);
+      this.rimLight.target.updateMatrixWorld();
+    }
+  }
+
+  _updateCamera() {
+    const shake = this.effects.getShakeOffset() || { x: 0, y: 0 };
+    // Камера-диорама как на референсе: высокая крутая перспектива над мостом и ордой
+    this.camera.position.set(
+      this.playerX * 0.16 + (shake.x || 0),
+      18.5 + (shake.y || 0),
+      this.playerZ + 15.2
+    );
+    this.camera.lookAt(this.playerX * 0.12, 0.6, this.playerZ - 8.5);
+    if (this.skyDome) {
+      this.skyDome.position.copy(this.camera.position);
+    }
+  }
+
+  _emitHud(force = false) {
+    const hudCb = this.callbacks.onHudUpdate || this.callbacks.onHud;
+    if (!hudCb) return;
+    const totalLen = Math.max(1, this.level?.length || 285);
+    const progress = this.raidMode
+      ? THREE.MathUtils.clamp(1 - this.raidTimeLeft / 45, 0, 1)
+      : THREE.MathUtils.clamp(-this.playerZ / totalLen, 0, 1);
+    const weapon = WEAPONS[this.weaponId] || WEAPONS.pistol;
+
+    const weaponPowerMap = {
+      pistol: 10,
+      smg: 16,
+      shotgun: 22,
+      minigun: 32,
+      laser: 48
+    };
+    const wPower = weaponPowerMap[weapon.id] || 10;
+    const power = Math.round(
+      this.squadCount * wPower * this._getTotalDamageMult() * this.stats.fireRateMult +
+        (this.hasMoto ? 150 : 0) +
+        (this.hasHeli ? 420 : 0)
+    );
+
+    hudCb({
+      level: this.level?.id || 1,
+      levelName: this.level?.name || '',
+      squad: this.squadCount,
+      squadCount: this.squadCount,
+      coins: this.coinsEarned,
+      progress,
+      weaponId: weapon.id,
+      weaponName: weapon.name,
+      hasMoto: this.hasMoto,
+      hasHeli: this.hasHeli,
+      power,
+      overdriveCharge: Math.round(this.overdriveCharge),
+      overdriveActive: this.overdriveTimer > 0,
+      combo: this.comboCount,
+      bossHp: this.boss && this.boss.alive ? Math.ceil(this.boss.hp) : 0,
+      bossMaxHp: this.boss ? this.boss.maxHp : 0,
+      bossName: this.boss ? this.boss.name : '',
+      raidMode: Boolean(this.raidMode),
+      raidTimeLeft: this.raidMode ? Math.max(0, Number(this.raidTimeLeft.toFixed(1))) : 0,
+      raidTotalDamage: this.raidMode ? Math.round(this.raidTotalDamage) : 0,
+      force
+    });
+  }
+
+  destroy() {
+    this.destroyed = true;
+    if (this.rafId !== null) {
+      cancelAnimationFrame(this.rafId);
+      this.rafId = null;
+    }
+
+    if (this._orientTimerId) {
+      clearTimeout(this._orientTimerId);
+      this._orientTimerId = null;
+    }
+
+    this.canvas.removeEventListener('pointerdown', this._onPointerDown);
+    this.canvas.removeEventListener('pointermove', this._onPointerMove);
+    this.canvas.removeEventListener('pointerup', this._onPointerUp);
+    this.canvas.removeEventListener('pointercancel', this._onPointerUp);
+    this.canvas.removeEventListener('lostpointercapture', this._onPointerUp);
+    this.canvas.removeEventListener('touchmove', this._onTouchMove);
+    window.removeEventListener('keydown', this._onKeyDown);
+    window.removeEventListener('keyup', this._onKeyUp);
+    window.removeEventListener('blur', this._onBlur);
+    window.removeEventListener('resize', this._onResize);
+    window.removeEventListener('orientationchange', this._onOrientationChange);
+
+    this._resetEntities();
+    this._badgeTexture?.dispose();
+    this.squadBadge?.material?.dispose();
+    this.bulletsMesh?.geometry?.dispose();
+    this.bulletMaterial?.dispose();
+    this.enemyShadowInst?.geometry?.dispose();
+    this.enemyShadowInst?.material?.dispose();
+    if (this.enemySpriteInstMap) {
+      for (const type of ENEMY_TYPES) {
+        const inst = this.enemySpriteInstMap[type];
+        inst?.geometry?.dispose();
+        inst?.material?.dispose();
+      }
+    }
+    if (this.oceanMesh) {
+      this.scene.remove(this.oceanMesh);
+      this.oceanMesh.geometry?.dispose();
+      this.oceanMesh.material?.dispose();
+      this.oceanMesh = null;
+    }
+    this.snowPoints?.geometry?.dispose();
+    this.snowPoints?.material?.dispose();
+    this.skyDome?.geometry?.dispose();
+    this.skyDome?.material?.dispose();
+    this.bloomPass?.dispose?.();
+    this.composer?.dispose?.();
+    this._bridgeParapetMat?.dispose?.();
+    this._bridgeCapMat?.dispose?.();
+    this._envRT?.dispose?.();
+    this._pmremGenerator?.dispose?.();
+    this.renderer?.dispose();
+  }
+}

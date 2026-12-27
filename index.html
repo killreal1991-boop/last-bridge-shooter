@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="ru">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#070d19" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <title>Last Bridge: Squad Shooter</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600;700;800;900&family=Russo+One&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="/src/styles.css" />
+  </head>
+  <body>
+    <div id="app-shell">
+      <div id="game-frame">
+        <canvas id="game-canvas"></canvas>
+        <div id="ui-layer"></div>
+
+        <!-- Рекламный оверлей (SDK-заглушка AdMob / Yandex) -->
+        <div id="ad-overlay" class="ad-overlay hidden" role="dialog" aria-modal="true" aria-label="Рекламная пауза">
+          <div class="ad-card">
+            <div class="ad-top-row">
+              <span class="ad-badge" id="ad-badge">РЕКЛАМНАЯ ПАУЗА · SDK-ЗАГЛУШКА (AdMob / Yandex)</span>
+              <span class="ad-countdown" id="ad-countdown">3</span>
+            </div>
+            <div class="ad-body">
+              <div class="ad-title" id="ad-title">РЕКЛАМНАЯ ПАУЗА</div>
+              <div class="ad-subtitle" id="ad-subtitle">Симуляция рекламного ролика (режим превью)</div>
+            </div>
+            <div class="ad-progress-track">
+              <div class="ad-progress-fill" id="ad-progress-fill" style="width: 0%"></div>
+            </div>
+            <div class="ad-actions">
+              <button type="button" class="cta-btn cta-emerald ad-continue-btn" id="ad-continue-btn" disabled>
+                <span id="ad-continue-text">ПОДОЖДИТЕ 3с...</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

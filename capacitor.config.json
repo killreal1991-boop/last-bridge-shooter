@@ -1,0 +1,8 @@
+{
+  "appId": "com.lastbridge.shooter",
+  "appName": "Last Bridge: Squad Shooter",
+  "webDir": "dist",
+  "server": {
+    "androidScheme": "https"
+  }
+}
