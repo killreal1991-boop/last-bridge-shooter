@@ -15,7 +15,13 @@ import {
   loadSave
 } from './config.js';
 import { getLevelConfig } from './levels.js';
-import { HERO_DEFS, formatBigNumber, getFullPlayerStats, getSelectedPerk } from './meta.js';
+import {
+  HERO_DEFS,
+  formatBigNumber,
+  getAdaptiveChallengeProfile,
+  getFullPlayerStats,
+  getSelectedPerk
+} from './meta.js';
 import {
   createBridgeSegment,
   createSoldierMesh,
@@ -260,6 +266,10 @@ export class GameEngine {
     };
     this.selectedPerk = { id: 'none' };
     this.bossDamageMult = 1.0;
+    this.save = null;
+    this.challengeProfile = null;
+    this._heroShotCycle = [];
+    this._heroShotCursor = 0;
 
     this.activeHero = 'vector';
     this.heroSquadDefs = [];
@@ -1561,6 +1571,10 @@ export class GameEngine {
       !hasStatsFields &&
       ('damageLevel' in playerStats || 'startSquadLevel' in playerStats);
 
+    this.save = hasSaveFields ? playerStats : savedState;
+    this.challengeProfile = getAdaptiveChallengeProfile(this.save, cfg.id ?? levelNumber);
+    this._rebuildHeroShotCycle();
+
     const mergedStats = hasStatsFields
       ? { ...computedFromSave, ...playerStats }
       : hasSaveFields
@@ -1704,6 +1718,10 @@ export class GameEngine {
         : typeof loadSave === 'function'
           ? loadSave()
           : {};
+    this.save = savedState;
+    const raidLevelId = Math.max(1, this.save?.maxLevel || this.save?.level || 1);
+    this.challengeProfile = getAdaptiveChallengeProfile(this.save, raidLevelId);
+    this._rebuildHeroShotCycle();
     const computed = getFullPlayerStats(savedState);
     const resolvedSquadDefs = this._resolveHeroSquadDefs(computed);
     const resolvedHero = resolvedSquadDefs[0]?.id || 'vector';
@@ -1855,6 +1873,53 @@ export class GameEngine {
     this.bulletMaterial.color.setHex(0xffffff);
   }
 
+  _rebuildHeroShotCycle() {
+    const rawPalette = this.challengeProfile?.heroBulletPalette;
+    const palette =
+      Array.isArray(rawPalette) && rawPalette.length > 0
+        ? rawPalette.map((entry) => ({
+            heroId: entry.heroId || 'vector',
+            rarity: Number.isFinite(entry.rarity) ? entry.rarity : 0,
+            colorHex: this._parseColorHex(entry.colorHex, 0x38bdf8),
+            cssColor: entry.cssColor || '#38bdf8'
+          }))
+        : [{ heroId: 'vector', rarity: 0, colorHex: 0x38bdf8, cssColor: '#38bdf8' }];
+
+    if (palette.length === 1) {
+      this._heroShotCycle = palette;
+      this._heroShotCursor = 0;
+      return;
+    }
+
+    const sorted = [...palette].sort((a, b) => b.rarity - a.rarity);
+    const maxRarity = sorted[0].rarity;
+    const topEntries = sorted.filter((e) => e.rarity === maxRarity);
+    const otherEntries = sorted.filter((e) => e.rarity < maxRarity);
+
+    if (otherEntries.length === 0) {
+      this._heroShotCycle = topEntries;
+      this._heroShotCursor = 0;
+      return;
+    }
+
+    // 70% выстрелов от героев высшей редкости + 30% от остальных героев в отряде
+    const pattern = [1, 1, 0, 1, 1, 0, 1, 1, 0, 1];
+    const cycle = [];
+    let topIdx = 0;
+    let otherIdx = 0;
+    for (let i = 0; i < pattern.length; i++) {
+      if (pattern[i] === 1) {
+        cycle.push(topEntries[topIdx % topEntries.length]);
+        topIdx++;
+      } else {
+        cycle.push(otherEntries[otherIdx % otherEntries.length]);
+        otherIdx++;
+      }
+    }
+    this._heroShotCycle = cycle;
+    this._heroShotCursor = 0;
+  }
+
   _getTotalDamageMult() {
     // stats.damageMult из getFullPlayerStats уже включает damageLevel, rankDamageBonus и tierDamageBonus
     return this.stats.damageMult || 1;
@@ -1970,17 +2035,23 @@ export class GameEngine {
   }
 
   _grantHelicopter(spawnX, spawnZ) {
+    const tier = this.challengeProfile?.heliTier ?? 0;
+    const tierRingColor = tier >= 2 ? 0xfbbf24 : tier === 1 ? 0xf97316 : 0x38bdf8;
     const heliDuration = HELI_DURATION * (1 + (this.stats.hangarBonus || 0) * 0.35);
     if (this.helicopter && this.helicopter.active) {
       this.helicopter.timer = heliDuration;
       this.helicopter.departing = false;
       this.hasHeli = true;
-      this.effects.spawnRing({ x: this.helicopter.x, y: 1.5, z: this.helicopter.z }, 0xfacc15, 3.8);
+      this.effects.spawnRing(
+        { x: this.helicopter.x, y: 1.5, z: this.helicopter.z },
+        tierRingColor,
+        3.8
+      );
       this.sound?.playUpgrade?.();
       return;
     }
 
-    const mesh = createHelicopterMesh();
+    const mesh = createHelicopterMesh(tier);
     const startX = Number.isFinite(spawnX) ? spawnX : this.playerX;
     const startZ = Number.isFinite(spawnZ) ? spawnZ : this.playerZ - 2;
     mesh.position.set(startX, 2.2, startZ);
@@ -1988,6 +2059,7 @@ export class GameEngine {
 
     this.helicopter = {
       mesh,
+      tier,
       active: true,
       departing: false,
       x: startX,
@@ -2000,7 +2072,7 @@ export class GameEngine {
     };
     this.hasHeli = true;
 
-    this.effects.spawnRing({ x: startX, y: 0.4, z: startZ }, 0xfacc15, 4.0);
+    this.effects.spawnRing({ x: startX, y: 0.4, z: startZ }, tierRingColor, 4.0);
     this.sound?.playUpgrade?.();
     this.sound?.playBiplane?.();
   }
@@ -2086,6 +2158,11 @@ export class GameEngine {
 
   _spawnLevelShots(shots) {
     const halfLane = BRIDGE_WIDTH / 4;
+    const cp = this.challengeProfile || { hpMult: 1, bossHpMult: 1, hordeCountMult: 1 };
+    const enemyHpMult = Math.max(1, Number.isFinite(cp.hpMult) ? cp.hpMult : 1);
+    const bossHpMult = Math.max(1, Number.isFinite(cp.bossHpMult) ? cp.bossHpMult : 1);
+    const hordeCountMult = Math.max(1, Number.isFinite(cp.hordeCountMult) ? cp.hordeCountMult : 1);
+    const hazardHpMult = Math.sqrt(enemyHpMult);
 
     for (const shot of shots) {
       if (shot.type === 'gate_cascade') {
@@ -2185,9 +2262,11 @@ export class GameEngine {
           let mesh = null;
           let destructible = false;
           let radius = 1.05;
+          let scaledHp = 0;
 
           if (kind === 'explosive_barrel') {
-            mesh = createExplosiveBarrelMesh(item.hp || 40);
+            scaledHp = Math.max(1, Math.round((item.hp || 40) * hazardHpMult));
+            mesh = createExplosiveBarrelMesh(scaledHp);
             destructible = true;
             radius = 1.05;
           } else if (kind === 'road_crack') {
@@ -2195,11 +2274,13 @@ export class GameEngine {
           } else if (kind === 'barricade') {
             mesh = createBarricadeMesh(biomeId, item.width || 2.4);
           } else if (kind === 'enemy_turret') {
-            mesh = createEnemyTurretMesh(item.hp || 80);
+            scaledHp = Math.max(1, Math.round((item.hp || 80) * hazardHpMult));
+            mesh = createEnemyTurretMesh(scaledHp);
             destructible = true;
             radius = 1.25;
           } else if (kind === 'rolling_barrel') {
-            mesh = createRollingBarrelMesh(item.hp || 50);
+            scaledHp = Math.max(1, Math.round((item.hp || 50) * hazardHpMult));
+            mesh = createRollingBarrelMesh(scaledHp);
             destructible = true;
             radius = 1.05;
           } else if (kind === 'drone_pickup') {
@@ -2215,8 +2296,8 @@ export class GameEngine {
             kind,
             x: item.x || 0,
             z: shot.z,
-            hp: item.hp || 0,
-            maxHp: item.hp || 0,
+            hp: scaledHp,
+            maxHp: scaledHp,
             destructible,
             radius,
             width: item.width || (kind === 'barricade' ? 2.4 : 2.5),
@@ -2244,7 +2325,8 @@ export class GameEngine {
               : shot.side === 'left'
                 ? -halfLane * 0.9
                 : 0;
-        const bossHp = shot.bossHp ?? shot.hp ?? 200;
+        const rawBossHp = shot.bossHp ?? shot.hp ?? 200;
+        const bossHp = Math.max(1, Math.round(rawBossHp * enemyHpMult * 1.1));
         const bossName = shot.bossName || shot.name || 'МИНИ-БОСС';
         const bossType = shot.bossType || this._getDefaultBossType();
         const bossSubtitle = shot.bossSubtitle || '';
@@ -2272,35 +2354,37 @@ export class GameEngine {
         });
 
         // Плотный строй врагов сразу за мини-боссом (raider / shield / runner / mixed)
-        const count = shot.count || 70;
+        const count = Math.min(72, Math.max(1, Math.round((shot.count || 70) * hordeCountMult)));
         const spreadX = shot.spreadX ?? 2.0;
         const depth = shot.depth ?? 13.5;
+        const clusterHp = Math.max(1, Math.round((shot.enemyHp || 5) * enemyHpMult));
         this._spawnEnemyCluster(
           count,
           shot.z - 2.1,
           laneX,
           spreadX,
           depth,
-          shot.enemyHp || 5,
+          clusterHp,
           shot.enemyType || 'raider'
         );
       } else if (shot.type === 'enemy_wave') {
-        const count = shot.count || 40;
+        const count = Math.min(72, Math.max(1, Math.round((shot.count || 40) * hordeCountMult)));
         const spreadX = shot.spreadX ?? 3.4;
         const laneX = shot.laneX ?? 0;
         const depth = shot.depth ?? Math.max(8, count * 0.16);
+        const waveHp = Math.max(1, Math.round((shot.hp || 5) * enemyHpMult));
         this._spawnEnemyCluster(
           count,
           shot.z,
           laneX,
           spreadX,
           depth,
-          shot.hp || 5,
+          waveHp,
           shot.enemyType || 'raider'
         );
       } else if (shot.type === 'boss') {
         const bossName = shot.name || 'БОСС';
-        const bossHp = shot.hp || 380;
+        const bossHp = Math.max(1, Math.round((shot.hp || 380) * bossHpMult));
         const bossType = shot.bossType || this._getDefaultBossType();
         const bossSubtitle = shot.bossSubtitle || '';
         const maxPhases = Math.max(1, shot.bossPhases || 1);
@@ -3444,29 +3528,40 @@ export class GameEngine {
       w.damage * (effectiveShooters / Math.max(1, activeShooters)) * totalDmgMult;
     const pellets = w.pellets || 1;
     const bulletSize = ((w.size || 0.16) / 0.16) * (isOverdrive ? 1.15 : 1);
-    const flashColor = isOverdrive ? 0xfacc15 : w.color;
+
+    if (!this._heroShotCycle || this._heroShotCycle.length === 0) {
+      this._rebuildHeroShotCycle();
+    }
+    const shotCycle = this._heroShotCycle;
+    const cycleLen = shotCycle.length;
+    const primaryEntry = shotCycle[0];
 
     const visualCount = this.soldierMeshes.length;
-    const isMixedSquad = this.heroSquadDefs.length >= 2;
     const canMuzzleFlash = typeof this.effects.spawnMuzzleFlash === 'function';
     let muzzleFlashesSpawned = 0;
-    const maxSoldierFlashes = this.hasMoto ? 2 : 3;
+    const maxSoldierFlashes = this.hasMoto ? 3 : 4;
 
     for (let s = 0; s < activeShooters; s++) {
       let sx = this.playerX;
       let sz = this.playerZ - 0.55;
-      let shotColor = flashColor;
       if (visualCount > 0) {
         const idx = Math.floor((s * visualCount) / activeShooters);
         const m = this.soldierMeshes[idx];
         sx = this.playerX + m.position.x;
         sz = this.playerZ + m.position.z - 0.5;
-        if (!isOverdrive && m?.userData?.heroDef?.bulletColor) {
-          if (isMixedSquad || m.userData.isHeroLeader) {
-            shotColor = this._parseColorHex(m.userData.heroDef.bulletColor, flashColor);
-          }
-        }
       }
+
+      const shotEntry = shotCycle[this._heroShotCursor % cycleLen];
+      this._heroShotCursor = (this._heroShotCursor + 1) % cycleLen;
+
+      const shotColor = isOverdrive
+        ? shotEntry.rarity >= 4
+          ? shotEntry.colorHex
+          : 0xfacc15
+        : shotEntry.colorHex;
+      const rarityScale =
+        shotEntry.rarity >= 4 ? 1.32 : shotEntry.rarity === 3 ? 1.18 : 1.0;
+      const shotScale = bulletSize * rarityScale;
 
       if (canMuzzleFlash && muzzleFlashesSpawned < maxSoldierFlashes) {
         this.effects.spawnMuzzleFlash({ x: sx, y: 0.95, z: sz - 0.08 }, shotColor);
@@ -3486,7 +3581,7 @@ export class GameEngine {
           0,
           -Math.cos(spreadAngle) * w.bulletSpeed,
           damagePerBullet,
-          bulletSize,
+          shotScale,
           shotColor
         );
       }
@@ -3494,6 +3589,14 @@ export class GameEngine {
 
     if (this.hasMoto) {
       const motoDmg = w.damage * 1.35 * totalDmgMult;
+      const motoColor = isOverdrive
+        ? primaryEntry.rarity >= 4
+          ? primaryEntry.colorHex
+          : 0xfacc15
+        : primaryEntry.colorHex;
+      const motoRarityScale =
+        primaryEntry.rarity >= 4 ? 1.32 : primaryEntry.rarity === 3 ? 1.18 : 1.0;
+      const motoScale = bulletSize * 1.12 * motoRarityScale;
       this._spawnBullet(
         this.playerX - 0.34,
         0.92,
@@ -3502,8 +3605,8 @@ export class GameEngine {
         0,
         -w.bulletSpeed * 1.12,
         motoDmg,
-        bulletSize * 1.18,
-        flashColor
+        motoScale,
+        motoColor
       );
       this._spawnBullet(
         this.playerX + 0.34,
@@ -3513,17 +3616,17 @@ export class GameEngine {
         0,
         -w.bulletSpeed * 1.12,
         motoDmg,
-        bulletSize * 1.18,
-        flashColor
+        motoScale,
+        motoColor
       );
       if (canMuzzleFlash) {
         this.effects.spawnMuzzleFlash(
           { x: this.playerX - 0.34, y: 0.92, z: this.playerZ - 1.48 },
-          flashColor
+          motoColor
         );
         this.effects.spawnMuzzleFlash(
           { x: this.playerX + 0.34, y: 0.92, z: this.playerZ - 1.48 },
-          flashColor
+          motoColor
         );
       }
     }
@@ -3569,7 +3672,7 @@ export class GameEngine {
       b.z += b.vz * dt;
       b.life -= dt;
 
-      if (b.life <= 0 || b.z < this.playerZ - 72) {
+      if (b.life <= 0 || b.z < this.playerZ - 27) {
         b.active = false;
         continue;
       }
@@ -4794,12 +4897,14 @@ export class GameEngine {
     const heli = this.helicopter;
     if (!heli || !heli.active) return;
 
-    // Вращение главного и хвостового винтов
+    // Вращение главного винта, хвостового винта и ауры-кольца
     const ud = heli.mesh.userData || {};
     const mainRotor = ud.mainRotor || ud.topRotor || ud.rotor || ud.propeller;
     const tailRotor = ud.tailRotor || ud.rearRotor;
+    const auraRing = ud.auraRing;
     if (mainRotor) mainRotor.rotation.y += 32 * dt;
     if (tailRotor) tailRotor.rotation.x += 42 * dt;
+    if (auraRing) auraRing.rotation.y += 2.6 * dt;
 
     heli.timer -= dt;
     if (heli.timer <= 0) {
@@ -4850,18 +4955,23 @@ export class GameEngine {
 
     if (this.state !== 'playing') return;
 
+    const heliTier = heli.tier ?? 0;
+    const tierPowerMult = 1 + heliTier * 0.30;
+    const tierTracerColor =
+      heliTier >= 2 ? 0xfbbf24 : heliTier === 1 ? 0xf97316 : 0x38bdf8;
+    const hangarMult = 1 + (this.stats.hangarBonus || 0);
+
     // 1. Сдвоенные пулемётные очереди
     heli.mgTimer -= dt;
     if (heli.mgTimer <= 0) {
       heli.mgTimer = 0.11;
-      const target = this._findAirSupportTarget(44);
+      const target = this._findAirSupportTarget(26);
       const tx = target ? target.x : heli.x;
       const ty = target ? target.y : 0.9;
-      const tz = target ? target.z : heli.z - 22;
+      const tz = target ? target.z : heli.z - 20;
 
       const speed = 74;
-      const hangarMult = 1 + (this.stats.hangarBonus || 0);
-      const mgDmg = 2.6 * this._getTotalDamageMult() * hangarMult;
+      const mgDmg = 2.6 * this._getTotalDamageMult() * hangarMult * tierPowerMult;
       const canFlash = typeof this.effects.spawnMuzzleFlash === 'function';
 
       for (const side of [-0.9, 0.9]) {
@@ -4880,10 +4990,11 @@ export class GameEngine {
           (dy / dist) * speed,
           (dz / dist) * speed,
           mgDmg,
-          1.25
+          1.25 + heliTier * 0.08,
+          tierTracerColor
         );
         if (canFlash) {
-          this.effects.spawnMuzzleFlash({ x: sx, y: sy, z: sz - 0.15 }, 0xfef08a);
+          this.effects.spawnMuzzleFlash({ x: sx, y: sy, z: sz - 0.15 }, tierTracerColor);
         }
       }
       this.sound?.playShot?.('minigun');
@@ -4893,10 +5004,14 @@ export class GameEngine {
     heli.rocketTimer -= dt;
     if (heli.rocketTimer <= 0) {
       heli.rocketTimer = 1.15;
-      const target = this._findAirSupportTarget(48);
+      const target = this._findAirSupportTarget(38);
       if (target) {
         const side = Math.random() < 0.5 ? -1.05 : 1.05;
-        this._spawnHeliRocket(heli.x + side, heli.y - 0.45, heli.z - 0.6, target.x, target.z);
+        const rocketDmg = 44 * this._getTotalDamageMult() * hangarMult * tierPowerMult;
+        this._spawnHeliRocket(heli.x + side, heli.y - 0.45, heli.z - 0.6, target.x, target.z, {
+          colorHex: tierTracerColor,
+          damage: rocketDmg
+        });
       }
     }
   }

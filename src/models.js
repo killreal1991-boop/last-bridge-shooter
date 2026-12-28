@@ -43,7 +43,13 @@ const SPRITE_PATHS = {
   boss_toxic_mutant: './sprites/boss_toxic_mutant.png',
   boss_orbital_mech: './sprites/boss_orbital_mech.png',
   boss_neon_samurai: './sprites/boss_neon_samurai.png',
-  heli_blue: './sprites/heli_blue.png'
+  heli_blue: './sprites/heli_blue.png',
+  heli_stealth: './sprites/heli_stealth.png',
+  heli_crimson: './sprites/heli_crimson.png',
+  uav_tactical: './sprites/uav_tactical.png',
+  hazard_barricade: './sprites/hazard_barricade.png',
+  hazard_turret: './sprites/hazard_turret.png',
+  hazard_barrel: './sprites/hazard_barrel.png'
 };
 
 export const ENEMY_SPRITE_KEYS = {
@@ -96,6 +102,23 @@ const GEO = {
   bossAuraRing: new THREE.RingGeometry(1.9, 2.55, 32),
   bossSprite: new THREE.PlaneGeometry(5.8, 5.8),
   heliSprite: new THREE.PlaneGeometry(4.0, 4.0),
+  heliSpriteCrimson: new THREE.PlaneGeometry(3.6, 3.6),
+  heliSpriteStealth: new THREE.PlaneGeometry(4.0, 4.0),
+  heliGlowRing: new THREE.RingGeometry(1.15, 1.52, 32),
+  heliGlowRingOuter: new THREE.RingGeometry(1.62, 1.98, 36),
+  heliGlowDisc: new THREE.CircleGeometry(1.18, 28),
+  heliSpotCone: new THREE.CylinderGeometry(0.42, 1.48, 2.25, 24, 1, true),
+  heliRotorHub: new THREE.CylinderGeometry(0.20, 0.26, 0.24, 14),
+  heliRotorBlade: new THREE.BoxGeometry(3.30, 0.045, 0.22),
+  heliRotorTip: new THREE.BoxGeometry(0.32, 0.052, 0.23),
+  heliRotorBlur: new THREE.RingGeometry(0.36, 1.68, 32),
+  heliTailRotorHub: new THREE.CylinderGeometry(0.08, 0.08, 0.14, 10),
+  heliTailRotorBlade: new THREE.BoxGeometry(0.04, 0.72, 0.10),
+  heliPodBody: new THREE.CylinderGeometry(0.14, 0.14, 0.66, 12),
+  heliPodGlow: new THREE.SphereGeometry(0.16, 12, 10),
+  heliThrusterNacelle: new THREE.CylinderGeometry(0.16, 0.21, 0.62, 12),
+  heliThrusterFlame: new THREE.ConeGeometry(0.17, 0.64, 12),
+  heliThrusterCore: new THREE.ConeGeometry(0.09, 0.42, 10),
 
   // ---- Солдат (вспомогательные детали для наград и техники) ----
   torsoCore: new THREE.CapsuleGeometry(0.29, 0.22, 8, 16),
@@ -162,10 +185,15 @@ const GEO = {
 
   // ---- Препятствия ----
   containerBody: new THREE.BoxGeometry(4.1, 2.5, 4.8),
-  containerCorner: new THREE.BoxGeometry(0.32, 0.32, 0.32),
-  containerRib: new THREE.BoxGeometry(3.86, 0.09, 0.16),
-  containerLockBar: new THREE.CylinderGeometry(0.042, 0.042, 2.28, 8),
-  containerPost: new THREE.BoxGeometry(0.20, 2.48, 0.20),
+  containerCorner: new THREE.BoxGeometry(0.46, 0.46, 0.46),
+  containerCornerBevel: new THREE.CylinderGeometry(0.27, 0.31, 0.50, 8),
+  containerRib: new THREE.BoxGeometry(3.86, 0.10, 0.18),
+  containerLockBar: new THREE.CylinderGeometry(0.048, 0.048, 2.28, 8),
+  containerPost: new THREE.BoxGeometry(0.30, 2.58, 0.30),
+  containerRailX: new THREE.BoxGeometry(4.32, 0.24, 0.28),
+  containerRailZ: new THREE.BoxGeometry(0.28, 0.24, 5.02),
+  containerHazardFront: new THREE.PlaneGeometry(3.78, 0.34),
+  containerHazardSide: new THREE.PlaneGeometry(4.46, 0.34),
   barrelBody: new THREE.CylinderGeometry(0.84, 0.84, 1.72, 24),
   barrelHoop: new THREE.TorusGeometry(0.855, 0.055, 10, 28),
   barrelCap: new THREE.CylinderGeometry(0.87, 0.87, 0.08, 24),
@@ -177,11 +205,14 @@ const GEO = {
   snowCrystal: new THREE.OctahedronGeometry(0.30, 0),
 
   // ---- Голографическая площадка наград ----
-  holoPadOuter: new THREE.RingGeometry(0.82, 1.06, 36),
-  holoPadMid: new THREE.RingGeometry(0.48, 0.66, 32),
-  holoPadDisc: new THREE.CircleGeometry(0.84, 32),
-  holoBeamOuter: new THREE.CylinderGeometry(0.58, 0.94, 2.1, 24, 1, true),
-  holoBeamInner: new THREE.CylinderGeometry(0.26, 0.48, 2.2, 18, 1, true),
+  holoPedestalBase: new THREE.CylinderGeometry(0.88, 1.08, 0.22, 24),
+  holoPedestalCollar: new THREE.TorusGeometry(0.90, 0.07, 10, 28),
+  holoPadOuter: new THREE.RingGeometry(0.84, 1.12, 36),
+  holoPadMid: new THREE.RingGeometry(0.48, 0.70, 32),
+  holoPadCoreRing: new THREE.RingGeometry(0.22, 0.38, 28),
+  holoPadDisc: new THREE.CircleGeometry(0.90, 32),
+  holoBeamOuter: new THREE.CylinderGeometry(0.62, 0.98, 2.2, 24, 1, true),
+  holoBeamInner: new THREE.CylinderGeometry(0.28, 0.52, 2.3, 18, 1, true),
   crateCapsule: new THREE.CapsuleGeometry(0.28, 0.38, 8, 14),
   crateRing: new THREE.TorusGeometry(0.31, 0.048, 8, 18),
 
@@ -224,9 +255,20 @@ GEO.gateCollar.rotateX(Math.PI / 2);
 GEO.barrelHoop.rotateX(Math.PI / 2);
 GEO.tireTorus.rotateX(Math.PI / 2);
 GEO.tireRim.rotateX(Math.PI / 2);
+GEO.holoPedestalCollar.rotateX(-Math.PI / 2);
 GEO.holoPadOuter.rotateX(-Math.PI / 2);
 GEO.holoPadMid.rotateX(-Math.PI / 2);
+GEO.holoPadCoreRing.rotateX(-Math.PI / 2);
 GEO.holoPadDisc.rotateX(-Math.PI / 2);
+GEO.heliGlowRing.rotateX(-Math.PI / 2);
+GEO.heliGlowRingOuter.rotateX(-Math.PI / 2);
+GEO.heliGlowDisc.rotateX(-Math.PI / 2);
+GEO.heliRotorBlur.rotateX(-Math.PI / 2);
+GEO.heliTailRotorHub.rotateZ(Math.PI / 2);
+GEO.heliPodBody.rotateX(Math.PI / 2);
+GEO.heliThrusterNacelle.rotateX(Math.PI / 2);
+GEO.heliThrusterFlame.rotateX(Math.PI / 2);
+GEO.heliThrusterCore.rotateX(Math.PI / 2);
 GEO.crateCapsule.rotateZ(Math.PI / 2);
 GEO.crateRing.rotateY(Math.PI / 2);
 GEO.bossBelt.rotateX(Math.PI / 2);
@@ -493,29 +535,51 @@ const MAT = {
   }),
 
   // Контейнеры, бочки, шины, награды
-  containerSteel: new THREE.MeshStandardMaterial({ color: 0xb45309, roughness: 0.46, metalness: 0.42 }),
-  containerCorner: new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.38, metalness: 0.65 }),
+  containerSteel: new THREE.MeshStandardMaterial({ color: 0xb45309, roughness: 0.42, metalness: 0.52 }),
+  containerCorner: new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.28, metalness: 0.84 }),
+  containerFrameSteel: new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.30, metalness: 0.80 }),
+  containerCornerAccent: new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.22, metalness: 0.90 }),
   barrelMetal: new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.34, metalness: 0.80 }),
   tireHub: new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.30, metalness: 0.78 }),
   goldShiny: new THREE.MeshStandardMaterial({
     color: 0xfacc15,
     emissive: 0xca8a04,
-    emissiveIntensity: 0.38,
-    roughness: 0.18,
+    emissiveIntensity: 0.45,
+    roughness: 0.16,
+    metalness: 0.88
+  }),
+  holoPedestalMetal: new THREE.MeshStandardMaterial({
+    color: 0x0f172a,
+    roughness: 0.26,
     metalness: 0.86
   }),
-  holoCyanRing: new THREE.MeshBasicMaterial({
+  holoPedestalCollar: new THREE.MeshStandardMaterial({
     color: 0x38bdf8,
+    emissive: 0x0ea5e9,
+    emissiveIntensity: 1.55,
+    roughness: 0.20,
+    metalness: 0.65
+  }),
+  holoCyanRing: new THREE.MeshBasicMaterial({
+    color: 0x7dd3fc,
     transparent: true,
-    opacity: 0.92,
+    opacity: 0.98,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending
+  }),
+  holoCoreRing: new THREE.MeshBasicMaterial({
+    color: 0xe0f2fe,
+    transparent: true,
+    opacity: 0.95,
     side: THREE.DoubleSide,
     depthWrite: false,
     blending: THREE.AdditiveBlending
   }),
   holoCyanDisc: new THREE.MeshBasicMaterial({
-    color: 0x0ea5e9,
+    color: 0x38bdf8,
     transparent: true,
-    opacity: 0.34,
+    opacity: 0.48,
     side: THREE.DoubleSide,
     depthWrite: false,
     blending: THREE.AdditiveBlending
@@ -523,33 +587,143 @@ const MAT = {
   holoBeamOuter: new THREE.MeshBasicMaterial({
     color: 0x38bdf8,
     transparent: true,
-    opacity: 0.22,
+    opacity: 0.34,
     side: THREE.DoubleSide,
     depthWrite: false,
     blending: THREE.AdditiveBlending
   }),
   holoBeamInner: new THREE.MeshBasicMaterial({
+    color: 0xe0f2fe,
+    transparent: true,
+    opacity: 0.48,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending
+  }),
+
+  // Вертолёт «СТРАЖ» (Tier 0 / Tier 1 Apache / Tier 2 Stealth Gunship)
+  heliHull: new THREE.MeshStandardMaterial({ color: 0x1d7cf2, roughness: 0.24, metalness: 0.56 }),
+  heliSteel: new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.30, metalness: 0.76 }),
+  heliAccent: new THREE.MeshStandardMaterial({ color: 0x38bdf8, roughness: 0.22, metalness: 0.45 }),
+  heliCanopy: new THREE.MeshStandardMaterial({ color: 0x0b1526, roughness: 0.06, metalness: 0.92 }),
+  heliRotor: new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.28, metalness: 0.72 }),
+  heliRotorTip: new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.30, metalness: 0.35 }),
+  heliBlur: new THREE.MeshBasicMaterial({
     color: 0xbae6fd,
+    transparent: true,
+    opacity: 0.24,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending
+  }),
+  heliBlueRing: new THREE.MeshBasicMaterial({
+    color: 0x38bdf8,
+    transparent: true,
+    opacity: 0.88,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending
+  }),
+  heliBlueDisc: new THREE.MeshBasicMaterial({
+    color: 0x0ea5e9,
+    transparent: true,
+    opacity: 0.30,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending
+  }),
+  heliBlueGlow: new THREE.MeshBasicMaterial({
+    color: 0x7dd3fc,
+    transparent: true,
+    opacity: 0.92,
+    blending: THREE.AdditiveBlending
+  }),
+  heliCrimsonMetal: new THREE.MeshStandardMaterial({ color: 0x991b1b, roughness: 0.26, metalness: 0.78 }),
+  heliCrimsonRing: new THREE.MeshBasicMaterial({
+    color: 0xf43f5e,
+    transparent: true,
+    opacity: 0.92,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending
+  }),
+  heliCrimsonDisc: new THREE.MeshBasicMaterial({
+    color: 0xf59e0b,
     transparent: true,
     opacity: 0.34,
     side: THREE.DoubleSide,
     depthWrite: false,
     blending: THREE.AdditiveBlending
   }),
-
-  // Вертолёт «СТРАЖ»
-  heliHull: new THREE.MeshStandardMaterial({ color: 0x1d7cf2, roughness: 0.24, metalness: 0.56 }),
-  heliSteel: new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.30, metalness: 0.76 }),
-  heliAccent: new THREE.MeshStandardMaterial({ color: 0x38bdf8, roughness: 0.22, metalness: 0.45 }),
-  heliCanopy: new THREE.MeshStandardMaterial({ color: 0x0b1526, roughness: 0.06, metalness: 0.92 }),
-  heliRotor: new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.32, metalness: 0.62 }),
-  heliRotorTip: new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.35, metalness: 0.25 }),
-  heliBlur: new THREE.MeshBasicMaterial({
-    color: 0xbae6fd,
+  heliCrimsonSpot: new THREE.MeshBasicMaterial({
+    color: 0xfb923c,
     transparent: true,
     opacity: 0.22,
     side: THREE.DoubleSide,
-    depthWrite: false
+    depthWrite: false,
+    blending: THREE.AdditiveBlending
+  }),
+  heliCrimsonBlur: new THREE.MeshBasicMaterial({
+    color: 0xfca5a5,
+    transparent: true,
+    opacity: 0.24,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending
+  }),
+  heliAmberGlow: new THREE.MeshBasicMaterial({
+    color: 0xfbbf24,
+    transparent: true,
+    opacity: 0.95,
+    blending: THREE.AdditiveBlending
+  }),
+  heliStealthBlade: new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.20, metalness: 0.90 }),
+  heliStealthGold: new THREE.MeshStandardMaterial({
+    color: 0xfacc15,
+    emissive: 0xd97706,
+    emissiveIntensity: 0.55,
+    roughness: 0.16,
+    metalness: 0.92
+  }),
+  heliStealthBlur: new THREE.MeshBasicMaterial({
+    color: 0xfde047,
+    transparent: true,
+    opacity: 0.22,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending
+  }),
+  heliGoldPlasmaRing: new THREE.MeshBasicMaterial({
+    color: 0xfacc15,
+    transparent: true,
+    opacity: 0.95,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending
+  }),
+  heliCrimsonPlasmaRing: new THREE.MeshBasicMaterial({
+    color: 0xef4444,
+    transparent: true,
+    opacity: 0.86,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending
+  }),
+  heliThrusterFlame: new THREE.MeshBasicMaterial({
+    color: 0xf97316,
+    transparent: true,
+    opacity: 0.85,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending
+  }),
+  heliThrusterCore: new THREE.MeshBasicMaterial({
+    color: 0xfef08a,
+    transparent: true,
+    opacity: 0.98,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending
   }),
 
   // Мотоцикл и Биплан
@@ -2123,30 +2297,110 @@ export function updateGateVisual(gateGroup, gateData) {
 // 4. Препятствия (Контейнер, Бочка, Шины, Снежный ком) + Голограмма награды
 // ============================================================================
 
+let cachedHazardStripeMat = null;
+function getHazardStripeMaterial() {
+  if (cachedHazardStripeMat) return cachedHazardStripeMat;
+  const c = document.createElement('canvas');
+  c.width = 512;
+  c.height = 64;
+  const ctx = c.getContext('2d');
+
+  // Контрастная военная жёлто-чёрная предупреждающая полоса
+  ctx.fillStyle = '#facc15';
+  ctx.fillRect(0, 0, c.width, c.height);
+
+  ctx.fillStyle = '#0f172a';
+  const stripeW = 36;
+  for (let x = -64; x < c.width + 64; x += stripeW * 2) {
+    ctx.beginPath();
+    ctx.moveTo(x, 0);
+    ctx.lineTo(x + stripeW, 0);
+    ctx.lineTo(x + stripeW - 44, c.height);
+    ctx.lineTo(x - 44, c.height);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  // Тёмная верхняя и нижняя кромка для чёткого контраста
+  ctx.fillStyle = 'rgba(2, 6, 23, 0.85)';
+  ctx.fillRect(0, 0, c.width, 6);
+  ctx.fillRect(0, c.height - 6, c.width, 6);
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.ClampToEdgeWrapping;
+  tex.anisotropy = 4;
+
+  cachedHazardStripeMat = new THREE.MeshStandardMaterial({
+    map: tex,
+    roughness: 0.36,
+    metalness: 0.25
+  });
+  return cachedHazardStripeMat;
+}
+
 function drawObstacleHpCanvas(ctx, canvas, hp, bigContainer = false) {
   const val = Math.max(0, Math.ceil(hp));
   const text = formatBigNumber(val);
   ctx.clearRect(0, 0, canvas.width, canvas.height);
 
   ctx.save();
-  let fontSize = bigContainer ? 172 : 144;
+  // Плотная тактическая подложка-плашка на контейнерах для мгновенной читаемости
+  if (bigContainer) {
+    const padX = 36;
+    const padY = 26;
+    const w = canvas.width - padX * 2;
+    const h = canvas.height - padY * 2;
+    const r = 34;
+    ctx.beginPath();
+    ctx.moveTo(padX + r, padY);
+    ctx.lineTo(padX + w - r, padY);
+    ctx.quadraticCurveTo(padX + w, padY, padX + w, padY + r);
+    ctx.lineTo(padX + w, padY + h - r);
+    ctx.quadraticCurveTo(padX + w, padY + h, padX + w - r, padY + h);
+    ctx.lineTo(padX + r, padY + h);
+    ctx.quadraticCurveTo(padX, padY + h, padX, padY + h - r);
+    ctx.lineTo(padX, padY + r);
+    ctx.quadraticCurveTo(padX, padY, padX + r, padY);
+    ctx.closePath();
+
+    ctx.fillStyle = 'rgba(9, 13, 24, 0.76)';
+    ctx.fill();
+    ctx.lineWidth = 8;
+    ctx.strokeStyle = '#facc15';
+    ctx.stroke();
+  }
+
+  let fontSize = bigContainer ? 184 : 156;
   if (text.length >= 6) {
-    fontSize = bigContainer ? 116 : 102;
+    fontSize = bigContainer ? 124 : 108;
   } else if (text.length >= 5) {
-    fontSize = bigContainer ? 136 : 118;
+    fontSize = bigContainer ? 144 : 126;
   } else if (text.length >= 4) {
-    fontSize = bigContainer ? 152 : 132;
+    fontSize = bigContainer ? 162 : 140;
   }
   ctx.font = `900 ${fontSize}px "Arial Black", Impact, sans-serif`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.lineJoin = 'round';
-  ctx.lineWidth = bigContainer ? 26 : 22;
-  ctx.strokeStyle = '#090d16';
-  ctx.strokeText(text, canvas.width / 2, canvas.height / 2 + 4, canvas.width - 28);
 
-  ctx.fillStyle = '#ffffff';
-  ctx.fillText(text, canvas.width / 2, canvas.height / 2 + 4, canvas.width - 28);
+  // Глубокая тень + жирная чёрная обводка в духе viral-ad
+  ctx.shadowColor = 'rgba(2, 6, 23, 0.92)';
+  ctx.shadowBlur = 14;
+  ctx.shadowOffsetY = 8;
+  ctx.lineWidth = bigContainer ? 32 : 26;
+  ctx.strokeStyle = '#020617';
+  ctx.strokeText(text, canvas.width / 2, canvas.height / 2 + 4, canvas.width - 56);
+
+  ctx.shadowBlur = 0;
+  ctx.shadowOffsetY = 0;
+  const grad = ctx.createLinearGradient(0, 36, 0, canvas.height - 36);
+  grad.addColorStop(0, '#ffffff');
+  grad.addColorStop(0.65, '#f8fafc');
+  grad.addColorStop(1, '#dbeafe');
+  ctx.fillStyle = grad;
+  ctx.fillText(text, canvas.width / 2, canvas.height / 2 + 4, canvas.width - 56);
   ctx.restore();
 }
 
@@ -2154,28 +2408,42 @@ function createRewardShowcase(reward, scalePad = 1.0, isContainer = false) {
   const showcase = new THREE.Group();
   const type = reward?.type;
 
-  // Яркая сине-голубая голографическая площадка-кольцо (AdditiveBlending)
+  // Усиленный сине-голубой голографический пьедестал + физическая база-эмиттер
   const padGroup = new THREE.Group();
   padGroup.scale.setScalar(scalePad);
 
+  const pedestalBase = new THREE.Mesh(GEO.holoPedestalBase, MAT.holoPedestalMetal);
+  pedestalBase.position.y = -0.44;
+  pedestalBase.castShadow = true;
+  pedestalBase.receiveShadow = true;
+  padGroup.add(pedestalBase);
+
+  const pedestalCollar = new THREE.Mesh(GEO.holoPedestalCollar, MAT.holoPedestalCollar);
+  pedestalCollar.position.y = -0.34;
+  padGroup.add(pedestalCollar);
+
   const disc = new THREE.Mesh(GEO.holoPadDisc, MAT.holoCyanDisc);
-  disc.position.y = -0.34;
+  disc.position.y = -0.32;
   padGroup.add(disc);
 
   const outerRing = new THREE.Mesh(GEO.holoPadOuter, MAT.holoCyanRing);
-  outerRing.position.y = -0.33;
+  outerRing.position.y = -0.31;
   padGroup.add(outerRing);
 
   const midRing = new THREE.Mesh(GEO.holoPadMid, MAT.holoCyanRing);
-  midRing.position.y = -0.32;
+  midRing.position.y = -0.30;
   padGroup.add(midRing);
 
+  const coreRing = new THREE.Mesh(GEO.holoPadCoreRing, MAT.holoCoreRing);
+  coreRing.position.y = -0.29;
+  padGroup.add(coreRing);
+
   const beamOuter = new THREE.Mesh(GEO.holoBeamOuter, MAT.holoBeamOuter);
-  beamOuter.position.y = 0.72;
+  beamOuter.position.y = 0.78;
   padGroup.add(beamOuter);
 
   const beamInner = new THREE.Mesh(GEO.holoBeamInner, MAT.holoBeamInner);
-  beamInner.position.y = 0.76;
+  beamInner.position.y = 0.82;
   padGroup.add(beamInner);
 
   showcase.add(padGroup);
@@ -2274,42 +2542,83 @@ export function createObstacleMesh(kind, hp, reward) {
     body.receiveShadow = true;
     group.add(body);
 
-    // 8 выступающих угловых фитингов (corner castings)
+    // 8 массивных скошенных стальных угловых бамперов (beveled steel corner frames)
     for (const sx of [-1, 1]) {
-      for (const sy of [0.16, 2.34]) {
+      for (const sy of [0.18, 2.34]) {
         for (const sz of [-1, 1]) {
           const corner = new THREE.Mesh(GEO.containerCorner, MAT.containerCorner);
-          corner.position.set(sx * 2.02, sy, sz * 2.36);
+          corner.position.set(sx * 2.04, sy, sz * 2.38);
+          corner.castShadow = true;
           group.add(corner);
+
+          const bevel = new THREE.Mesh(GEO.containerCornerBevel, MAT.containerCornerAccent);
+          bevel.position.set(sx * 2.06, sy, sz * 2.40);
+          bevel.rotation.y = Math.PI / 8;
+          group.add(bevel);
         }
       }
-      // 4 вертикальных угловых стойки каркаса
+      // 4 усиленных вертикальных угловых стойки каркаса
       for (const sz of [-1, 1]) {
-        const post = new THREE.Mesh(GEO.containerPost, MAT.containerSteel);
-        post.position.set(sx * 2.02, 1.25, sz * 2.36);
+        const post = new THREE.Mesh(GEO.containerPost, MAT.containerFrameSteel);
+        post.position.set(sx * 2.04, 1.26, sz * 2.38);
+        post.castShadow = true;
         group.add(post);
       }
+      // Продольные верхние и нижние стальные балки по бокам
+      for (const sy of [0.14, 2.40]) {
+        const railZ = new THREE.Mesh(GEO.containerRailZ, MAT.containerFrameSteel);
+        railZ.position.set(sx * 2.04, sy, 0);
+        group.add(railZ);
+      }
+    }
+
+    // Поперечные верхние и нижние стальные балки спереди и сзади
+    for (const sz of [-1, 1]) {
+      for (const sy of [0.14, 2.40]) {
+        const railX = new THREE.Mesh(GEO.containerRailX, MAT.containerFrameSteel);
+        railX.position.set(0, sy, sz * 2.38);
+        group.add(railX);
+      }
+    }
+
+    // Контрастные военные жёлто-чёрные предупреждающие полосы (спереди, сзади и по бокам)
+    const hazardMat = getHazardStripeMaterial();
+    for (const sy of [0.36, 2.18]) {
+      const frontHazard = new THREE.Mesh(GEO.containerHazardFront, hazardMat);
+      frontHazard.position.set(0, sy, 2.43);
+      group.add(frontHazard);
+
+      const backHazard = new THREE.Mesh(GEO.containerHazardFront, hazardMat);
+      backHazard.position.set(0, sy, -2.43);
+      backHazard.rotation.y = Math.PI;
+      group.add(backHazard);
+    }
+    for (const sx of [-1, 1]) {
+      const sideHazard = new THREE.Mesh(GEO.containerHazardSide, hazardMat);
+      sideHazard.position.set(sx * 2.08, 0.36, 0);
+      sideHazard.rotation.y = sx > 0 ? Math.PI / 2 : -Math.PI / 2;
+      group.add(sideHazard);
     }
 
     // Рёбра жёсткости на крыше контейнера
     for (let z = -2.0; z <= 2.01; z += 0.5) {
-      const rib = new THREE.Mesh(GEO.containerRib, MAT.containerSteel);
-      rib.position.set(0, 2.54, z);
+      const rib = new THREE.Mesh(GEO.containerRib, MAT.containerFrameSteel);
+      rib.position.set(0, 2.55, z);
       group.add(rib);
     }
 
     // Дверные запорные штанги на переднем торце
-    for (const lx of [-1.45, -0.95, 0.95, 1.45]) {
-      const bar = new THREE.Mesh(GEO.containerLockBar, MAT.steelRail);
-      bar.position.set(lx, 1.25, 2.43);
+    for (const lx of [-1.52, -1.04, 1.04, 1.52]) {
+      const bar = new THREE.Mesh(GEO.containerLockBar, MAT.containerCornerAccent);
+      bar.position.set(lx, 1.25, 2.45);
       group.add(bar);
     }
 
     labelY = 1.28;
-    labelZ = 2.50;
-    labelScale = [3.1, 1.55];
-    rewardY = 2.94;
-    rewardPadScale = 1.35;
+    labelZ = 2.54;
+    labelScale = [3.25, 1.62];
+    rewardY = 3.04;
+    rewardPadScale = 1.42;
   } else if (kind === 'tire_stack') {
     const tireTex = getTireTextures();
     hitMat = new THREE.MeshStandardMaterial({
@@ -2508,26 +2817,205 @@ export function updateObstacleLabel(group, hp) {
 }
 
 // ============================================================================
-// 5. Сочный 2.5D тактический ударный вертолёт «СТРАЖ»
+// 5. Сочный 3D/2.5D тактический ударный вертолёт «СТРАЖ» (Tier 0 / 1 / 2)
 // ============================================================================
 
-export function createHelicopterMesh() {
+function buildHelicopterRotorAssembly(bladeMat, tipMat, blurMat, dualCoaxial = false) {
+  const rotorGroup = new THREE.Group();
+
+  const hub = new THREE.Mesh(GEO.heliRotorHub, MAT.heliSteel);
+  rotorGroup.add(hub);
+
+  const levels = dualCoaxial ? [0.02, 0.24] : [0.06];
+  for (let li = 0; li < levels.length; li++) {
+    const y = levels[li];
+    const angleOffset = li * (Math.PI / 4);
+    for (let i = 0; i < 2; i++) {
+      const blade = new THREE.Mesh(GEO.heliRotorBlade, bladeMat);
+      blade.position.y = y;
+      blade.rotation.y = angleOffset + i * (Math.PI / 2);
+      rotorGroup.add(blade);
+
+      for (const sign of [-1, 1]) {
+        const tip = new THREE.Mesh(GEO.heliRotorTip, tipMat);
+        const a = angleOffset + i * (Math.PI / 2);
+        tip.position.set(Math.cos(a) * sign * 1.56, y, -Math.sin(a) * sign * 1.56);
+        tip.rotation.y = a;
+        rotorGroup.add(tip);
+      }
+    }
+  }
+
+  const blur = new THREE.Mesh(GEO.heliRotorBlur, blurMat);
+  blur.position.y = dualCoaxial ? 0.14 : 0.05;
+  rotorGroup.add(blur);
+
+  return rotorGroup;
+}
+
+function buildHelicopterTailRotor(bladeMat) {
+  const tailRotor = new THREE.Group();
+  const hub = new THREE.Mesh(GEO.heliTailRotorHub, MAT.heliSteel);
+  tailRotor.add(hub);
+
+  for (let i = 0; i < 2; i++) {
+    const blade = new THREE.Mesh(GEO.heliTailRotorBlade, bladeMat);
+    blade.rotation.x = i * (Math.PI / 2);
+    tailRotor.add(blade);
+  }
+  return tailRotor;
+}
+
+export function createHelicopterMesh(tier = 0) {
   const group = new THREE.Group();
+  const resolvedTier = tier === 2 ? 2 : tier === 1 ? 1 : 0;
+
+  let spriteKey = 'heli_blue';
+  let spriteGeo = GEO.heliSprite;
+  let spriteTiltX = -0.52;
+
+  if (resolvedTier === 1) {
+    spriteKey = 'heli_crimson';
+    spriteGeo = GEO.heliSpriteCrimson;
+    spriteTiltX = -0.46;
+  } else if (resolvedTier === 2) {
+    spriteKey = 'heli_stealth';
+    spriteGeo = GEO.heliSpriteStealth;
+    spriteTiltX = -0.44;
+  }
 
   const spriteMat = new THREE.MeshBasicMaterial({
-    map: getSpriteTexture('heli_blue'),
+    map: getSpriteTexture(spriteKey),
     transparent: true,
-    alphaTest: 0.15,
+    alphaTest: 0.12,
     side: THREE.DoubleSide
   });
 
-  const spriteMesh = new THREE.Mesh(GEO.heliSprite, spriteMat);
-  spriteMesh.rotation.x = -0.52;
+  const spriteMesh = new THREE.Mesh(spriteGeo, spriteMat);
+  spriteMesh.rotation.x = spriteTiltX;
   group.add(spriteMesh);
+
+  let mainRotor;
+  let tailRotor;
+  let auraRing = null;
+
+  if (resolvedTier === 0) {
+    // Tier 0: Тактический синий ударный вертолёт + 3D винты + чёткое неоновое кольцо
+    mainRotor = buildHelicopterRotorAssembly(MAT.heliRotor, MAT.heliRotorTip, MAT.heliBlur, false);
+    mainRotor.position.set(0, 1.02, -0.05);
+    group.add(mainRotor);
+
+    tailRotor = buildHelicopterTailRotor(MAT.heliRotor);
+    tailRotor.position.set(0.24, 0.56, 1.48);
+    group.add(tailRotor);
+
+    const glowRing = new THREE.Mesh(GEO.heliGlowRing, MAT.heliBlueRing);
+    glowRing.position.set(0, -0.78, 0);
+    group.add(glowRing);
+    auraRing = glowRing;
+
+    const glowDisc = new THREE.Mesh(GEO.heliGlowDisc, MAT.heliBlueDisc);
+    glowDisc.position.set(0, -0.80, 0);
+    group.add(glowDisc);
+
+    for (const sx of [-0.95, 0.95]) {
+      const navGlow = new THREE.Mesh(GEO.heliPodGlow, MAT.heliBlueGlow);
+      navGlow.scale.setScalar(0.75);
+      navGlow.position.set(sx, -0.18, -0.15);
+      group.add(navGlow);
+    }
+  } else if (resolvedTier === 1) {
+    // Tier 1: Crimson Red Assault Apache — 3.6×3.6 спрайт + 3D металлический винт + прожектор + парные ракетные блоки
+    mainRotor = buildHelicopterRotorAssembly(MAT.heliSteel, MAT.heliRotorTip, MAT.heliCrimsonBlur, false);
+    mainRotor.position.set(0, 1.06, -0.04);
+    mainRotor.scale.setScalar(1.06);
+    group.add(mainRotor);
+
+    tailRotor = buildHelicopterTailRotor(MAT.heliSteel);
+    tailRotor.position.set(0.24, 0.58, 1.44);
+    group.add(tailRotor);
+
+    // Ало-янтарный нижний прожектор и боевое кольцо
+    const spotRing = new THREE.Mesh(GEO.heliGlowRing, MAT.heliCrimsonRing);
+    spotRing.position.set(0, -0.76, 0);
+    group.add(spotRing);
+    auraRing = spotRing;
+
+    const spotDisc = new THREE.Mesh(GEO.heliGlowDisc, MAT.heliCrimsonDisc);
+    spotDisc.position.set(0, -0.78, 0);
+    group.add(spotDisc);
+
+    const spotCone = new THREE.Mesh(GEO.heliSpotCone, MAT.heliCrimsonSpot);
+    spotCone.position.set(0, -1.78, -0.08);
+    group.add(spotCone);
+
+    // Парные ракетные блоки с янтарным свечением
+    for (const sx of [-1.05, 1.05]) {
+      const pod = new THREE.Mesh(GEO.heliPodBody, MAT.heliCrimsonMetal);
+      pod.position.set(sx, -0.18, -0.10);
+      group.add(pod);
+
+      const podGlow = new THREE.Mesh(GEO.heliPodGlow, MAT.heliAmberGlow);
+      podGlow.position.set(sx, -0.18, -0.44);
+      group.add(podGlow);
+    }
+  } else {
+    // Tier 2: Black & Gold Mythic Stealth Gunship — 4.0×4.0 спрайт + соосные стелс-винты + золотисто-алая плазменная аура + трастеры на крыльях
+    mainRotor = buildHelicopterRotorAssembly(MAT.heliStealthBlade, MAT.heliStealthGold, MAT.heliStealthBlur, true);
+    mainRotor.position.set(0, 1.12, -0.04);
+    mainRotor.scale.setScalar(1.14);
+    group.add(mainRotor);
+
+    tailRotor = buildHelicopterTailRotor(MAT.heliStealthGold);
+    tailRotor.position.set(0.26, 0.62, 1.56);
+    group.add(tailRotor);
+
+    // Золотисто-алая плазменная аура под корпусом
+    const auraGroup = new THREE.Group();
+    auraGroup.position.set(0, -0.80, 0);
+
+    const goldRing = new THREE.Mesh(GEO.heliGlowRing, MAT.heliGoldPlasmaRing);
+    auraGroup.add(goldRing);
+
+    const crimsonOuter = new THREE.Mesh(GEO.heliGlowRingOuter, MAT.heliCrimsonPlasmaRing);
+    crimsonOuter.position.y = -0.02;
+    auraGroup.add(crimsonOuter);
+
+    const plasmaDisc = new THREE.Mesh(GEO.heliGlowDisc, MAT.heliCrimsonDisc);
+    plasmaDisc.position.y = -0.03;
+    auraGroup.add(plasmaDisc);
+
+    group.add(auraGroup);
+    auraRing = auraGroup;
+
+    // Светящиеся крыльевые трастеры (wingtip thrusters)
+    for (const sx of [-1.38, 1.38]) {
+      const nacelle = new THREE.Mesh(GEO.heliThrusterNacelle, MAT.heliStealthBlade);
+      nacelle.position.set(sx, -0.10, 0.08);
+      group.add(nacelle);
+
+      const trim = new THREE.Mesh(GEO.heliPodGlow, MAT.heliStealthGold);
+      trim.scale.setScalar(0.82);
+      trim.position.set(sx, -0.10, -0.22);
+      group.add(trim);
+
+      const flame = new THREE.Mesh(GEO.heliThrusterFlame, MAT.heliThrusterFlame);
+      flame.position.set(sx, -0.10, 0.64);
+      group.add(flame);
+
+      const flameCore = new THREE.Mesh(GEO.heliThrusterCore, MAT.heliThrusterCore);
+      flameCore.position.set(sx, -0.10, 0.54);
+      group.add(flameCore);
+    }
+  }
 
   group.userData = {
     is25D: true,
+    tier: resolvedTier,
     spriteMesh,
+    mainRotor,
+    tailRotor,
+    auraRing,
     dispose() {
       spriteMat.dispose();
     }

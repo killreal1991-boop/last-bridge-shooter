@@ -1,8 +1,9 @@
 import * as THREE from 'three';
+import { getSpriteTexture } from './models.js';
 
 // ============================================================================
-// Last Bridge: Squad Shooter — Procedural 3D Hazards & Pickups
-// Lightweight, mobile-friendly Three.js meshes with shared resources.
+// Last Bridge: Squad Shooter — Bold 3D PBR Sprite & Procedural Hazards
+// Viral-ad readability on mobile, shared geometries/textures for 60 FPS.
 // ============================================================================
 
 const TWO_PI = Math.PI * 2;
@@ -31,7 +32,7 @@ function getCautionStripeTexture() {
   ctx.fillStyle = '#facc15';
   ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-  ctx.fillStyle = '#111827';
+  ctx.fillStyle = '#0f172a';
   const stripeW = 24;
   for (let x = -64; x < canvas.width + 64; x += stripeW * 2) {
     ctx.beginPath();
@@ -43,10 +44,10 @@ function getCautionStripeTexture() {
     ctx.fill();
   }
 
-  // Subtle top/bottom dark border
-  ctx.fillStyle = 'rgba(0,0,0,0.35)';
-  ctx.fillRect(0, 0, canvas.width, 4);
-  ctx.fillRect(0, canvas.height - 4, canvas.width, 4);
+  // High-contrast top/bottom borders for mobile visibility
+  ctx.fillStyle = '#090d16';
+  ctx.fillRect(0, 0, canvas.width, 5);
+  ctx.fillRect(0, canvas.height - 5, canvas.width, 5);
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -57,6 +58,28 @@ function getCautionStripeTexture() {
   return tex;
 }
 
+let softShadowTexture = null;
+function getSoftShadowTexture() {
+  if (softShadowTexture) return softShadowTexture;
+
+  const canvas = document.createElement('canvas');
+  canvas.width = 128;
+  canvas.height = 128;
+  const ctx = canvas.getContext('2d');
+
+  const grad = ctx.createRadialGradient(64, 64, 10, 64, 64, 62);
+  grad.addColorStop(0, 'rgba(0, 0, 0, 0.72)');
+  grad.addColorStop(0.55, 'rgba(0, 0, 0, 0.44)');
+  grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 128, 128);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  softShadowTexture = tex;
+  return tex;
+}
+
 const staticBadgeCache = new Map();
 function getStaticBadgeMaterial(cacheKey, text, options = {}) {
   if (staticBadgeCache.has(cacheKey)) {
@@ -64,7 +87,7 @@ function getStaticBadgeMaterial(cacheKey, text, options = {}) {
   }
 
   const {
-    bg = 'rgba(15, 23, 42, 0.88)',
+    bg = 'rgba(15, 23, 42, 0.90)',
     border = '#facc15',
     color = '#fef08a',
     font = '900 34px "Segoe UI", Arial, sans-serif',
@@ -118,7 +141,7 @@ function drawBadgeCanvas(ctx, w, h, text, bg, border, color, font) {
   ctx.fillStyle = bg;
   ctx.fill();
 
-  ctx.lineWidth = 5;
+  ctx.lineWidth = 6;
   ctx.strokeStyle = border;
   ctx.stroke();
 
@@ -127,11 +150,76 @@ function drawBadgeCanvas(ctx, w, h, text, bg, border, color, font) {
   ctx.textBaseline = 'middle';
 
   // Crisp drop shadow for readability over bright/dark bridge biomes
-  ctx.fillStyle = 'rgba(0, 0, 0, 0.72)';
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.82)';
   ctx.fillText(text, w / 2 + 2, h / 2 + 3);
 
   ctx.fillStyle = color;
   ctx.fillText(text, w / 2, h / 2 + 1);
+}
+
+/**
+ * Bold floating warning chevron badge specifically for bridge chasms (⚠ РАЗЛОМ).
+ */
+const chasmChevronCache = new Map();
+function getChasmChevronMaterial(palette) {
+  const key = `chasm_chevron_${palette.key}`;
+  if (chasmChevronCache.has(key)) return chasmChevronCache.get(key);
+
+  const w = 384;
+  const h = 112;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d');
+
+  ctx.clearRect(0, 0, w, h);
+
+  // Main pill body
+  drawRoundedRect(ctx, 10, 8, w - 20, 74, 18);
+  ctx.fillStyle = 'rgba(9, 13, 24, 0.94)';
+  ctx.fill();
+  ctx.lineWidth = 6;
+  ctx.strokeStyle = palette.badgeBorder;
+  ctx.stroke();
+
+  // Left & right hazard accent bars
+  ctx.fillStyle = palette.badgeBorder;
+  drawRoundedRect(ctx, 20, 18, 12, 54, 4);
+  ctx.fill();
+  drawRoundedRect(ctx, w - 32, 18, 12, 54, 4);
+  ctx.fill();
+
+  // Bold label
+  ctx.font = '900 40px "Segoe UI", Arial, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.9)';
+  ctx.fillText('⚠ РАЗЛОМ', w / 2 + 2, 47);
+  ctx.fillStyle = palette.badgeText;
+  ctx.fillText('⚠ РАЗЛОМ', w / 2, 45);
+
+  // Downward pointing chevron arrow beneath pill
+  ctx.beginPath();
+  ctx.moveTo(w / 2 - 28, 84);
+  ctx.lineTo(w / 2 + 28, 84);
+  ctx.lineTo(w / 2, 108);
+  ctx.closePath();
+  ctx.fillStyle = palette.badgeBorder;
+  ctx.fill();
+
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.minFilter = THREE.LinearFilter;
+  texture.generateMipmaps = false;
+
+  const mat = new THREE.SpriteMaterial({
+    map: texture,
+    transparent: true,
+    depthTest: true,
+    depthWrite: false
+  });
+  chasmChevronCache.set(key, mat);
+  return mat;
 }
 
 /**
@@ -142,12 +230,12 @@ function createDynamicLabelSprite(initialText, options = {}) {
   const {
     width = 256,
     height = 88,
-    scaleX = 1.45,
-    scaleY = 0.5,
-    bg = 'rgba(15, 23, 42, 0.90)',
+    scaleX = 1.6,
+    scaleY = 0.55,
+    bg = 'rgba(15, 23, 42, 0.92)',
     border = '#ef4444',
     color = '#ffffff',
-    font = '900 42px "Segoe UI", Arial, sans-serif'
+    font = '900 44px "Segoe UI", Arial, sans-serif'
   } = options;
 
   const canvas = document.createElement('canvas');
@@ -192,279 +280,45 @@ function createDynamicLabelSprite(initialText, options = {}) {
 }
 
 // ----------------------------------------------------------------------------
-// Shared Geometries & Materials (reused across instances for 60 FPS)
+// High-Contrast Procedural Road Chasm Textures (512x512, cached per biome)
 // ----------------------------------------------------------------------------
-
-const SHARED_GEO = {
-  // Explosive barrel
-  barrelBody: new THREE.CylinderGeometry(0.43, 0.43, 1.24, 16),
-  barrelBand: new THREE.CylinderGeometry(0.442, 0.442, 0.28, 16, 1, true),
-  barrelRim: new THREE.TorusGeometry(0.435, 0.036, 8, 18),
-  barrelCap: new THREE.CylinderGeometry(0.08, 0.08, 0.06, 10),
-  barrelDangerRing: new THREE.RingGeometry(0.56, 0.84, 24),
-
-  // Road crack chunks
-  crackChunk: new THREE.DodecahedronGeometry(0.18, 0),
-
-  // Barricade
-  barricadeStripe: new THREE.PlaneGeometry(1, 0.24),
-  hedgehogBeam: new THREE.BoxGeometry(0.12, 1.15, 0.12),
-  barbedCoil: new THREE.TorusGeometry(0.18, 0.022, 6, 14),
-  reflectorBox: new THREE.BoxGeometry(0.14, 0.14, 0.06),
-
-  // Enemy turret
-  turretBase: new THREE.CylinderGeometry(0.88, 1.04, 0.84, 8),
-  turretRim: new THREE.CylinderGeometry(0.76, 0.84, 0.14, 8),
-  turretSandbag: new THREE.BoxGeometry(0.52, 0.24, 0.3),
-  turretHeadBox: new THREE.BoxGeometry(0.82, 0.46, 0.92),
-  turretHeadTop: new THREE.CylinderGeometry(0.32, 0.42, 0.16, 8),
-  turretVisor: new THREE.BoxGeometry(0.54, 0.12, 0.08),
-  turretBarrel: new THREE.CylinderGeometry(0.075, 0.085, 0.96, 10),
-  turretMuzzleTip: new THREE.CylinderGeometry(0.105, 0.095, 0.14, 10),
-  turretLaser: new THREE.CylinderGeometry(0.02, 0.02, 6.2, 6),
-  muzzleFlashPlane: new THREE.PlaneGeometry(0.55, 0.55),
-
-  // Rolling barrel
-  rollingDrum: new THREE.CylinderGeometry(0.58, 0.58, 1.66, 16),
-  rollingEndCap: new THREE.CylinderGeometry(0.61, 0.61, 0.08, 16),
-  rollingAxle: new THREE.CylinderGeometry(0.16, 0.16, 1.82, 10),
-  rollingBand: new THREE.CylinderGeometry(0.595, 0.595, 0.16, 16, 1, true),
-  rollingSpike: new THREE.ConeGeometry(0.085, 0.28, 6),
-
-  // Drone pickup
-  padBase: new THREE.CylinderGeometry(0.86, 0.94, 0.08, 20),
-  padInnerDisc: new THREE.CircleGeometry(0.64, 20),
-  padRing: new THREE.RingGeometry(0.72, 0.88, 24),
-  padHaloBeam: new THREE.CylinderGeometry(0.52, 0.78, 1.15, 16, 1, true),
-  uavBody: new THREE.BoxGeometry(0.42, 0.14, 0.48),
-  uavCore: new THREE.SphereGeometry(0.11, 10, 8),
-  uavArm: new THREE.BoxGeometry(0.76, 0.045, 0.065),
-  uavMotor: new THREE.CylinderGeometry(0.065, 0.065, 0.09, 8),
-  uavRotor: new THREE.CylinderGeometry(0.21, 0.21, 0.015, 12)
-};
-
-// Pre-orient geometries that always lie flat or along Z
-SHARED_GEO.barrelDangerRing.rotateX(-Math.PI / 2);
-SHARED_GEO.turretBarrel.rotateX(Math.PI / 2);
-SHARED_GEO.turretMuzzleTip.rotateX(Math.PI / 2);
-SHARED_GEO.turretLaser.rotateX(Math.PI / 2);
-SHARED_GEO.rollingDrum.rotateZ(Math.PI / 2);
-SHARED_GEO.rollingEndCap.rotateZ(Math.PI / 2);
-SHARED_GEO.rollingAxle.rotateZ(Math.PI / 2);
-SHARED_GEO.rollingBand.rotateZ(Math.PI / 2);
-SHARED_GEO.padInnerDisc.rotateX(-Math.PI / 2);
-SHARED_GEO.padRing.rotateX(-Math.PI / 2);
-
-const SHARED_MAT = {
-  barrelRed: new THREE.MeshStandardMaterial({
-    color: 0xdc2626,
-    roughness: 0.38,
-    metalness: 0.45
-  }),
-  steelDark: new THREE.MeshStandardMaterial({
-    color: 0x334155,
-    roughness: 0.42,
-    metalness: 0.75
-  }),
-  steelBright: new THREE.MeshStandardMaterial({
-    color: 0x94a3b8,
-    roughness: 0.3,
-    metalness: 0.85
-  }),
-  ironHeavy: new THREE.MeshStandardMaterial({
-    color: 0x1f2937,
-    roughness: 0.52,
-    metalness: 0.72
-  }),
-  cautionBand: new THREE.MeshStandardMaterial({
-    map: getCautionStripeTexture(),
-    roughness: 0.45,
-    metalness: 0.15
-  }),
-  crimsonArmor: new THREE.MeshStandardMaterial({
-    color: 0x991b1b,
-    roughness: 0.46,
-    metalness: 0.5
-  }),
-  crimsonTrim: new THREE.MeshStandardMaterial({
-    color: 0xef4444,
-    emissive: 0x991b1b,
-    emissiveIntensity: 0.65,
-    roughness: 0.3,
-    metalness: 0.4
-  }),
-  sandbag: new THREE.MeshStandardMaterial({
-    color: 0x78716c,
-    roughness: 0.92,
-    metalness: 0.05
-  }),
-  laserRed: new THREE.MeshBasicMaterial({
-    color: 0xff2233,
-    transparent: true,
-    opacity: 0.58,
-    blending: THREE.AdditiveBlending,
-    depthWrite: false
-  }),
-  orangeHazardGlow: new THREE.MeshStandardMaterial({
-    color: 0xf97316,
-    emissive: 0xea580c,
-    emissiveIntensity: 0.95,
-    roughness: 0.3,
-    metalness: 0.25
-  }),
-  reflectorRed: new THREE.MeshBasicMaterial({
-    color: 0xef4444
-  }),
-  uavCarbon: new THREE.MeshStandardMaterial({
-    color: 0x1e293b,
-    roughness: 0.35,
-    metalness: 0.75
-  }),
-  uavRotorBlur: new THREE.MeshBasicMaterial({
-    color: 0xbae6fd,
-    transparent: true,
-    opacity: 0.45,
-    side: THREE.DoubleSide,
-    depthWrite: false
-  })
-};
-
-// Cached biome materials for concrete barricades & road cracks
-const concreteMatCache = new Map();
-function getBarricadeConcreteMat(biome) {
-  const key = String(biome || 'default').toLowerCase();
-  if (concreteMatCache.has(key)) return concreteMatCache.get(key);
-
-  let color = 0x7c8594;
-  if (key === 'winter' || key === 'glacier' || key === 'arctic') color = 0xb8c8d8;
-  else if (key === 'desert') color = 0xa89276;
-  else if (key === 'volcano') color = 0x4b4443;
-  else if (key === 'cyber') color = 0x3b4863;
-  else if (key === 'swamp' || key === 'jungle') color = 0x626e5c;
-
-  const mat = new THREE.MeshStandardMaterial({
-    color,
-    roughness: 0.86,
-    metalness: 0.1
-  });
-  concreteMatCache.set(key, mat);
-  return mat;
-}
-
-// Cached Jersey barrier unit geometry (width = 1, scaled on X per barricade)
-let jerseyBarrierUnitGeo = null;
-function getJerseyBarrierUnitGeo() {
-  if (jerseyBarrierUnitGeo) return jerseyBarrierUnitGeo;
-
-  // Classic beveled Jersey barrier cross-section in YZ, extruded along X
-  const shape = new THREE.Shape();
-  shape.moveTo(-0.36, 0);
-  shape.lineTo(0.36, 0);
-  shape.lineTo(0.32, 0.22);
-  shape.lineTo(0.18, 0.56);
-  shape.lineTo(0.14, 1.02);
-  shape.lineTo(-0.14, 1.02);
-  shape.lineTo(-0.18, 0.56);
-  shape.lineTo(-0.32, 0.22);
-  shape.closePath();
-
-  const geo = new THREE.ExtrudeGeometry(shape, {
-    depth: 1,
-    bevelEnabled: true,
-    bevelThickness: 0.03,
-    bevelSize: 0.025,
-    bevelSegments: 2
-  });
-  // Rotate so extrusion runs along X and center around X = 0
-  geo.rotateY(Math.PI / 2);
-  geo.translate(-0.5, 0, 0);
-  geo.computeVertexNormals();
-  jerseyBarrierUnitGeo = geo;
-  return geo;
-}
-
-// Cached jagged fissure geometries (unit size 1x1, scaled by width & length)
-let crackOuterGeo = null;
-let crackInnerGeo = null;
-function getCrackGeometries() {
-  if (crackOuterGeo && crackInnerGeo) {
-    return { outer: crackOuterGeo, inner: crackInnerGeo };
-  }
-
-  const outerPts = [
-    [-0.14, -0.50],
-    [0.12, -0.46],
-    [0.36, -0.30],
-    [0.48, -0.06],
-    [0.42, 0.22],
-    [0.24, 0.44],
-    [-0.04, 0.50],
-    [-0.32, 0.36],
-    [-0.48, 0.10],
-    [-0.44, -0.18],
-    [-0.28, -0.38]
-  ];
-
-  const outerShape = new THREE.Shape();
-  outerShape.moveTo(outerPts[0][0], outerPts[0][1]);
-  for (let i = 1; i < outerPts.length; i++) {
-    outerShape.lineTo(outerPts[i][0], outerPts[i][1]);
-  }
-  outerShape.closePath();
-  crackOuterGeo = new THREE.ShapeGeometry(outerShape);
-  crackOuterGeo.rotateX(-Math.PI / 2);
-
-  const innerPts = [
-    [-0.08, -0.34],
-    [0.10, -0.28],
-    [0.24, -0.14],
-    [0.30, 0.04],
-    [0.20, 0.24],
-    [0.02, 0.34],
-    [-0.18, 0.24],
-    [-0.28, 0.04],
-    [-0.24, -0.16]
-  ];
-
-  const innerShape = new THREE.Shape();
-  innerShape.moveTo(innerPts[0][0], innerPts[0][1]);
-  for (let i = 1; i < innerPts.length; i++) {
-    innerShape.lineTo(innerPts[i][0], innerPts[i][1]);
-  }
-  innerShape.closePath();
-  crackInnerGeo = new THREE.ShapeGeometry(innerShape);
-  crackInnerGeo.rotateX(-Math.PI / 2);
-
-  return { outer: crackOuterGeo, inner: crackInnerGeo };
-}
 
 function getBiomeCrackPalette(biome) {
   const key = String(biome || 'highway').toLowerCase();
-  if (key === 'swamp' || key === 'jungle') {
+  if (key === 'swamp' || key === 'jungle' || key === 'toxic') {
     return {
       key: 'acid',
-      coreColor: 0x072611,
+      coreColor: 0x051a0a,
       glowColor: 0x4ade80,
+      glowHex: '#4ade80',
+      glowHotHex: '#bef264',
+      lipHex: '#4b5a44',
       chunkColor: 0x47553c,
       badgeBorder: '#4ade80',
-      badgeText: '#bbf7d0'
+      badgeText: '#d9f99d'
     };
   }
   if (key === 'volcano' || key === 'lava') {
     return {
       key: 'magma',
-      coreColor: 0x260804,
+      coreColor: 0x1c0502,
       glowColor: 0xf97316,
+      glowHex: '#f97316',
+      glowHotHex: '#fde047',
+      lipHex: '#4a3d3b',
       chunkColor: 0x3b2f2f,
       badgeBorder: '#f97316',
-      badgeText: '#fed7aa'
+      badgeText: '#fef08a'
     };
   }
-  if (key === 'winter' || key === 'glacier' || key === 'arctic') {
+  if (key === 'winter' || key === 'glacier' || key === 'arctic' || key === 'ice') {
     return {
       key: 'ice',
-      coreColor: 0x082f49,
+      coreColor: 0x041d30,
       glowColor: 0x38bdf8,
+      glowHex: '#38bdf8',
+      glowHotHex: '#e0f2fe',
+      lipHex: '#94b8d0',
       chunkColor: 0x94b8d0,
       badgeBorder: '#38bdf8',
       badgeText: '#e0f2fe'
@@ -472,91 +326,435 @@ function getBiomeCrackPalette(biome) {
   }
   return {
     key: 'chasm',
-    coreColor: 0x0b0f19,
-    glowColor: 0xf59e0b,
+    coreColor: 0x070a12,
+    glowColor: 0xf97316,
+    glowHex: '#f97316',
+    glowHotHex: '#facc15',
+    lipHex: '#5c6675',
     chunkColor: 0x4b5563,
-    badgeBorder: '#f59e0b',
+    badgeBorder: '#ef4444',
     badgeText: '#fef08a'
   };
 }
 
+// Normalized jagged chasm polygon points (0..1 in UV space)
+const CHASM_OUTER_UV = [
+  [0.36, 0.08],
+  [0.54, 0.06],
+  [0.72, 0.14],
+  [0.84, 0.28],
+  [0.91, 0.48],
+  [0.85, 0.69],
+  [0.73, 0.85],
+  [0.54, 0.94],
+  [0.34, 0.91],
+  [0.19, 0.78],
+  [0.10, 0.58],
+  [0.12, 0.36],
+  [0.22, 0.18]
+];
+
+const CHASM_INNER_UV = [
+  [0.42, 0.17],
+  [0.56, 0.16],
+  [0.68, 0.24],
+  [0.76, 0.36],
+  [0.80, 0.50],
+  [0.75, 0.65],
+  [0.64, 0.78],
+  [0.50, 0.84],
+  [0.36, 0.80],
+  [0.26, 0.69],
+  [0.21, 0.54],
+  [0.23, 0.38],
+  [0.32, 0.25]
+];
+
+function traceUvPolygon(ctx, pts, size) {
+  ctx.beginPath();
+  ctx.moveTo(pts[0][0] * size, pts[0][1] * size);
+  for (let i = 1; i < pts.length; i++) {
+    ctx.lineTo(pts[i][0] * size, pts[i][1] * size);
+  }
+  ctx.closePath();
+}
+
+const chasmTextureCache = new Map();
+function getChasmTextures(palette) {
+  if (chasmTextureCache.has(palette.key)) {
+    return chasmTextureCache.get(palette.key);
+  }
+
+  // 1) Main 512x512 high-contrast fractured pit texture
+  const size = 512;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+
+  ctx.clearRect(0, 0, size, size);
+
+  // Outer radial asphalt shatter cracks extending from the rim
+  ctx.save();
+  ctx.strokeStyle = 'rgba(7, 10, 18, 0.88)';
+  ctx.lineCap = 'round';
+  for (let i = 0; i < CHASM_OUTER_UV.length; i++) {
+    const [ux, uy] = CHASM_OUTER_UV[i];
+    const px = ux * size;
+    const py = uy * size;
+    const dx = ux - 0.5;
+    const dy = uy - 0.5;
+    const len = Math.hypot(dx, dy) || 1;
+    const nx = dx / len;
+    const ny = dy / len;
+
+    ctx.lineWidth = i % 2 === 0 ? 5 : 3.5;
+    ctx.beginPath();
+    ctx.moveTo(px, py);
+    const midX = px + nx * 24 + (i % 2 === 0 ? 9 : -9);
+    const midY = py + ny * 24 + (i % 3 === 0 ? -8 : 8);
+    ctx.lineTo(midX, midY);
+    ctx.lineTo(midX + nx * 22, midY + ny * 22);
+    ctx.stroke();
+
+    // Faint glowing fracture line inside major cracks
+    ctx.lineWidth = 1.6;
+    ctx.strokeStyle = palette.glowHex;
+    ctx.globalAlpha = 0.65;
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+    ctx.strokeStyle = 'rgba(7, 10, 18, 0.88)';
+  }
+  ctx.restore();
+
+  // Cracked concrete rim bevel
+  ctx.save();
+  traceUvPolygon(ctx, CHASM_OUTER_UV, size);
+  ctx.fillStyle = palette.lipHex;
+  ctx.fill();
+  ctx.lineWidth = 14;
+  ctx.strokeStyle = '#090d16';
+  ctx.stroke();
+  ctx.restore();
+
+  // Bright glowing hazard border right along the fracture lip
+  ctx.save();
+  traceUvPolygon(ctx, CHASM_OUTER_UV, size);
+  ctx.shadowColor = palette.glowHex;
+  ctx.shadowBlur = 24;
+  ctx.lineWidth = 8;
+  ctx.strokeStyle = palette.glowHex;
+  ctx.stroke();
+  ctx.lineWidth = 3.5;
+  ctx.strokeStyle = palette.glowHotHex;
+  ctx.stroke();
+  ctx.restore();
+
+  // Deep pitch-black abyssal pit interior
+  ctx.save();
+  traceUvPolygon(ctx, CHASM_INNER_UV, size);
+  const abyssGrad = ctx.createRadialGradient(
+    size * 0.5, size * 0.5, size * 0.05,
+    size * 0.5, size * 0.5, size * 0.42
+  );
+  abyssGrad.addColorStop(0, '#020308');
+  abyssGrad.addColorStop(0.68, '#050811');
+  abyssGrad.addColorStop(1, '#111827');
+  ctx.fillStyle = abyssGrad;
+  ctx.fill();
+  ctx.lineWidth = 6;
+  ctx.strokeStyle = palette.glowHex;
+  ctx.stroke();
+
+  // Glowing abyssal energy veins deep inside the chasm
+  ctx.clip();
+  ctx.strokeStyle = palette.glowHex;
+  ctx.shadowColor = palette.glowHex;
+  ctx.shadowBlur = 16;
+  ctx.lineWidth = 4;
+  const veins = [
+    [[0.48, 0.14], [0.53, 0.34], [0.45, 0.52], [0.54, 0.72], [0.47, 0.88]],
+    [[0.22, 0.44], [0.38, 0.49], [0.45, 0.52], [0.64, 0.46], [0.80, 0.54]],
+    [[0.30, 0.24], [0.42, 0.38], [0.53, 0.34], [0.69, 0.28]]
+  ];
+  for (let v = 0; v < veins.length; v++) {
+    const pts = veins[v];
+    ctx.beginPath();
+    ctx.moveTo(pts[0][0] * size, pts[0][1] * size);
+    for (let p = 1; p < pts.length; p++) {
+      ctx.lineTo(pts[p][0] * size, pts[p][1] * size);
+    }
+    ctx.stroke();
+    ctx.lineWidth = 1.8;
+    ctx.strokeStyle = palette.glowHotHex;
+    ctx.stroke();
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = palette.glowHex;
+  }
+  ctx.restore();
+
+  const mainTex = new THREE.CanvasTexture(canvas);
+  mainTex.colorSpace = THREE.SRGBColorSpace;
+  mainTex.anisotropy = 4;
+
+  // 2) Rising glowing mist & sparks texture (256x256, additive)
+  const mCanvas = document.createElement('canvas');
+  mCanvas.width = 256;
+  mCanvas.height = 256;
+  const mCtx = mCanvas.getContext('2d');
+  mCtx.clearRect(0, 0, 256, 256);
+
+  const mistGrad = mCtx.createLinearGradient(0, 256, 0, 16);
+  mistGrad.addColorStop(0, palette.glowHex);
+  mistGrad.addColorStop(0.35, palette.glowHex);
+  mistGrad.addColorStop(1, 'rgba(0,0,0,0)');
+  mCtx.globalAlpha = 0.52;
+  mCtx.fillStyle = mistGrad;
+  mCtx.beginPath();
+  mCtx.ellipse(128, 224, 108, 175, 0, Math.PI, TWO_PI);
+  mCtx.fill();
+
+  // Rising glowing sparks/embers
+  mCtx.globalAlpha = 0.95;
+  const sparks = [
+    [68, 176, 5.5], [98, 128, 4.5], [126, 86, 6], [156, 146, 5],
+    [186, 188, 4.5], [84, 72, 3.8], [146, 54, 4.2], [114, 164, 5],
+    [172, 104, 4.2], [60, 134, 3.5], [198, 142, 3.8], [132, 198, 5.5]
+  ];
+  for (let i = 0; i < sparks.length; i++) {
+    const [sx, sy, sr] = sparks[i];
+    const sg = mCtx.createRadialGradient(sx, sy, 0.5, sx, sy, sr * 2.2);
+    sg.addColorStop(0, '#ffffff');
+    sg.addColorStop(0.4, palette.glowHotHex);
+    sg.addColorStop(1, 'rgba(0,0,0,0)');
+    mCtx.fillStyle = sg;
+    mCtx.beginPath();
+    mCtx.arc(sx, sy, sr * 2.2, 0, TWO_PI);
+    mCtx.fill();
+  }
+
+  const mistTex = new THREE.CanvasTexture(mCanvas);
+  mistTex.colorSpace = THREE.SRGBColorSpace;
+
+  const pack = { mainTex, mistTex };
+  chasmTextureCache.set(palette.key, pack);
+  return pack;
+}
+
+// ----------------------------------------------------------------------------
+// Shared Geometries & Materials (reused across instances for 60 FPS)
+// ----------------------------------------------------------------------------
+
+const SHARED_GEO = {
+  // Ground shadows & sprite planes
+  unitPlane: new THREE.PlaneGeometry(1, 1),
+  barrelSprite: new THREE.PlaneGeometry(2.35, 2.35),
+  barrelShadow: new THREE.PlaneGeometry(2.1, 2.1),
+  barrelDangerRing: new THREE.RingGeometry(1.12, 1.45, 32),
+  barrelDangerFill: new THREE.CircleGeometry(1.12, 28),
+
+  // Barricade
+  barricadeShadow: new THREE.PlaneGeometry(1, 1.45),
+  barricadeRoadStrip: new THREE.PlaneGeometry(1, 0.54),
+  barricadeBeacon: new THREE.CylinderGeometry(0.09, 0.11, 0.24, 10),
+
+  // Road crack chunks & planes
+  crackPlane: new THREE.PlaneGeometry(1, 1),
+  crackMistPlane: new THREE.PlaneGeometry(1, 1.35),
+  crackSlab: new THREE.BoxGeometry(0.46, 0.18, 0.34),
+  crackChunk: new THREE.DodecahedronGeometry(0.24, 0),
+
+  // Enemy turret
+  turretSprite: new THREE.PlaneGeometry(2.5, 2.5),
+  turretShadow: new THREE.PlaneGeometry(2.35, 2.35),
+  turretDangerRing: new THREE.RingGeometry(1.08, 1.44, 32),
+  turretLaserCore: new THREE.CylinderGeometry(0.032, 0.032, 9.2, 8),
+  turretLaserGlow: new THREE.CylinderGeometry(0.088, 0.088, 9.2, 8),
+  muzzleFlashPlane: new THREE.PlaneGeometry(0.85, 0.85),
+
+  // Rolling spiked barrel (larger, bolder radius 0.85)
+  rollingDrum: new THREE.CylinderGeometry(0.85, 0.85, 2.02, 20),
+  rollingEndCap: new THREE.CylinderGeometry(0.90, 0.90, 0.11, 20),
+  rollingAxle: new THREE.CylinderGeometry(0.22, 0.22, 2.26, 12),
+  rollingBand: new THREE.CylinderGeometry(0.872, 0.872, 0.24, 20, 1, true),
+  rollingSpike: new THREE.ConeGeometry(0.145, 0.38, 6),
+  rollingShadow: new THREE.PlaneGeometry(2.55, 2.15),
+
+  // Drone pickup
+  padBase: new THREE.CylinderGeometry(1.02, 1.12, 0.09, 24),
+  padInnerDisc: new THREE.CircleGeometry(0.78, 24),
+  padRing: new THREE.RingGeometry(0.86, 1.08, 28),
+  padHaloBeam: new THREE.CylinderGeometry(0.64, 0.94, 1.45, 20, 1, true),
+  uavSprite: new THREE.PlaneGeometry(2.05, 2.05)
+};
+
+// Pre-orient geometries that always lie flat or along Z / X
+SHARED_GEO.barrelShadow.rotateX(-Math.PI / 2);
+SHARED_GEO.barrelDangerRing.rotateX(-Math.PI / 2);
+SHARED_GEO.barrelDangerFill.rotateX(-Math.PI / 2);
+SHARED_GEO.barricadeShadow.rotateX(-Math.PI / 2);
+SHARED_GEO.barricadeRoadStrip.rotateX(-Math.PI / 2);
+SHARED_GEO.crackPlane.rotateX(-Math.PI / 2);
+SHARED_GEO.turretShadow.rotateX(-Math.PI / 2);
+SHARED_GEO.turretDangerRing.rotateX(-Math.PI / 2);
+SHARED_GEO.turretLaserCore.rotateX(Math.PI / 2);
+SHARED_GEO.turretLaserGlow.rotateX(Math.PI / 2);
+SHARED_GEO.rollingDrum.rotateZ(Math.PI / 2);
+SHARED_GEO.rollingEndCap.rotateZ(Math.PI / 2);
+SHARED_GEO.rollingAxle.rotateZ(Math.PI / 2);
+SHARED_GEO.rollingBand.rotateZ(Math.PI / 2);
+SHARED_GEO.rollingShadow.rotateX(-Math.PI / 2);
+SHARED_GEO.padInnerDisc.rotateX(-Math.PI / 2);
+SHARED_GEO.padRing.rotateX(-Math.PI / 2);
+
+const SHARED_MAT = {
+  groundShadow: new THREE.MeshBasicMaterial({
+    map: getSoftShadowTexture(),
+    transparent: true,
+    opacity: 0.85,
+    depthWrite: false
+  }),
+  steelDark: new THREE.MeshStandardMaterial({
+    color: 0x334155,
+    roughness: 0.38,
+    metalness: 0.78
+  }),
+  steelBright: new THREE.MeshStandardMaterial({
+    color: 0xcbd5e1,
+    roughness: 0.24,
+    metalness: 0.9
+  }),
+  ironHeavy: new THREE.MeshStandardMaterial({
+    color: 0x1e293b,
+    roughness: 0.48,
+    metalness: 0.75
+  }),
+  cautionRoadStrip: new THREE.MeshBasicMaterial({
+    map: getCautionStripeTexture(),
+    transparent: false
+  }),
+  beaconAmber: new THREE.MeshBasicMaterial({
+    color: 0xfacc15
+  }),
+  laserCoreRed: new THREE.MeshBasicMaterial({
+    color: 0xff4455,
+    transparent: true,
+    opacity: 0.92,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false
+  }),
+  laserGlowRed: new THREE.MeshBasicMaterial({
+    color: 0xff1122,
+    transparent: true,
+    opacity: 0.34,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false
+  }),
+  orangeHazardGlow: new THREE.MeshStandardMaterial({
+    color: 0xff7a18,
+    emissive: 0xff5500,
+    emissiveIntensity: 1.55,
+    roughness: 0.25,
+    metalness: 0.2
+  }),
+  uavCarbon: new THREE.MeshStandardMaterial({
+    color: 0x1e293b,
+    roughness: 0.35,
+    metalness: 0.75
+  })
+};
+
+// Shared PBR sprite materials (cached by key)
+const spriteMatCache = new Map();
+function getHazardSpriteMaterial(key) {
+  if (spriteMatCache.has(key)) return spriteMatCache.get(key);
+  const mat = new THREE.MeshBasicMaterial({
+    map: getSpriteTexture(key),
+    transparent: true,
+    alphaTest: 0.12,
+    depthWrite: true,
+    side: THREE.DoubleSide
+  });
+  spriteMatCache.set(key, mat);
+  return mat;
+}
+
 const crackMatCache = new Map();
-function getCrackSharedMat(kind, palette) {
-  const cacheKey = `${kind}_${palette.key}`;
+function getCrackChunkMat(palette) {
+  const cacheKey = `chunk_${palette.key}`;
   if (crackMatCache.has(cacheKey)) return crackMatCache.get(cacheKey);
   const mat = new THREE.MeshStandardMaterial({
-    color: kind === 'core' ? palette.coreColor : palette.chunkColor,
-    roughness: kind === 'core' ? 0.95 : 0.85,
-    metalness: kind === 'core' ? 0.05 : 0.1
+    color: palette.chunkColor,
+    roughness: 0.84,
+    metalness: 0.12
   });
   crackMatCache.set(cacheKey, mat);
   return mat;
 }
 
 // ============================================================================
-// 1. Explosive Barrel
+// 1. Explosive Barrel (3D PBR Sprite + Pulsing Blast Radius Ring)
 // ============================================================================
 
 export function createExplosiveBarrelMesh(hp = 100) {
   const group = new THREE.Group();
 
-  // Main bright red steel drum
-  const body = new THREE.Mesh(SHARED_GEO.barrelBody, SHARED_MAT.barrelRed);
-  body.position.y = 0.62;
-  body.castShadow = true;
-  body.receiveShadow = true;
-  group.add(body);
+  // Ground contact shadow
+  const shadow = new THREE.Mesh(SHARED_GEO.barrelShadow, SHARED_MAT.groundShadow);
+  shadow.position.y = 0.02;
+  group.add(shadow);
 
-  // Yellow/black caution stripe around center
-  const stripe = new THREE.Mesh(SHARED_GEO.barrelBand, SHARED_MAT.cautionBand);
-  stripe.position.y = 0.64;
-  group.add(stripe);
-
-  // Metallic rims (top, bottom, and reinforcement ribs)
-  const rimYs = [0.05, 0.36, 0.92, 1.22];
-  for (let i = 0; i < rimYs.length; i++) {
-    const rim = new THREE.Mesh(
-      SHARED_GEO.barrelRim,
-      i === 0 || i === 3 ? SHARED_MAT.steelBright : SHARED_MAT.steelDark
-    );
-    rim.rotation.x = Math.PI / 2;
-    rim.position.y = rimYs[i];
-    group.add(rim);
-  }
-
-  // Top filler cap
-  const cap = new THREE.Mesh(SHARED_GEO.barrelCap, SHARED_MAT.steelBright);
-  cap.position.set(0.18, 1.26, 0.12);
-  group.add(cap);
-
-  // Pulsing emissive danger ring on the ground
+  // Pulsing red/orange blast-radius warning ring (radius 1.45)
   const dangerRingMat = new THREE.MeshBasicMaterial({
-    color: 0xff3b1f,
+    color: 0xff451a,
     transparent: true,
-    opacity: 0.72,
+    opacity: 0.82,
     side: THREE.DoubleSide,
     blending: THREE.AdditiveBlending,
     depthWrite: false
   });
   const dangerRing = new THREE.Mesh(SHARED_GEO.barrelDangerRing, dangerRingMat);
-  dangerRing.position.y = 0.03;
+  dangerRing.position.y = 0.036;
   group.add(dangerRing);
 
-  // Dynamic HP / 💥 label sprite
+  // Subtle inner blast-zone fill
+  const dangerFillMat = new THREE.MeshBasicMaterial({
+    color: 0xff2a00,
+    transparent: true,
+    opacity: 0.22,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false
+  });
+  const dangerFill = new THREE.Mesh(SHARED_GEO.barrelDangerFill, dangerFillMat);
+  dangerFill.position.y = 0.03;
+  group.add(dangerFill);
+
+  // Bold 3D PBR sprite plane (2.35 x 2.35, tilted slightly toward camera)
+  const spriteMesh = new THREE.Mesh(
+    SHARED_GEO.barrelSprite,
+    getHazardSpriteMaterial('hazard_barrel')
+  );
+  spriteMesh.position.y = 1.06;
+  spriteMesh.rotation.x = -0.48;
+  group.add(spriteMesh);
+
+  // Crisp floating 💥 <hp> badge
   const label = createDynamicLabelSprite(`💥 ${formatHp(hp)}`, {
     border: '#facc15',
-    bg: 'rgba(127, 29, 29, 0.90)',
+    bg: 'rgba(127, 29, 29, 0.94)',
     color: '#fef08a',
-    scaleX: 1.5,
-    scaleY: 0.52
+    scaleX: 1.65,
+    scaleY: 0.56
   });
-  label.sprite.position.set(0, 1.78, 0);
+  label.sprite.position.set(0, 2.38, 0);
   group.add(label.sprite);
 
   group.userData = {
     hazardType: 'explosive_barrel',
+    spriteMesh,
     dangerRing,
     dangerRingMat,
+    dangerFillMat,
     hpSprite: label.sprite,
     updateLabel: (newHp) => label.update(`💥 ${formatHp(newHp)}`),
     disposeLabel: label.dispose,
@@ -567,67 +765,88 @@ export function createExplosiveBarrelMesh(hp = 100) {
 }
 
 // ============================================================================
-// 2. Road Crack / Fissure
+// 2. Road Crack / Fissure / Chasm (High-Contrast 512x512 Procedural Chasm)
 // ============================================================================
 
-export function createRoadCrackMesh(biome = 'highway', width = 2.6, length = 3.8) {
+export function createRoadCrackMesh(biome = 'highway', width = 2.8, length = 4.2) {
   const group = new THREE.Group();
   const palette = getBiomeCrackPalette(biome);
-  const { outer, inner } = getCrackGeometries();
+  const { mainTex, mistTex } = getChasmTextures(palette);
 
-  // Dark jagged recessed core polygon at Y = 0.04
-  const coreMesh = new THREE.Mesh(outer, getCrackSharedMat('core', palette));
-  coreMesh.scale.set(width, 1, length);
-  coreMesh.position.y = 0.04;
-  coreMesh.receiveShadow = true;
+  // High-contrast 512x512 fractured abyss plane
+  const chasmMat = new THREE.MeshBasicMaterial({
+    map: mainTex,
+    transparent: true,
+    depthWrite: false
+  });
+  const coreMesh = new THREE.Mesh(SHARED_GEO.crackPlane, chasmMat);
+  coreMesh.scale.set(width * 1.18, 1, length * 1.18);
+  coreMesh.position.y = 0.045;
   group.add(coreMesh);
 
-  // Biome-tinted pulsing hazard glow inside the fissure
+  // Pulsing additive glow rim/core overlay so the chasm pops on mobile
   const glowMat = new THREE.MeshBasicMaterial({
+    map: mainTex,
     color: palette.glowColor,
     transparent: true,
     opacity: 0.55,
     blending: THREE.AdditiveBlending,
     depthWrite: false
   });
-  const glowMesh = new THREE.Mesh(inner, glowMat);
-  glowMesh.scale.set(width * 0.92, 1, length * 0.92);
-  glowMesh.position.y = 0.055;
+  const glowMesh = new THREE.Mesh(SHARED_GEO.crackPlane, glowMat);
+  glowMesh.scale.set(width * 1.16, 1, length * 1.16);
+  glowMesh.position.y = 0.06;
   group.add(glowMesh);
 
-  // Broken concrete / ice / magma edge chunks around the perimeter
-  const chunkMat = getCrackSharedMat('chunk', palette);
-  const chunkCount = 10;
-  for (let i = 0; i < chunkCount; i++) {
-    const angle = (i / chunkCount) * TWO_PI + 0.25;
-    const rx = Math.cos(angle) * (width * 0.44);
-    const rz = Math.sin(angle) * (length * 0.44);
-    const chunk = new THREE.Mesh(SHARED_GEO.crackChunk, chunkMat);
-    const sx = 0.75 + ((i * 37) % 10) * 0.07;
-    const sy = 0.32 + ((i * 19) % 10) * 0.04;
-    const sz = 0.75 + ((i * 53) % 10) * 0.06;
-    chunk.scale.set(sx, sy, sz);
-    chunk.position.set(rx, 0.06 + sy * 0.08, rz);
-    chunk.rotation.set(i * 0.4, angle, i * 0.3);
-    group.add(chunk);
+  // Raised 3D broken concrete slabs & jagged chunks around the chasm rim
+  const chunkMat = getCrackChunkMat(palette);
+  const rimCount = 12;
+  for (let i = 0; i < rimCount; i++) {
+    const angle = (i / rimCount) * TWO_PI + 0.18;
+    const rx = Math.cos(angle) * (width * 0.46);
+    const rz = Math.sin(angle) * (length * 0.46);
+    const isSlab = i % 2 === 0;
+    const piece = new THREE.Mesh(
+      isSlab ? SHARED_GEO.crackSlab : SHARED_GEO.crackChunk,
+      chunkMat
+    );
+    const s = 0.85 + ((i * 37) % 10) * 0.06;
+    if (isSlab) {
+      piece.scale.set(s * 1.15, 0.8 + (i % 3) * 0.25, s);
+      piece.position.set(rx, 0.11, rz);
+      // Tilt slabs slightly upward away from the abyss
+      piece.rotation.set(
+        Math.sin(angle) * 0.34,
+        -angle + 0.3,
+        -Math.cos(angle) * 0.34
+      );
+    } else {
+      piece.scale.set(s, 0.55 + (i % 3) * 0.18, s * 0.9);
+      piece.position.set(rx * 1.04, 0.10, rz * 1.04);
+      piece.rotation.set(i * 0.5, angle, i * 0.35);
+    }
+    group.add(piece);
   }
 
-  // Subtle floating ⚠ ЗАМЕДЛЕНИЕ indicator
-  const badgeMat = getStaticBadgeMaterial(
-    `crack_${palette.key}`,
-    '⚠ ЗАМЕДЛЕНИЕ',
-    {
-      bg: 'rgba(15, 23, 42, 0.82)',
-      border: palette.badgeBorder,
-      color: palette.badgeText,
-      font: '900 32px "Segoe UI", Arial, sans-serif',
-      width: 340,
-      height: 76
-    }
-  );
-  const indicatorSprite = new THREE.Sprite(badgeMat);
-  indicatorSprite.scale.set(2.05, 0.46, 1);
-  indicatorSprite.position.set(0, 0.68, 0);
+  // Rising glowing mist & sparks plane above the fissure
+  const mistMat = new THREE.MeshBasicMaterial({
+    map: mistTex,
+    transparent: true,
+    opacity: 0.72,
+    side: THREE.DoubleSide,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false
+  });
+  const mistMesh = new THREE.Mesh(SHARED_GEO.crackMistPlane, mistMat);
+  mistMesh.scale.set(width * 0.92, 1.15, 1);
+  mistMesh.position.set(0, 0.62, 0);
+  mistMesh.rotation.x = -0.35;
+  group.add(mistMesh);
+
+  // Bold floating ⚠ РАЗЛОМ warning chevron
+  const indicatorSprite = new THREE.Sprite(getChasmChevronMaterial(palette));
+  indicatorSprite.scale.set(2.35, 0.68, 1);
+  indicatorSprite.position.set(0, 1.12, 0);
   group.add(indicatorSprite);
 
   group.userData = {
@@ -637,6 +856,8 @@ export function createRoadCrackMesh(biome = 'highway', width = 2.6, length = 3.8
     length,
     glowMesh,
     glowMat,
+    mistMesh,
+    mistMat,
     indicatorSprite,
     phase: Math.random() * TWO_PI
   };
@@ -645,146 +866,107 @@ export function createRoadCrackMesh(biome = 'highway', width = 2.6, length = 3.8
 }
 
 // ============================================================================
-// 3. Impassable Tactical Barricade
+// 3. Impassable Tactical Barricade (3D PBR Sprite + Road Warning Strip)
 // ============================================================================
 
 export function createBarricadeMesh(biome = 'highway', width = 2.5) {
   const group = new THREE.Group();
-  const concreteMat = getBarricadeConcreteMat(biome);
 
-  // Beveled concrete Jersey barrier
-  const barrier = new THREE.Mesh(getJerseyBarrierUnitGeo(), concreteMat);
-  barrier.scale.set(width, 1, 1);
-  barrier.castShadow = true;
-  barrier.receiveShadow = true;
-  group.add(barrier);
+  // Solid dark ground shadow underneath the barricade
+  const shadow = new THREE.Mesh(SHARED_GEO.barricadeShadow, SHARED_MAT.groundShadow);
+  shadow.scale.set(width * 1.24, 1, 1);
+  shadow.position.set(0, 0.022, 0.05);
+  group.add(shadow);
 
-  // Diagonal yellow/black hazard stripe strip across front (+Z) and back (-Z) faces
-  const frontStripe = new THREE.Mesh(SHARED_GEO.barricadeStripe, SHARED_MAT.cautionBand);
-  frontStripe.scale.set(width * 0.94, 1, 1);
-  frontStripe.position.set(0, 0.76, 0.175);
-  frontStripe.rotation.x = -0.1;
-  group.add(frontStripe);
+  // Bright yellow-black hazard warning strip on the asphalt right in front (+Z)
+  const roadStrip = new THREE.Mesh(
+    SHARED_GEO.barricadeRoadStrip,
+    SHARED_MAT.cautionRoadStrip
+  );
+  roadStrip.scale.set(width * 1.12, 1, 1);
+  roadStrip.position.set(0, 0.038, 0.72);
+  group.add(roadStrip);
 
-  const backStripe = new THREE.Mesh(SHARED_GEO.barricadeStripe, SHARED_MAT.cautionBand);
-  backStripe.scale.set(width * 0.94, 1, 1);
-  backStripe.position.set(0, 0.76, -0.175);
-  backStripe.rotation.y = Math.PI;
-  backStripe.rotation.x = -0.1;
-  group.add(backStripe);
-
-  // Corner red reflectors
-  const halfW = width * 0.44;
+  // Glowing amber end-beacons framing the roadblock
+  const beaconHalfW = width * 0.52;
   for (const side of [-1, 1]) {
-    const ref = new THREE.Mesh(SHARED_GEO.reflectorBox, SHARED_MAT.reflectorRed);
-    ref.position.set(side * halfW, 0.95, 0.16);
-    group.add(ref);
+    const beacon = new THREE.Mesh(SHARED_GEO.barricadeBeacon, SHARED_MAT.beaconAmber);
+    beacon.position.set(side * beaconHalfW, 0.14, 0.56);
+    group.add(beacon);
   }
 
-  // Steel Czech hedgehog anti-tank beams flanking both ends
-  const hedgehogOffset = Math.max(0.55, width * 0.46);
-  for (const side of [-1, 1]) {
-    const hedgehog = new THREE.Group();
-    hedgehog.position.set(side * hedgehogOffset, 0.46, 0.26);
-
-    const b1 = new THREE.Mesh(SHARED_GEO.hedgehogBeam, SHARED_MAT.steelDark);
-    b1.rotation.set(0.65, 0.3, 0.55);
-    hedgehog.add(b1);
-
-    const b2 = new THREE.Mesh(SHARED_GEO.hedgehogBeam, SHARED_MAT.steelDark);
-    b2.rotation.set(-0.65, 0.1, -0.55);
-    hedgehog.add(b2);
-
-    const b3 = new THREE.Mesh(SHARED_GEO.hedgehogBeam, SHARED_MAT.steelBright);
-    b3.rotation.set(0.15, 0.75, 1.05);
-    hedgehog.add(b3);
-
-    group.add(hedgehog);
-  }
-
-  // Coiled barbed wire rings along top ridge
-  const coilCount = Math.max(5, Math.round(width * 3.2));
-  const span = width * 0.88;
-  for (let i = 0; i < coilCount; i++) {
-    const t = coilCount > 1 ? i / (coilCount - 1) - 0.5 : 0;
-    const coil = new THREE.Mesh(SHARED_GEO.barbedCoil, SHARED_MAT.steelBright);
-    coil.position.set(t * span, 1.18, 0);
-    coil.rotation.set(0.35, 0.72 + (i % 2) * 0.25, 0.22);
-    group.add(coil);
-  }
+  // Large, chunky 3D PBR barricade sprite plane (width * 1.15 wide x 2.1 tall)
+  const spriteMesh = new THREE.Mesh(
+    SHARED_GEO.unitPlane,
+    getHazardSpriteMaterial('hazard_barricade')
+  );
+  spriteMesh.scale.set(width * 1.15, 2.1, 1);
+  spriteMesh.position.set(0, 0.96, 0);
+  spriteMesh.rotation.x = -0.36;
+  group.add(spriteMesh);
 
   group.userData = {
     hazardType: 'barricade',
     biome,
-    width
+    width,
+    spriteMesh
   };
 
   return group;
 }
 
 // ============================================================================
-// 4. Enemy Syndicate Turret
+// 4. Enemy Syndicate Turret (3D PBR Sprite Head + Laser + Crimson Danger Ring)
 // ============================================================================
 
 export function createEnemyTurretMesh(hp = 250) {
   const group = new THREE.Group();
 
-  // Armored crimson Syndicate pillbox base
-  const base = new THREE.Mesh(SHARED_GEO.turretBase, SHARED_MAT.crimsonArmor);
-  base.position.y = 0.42;
-  base.castShadow = true;
-  base.receiveShadow = true;
-  group.add(base);
+  // Ground shadow
+  const shadow = new THREE.Mesh(SHARED_GEO.turretShadow, SHARED_MAT.groundShadow);
+  shadow.position.y = 0.02;
+  group.add(shadow);
 
-  const rim = new THREE.Mesh(SHARED_GEO.turretRim, SHARED_MAT.steelDark);
-  rim.position.y = 0.88;
-  group.add(rim);
+  // Bright crimson ground danger ring
+  const dangerRingMat = new THREE.MeshBasicMaterial({
+    color: 0xff1f3d,
+    transparent: true,
+    opacity: 0.85,
+    side: THREE.DoubleSide,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false
+  });
+  const dangerRing = new THREE.Mesh(SHARED_GEO.turretDangerRing, dangerRingMat);
+  dangerRing.position.y = 0.036;
+  group.add(dangerRing);
 
-  // Protective sandbag / armor skirt around front and sides
-  for (let i = 0; i < 6; i++) {
-    const angle = (i / 6) * TWO_PI;
-    const bag = new THREE.Mesh(SHARED_GEO.turretSandbag, SHARED_MAT.sandbag);
-    bag.position.set(Math.sin(angle) * 0.96, 0.14, Math.cos(angle) * 0.96);
-    bag.rotation.y = angle;
-    group.add(bag);
-  }
-
-  // Rotating dual-barrel cannon head
+  // Tracking head group (tilts/tracks squadX smoothly)
   const head = new THREE.Group();
-  head.position.set(0, 1.16, 0);
+  head.position.set(0, 1.14, 0);
 
-  const headBody = new THREE.Mesh(SHARED_GEO.turretHeadBox, SHARED_MAT.steelDark);
-  headBody.castShadow = true;
-  head.add(headBody);
+  // Bold 3D PBR turret sprite plane (2.5 x 2.5)
+  const spriteMesh = new THREE.Mesh(
+    SHARED_GEO.turretSprite,
+    getHazardSpriteMaterial('hazard_turret')
+  );
+  spriteMesh.rotation.x = -0.44;
+  head.add(spriteMesh);
 
-  const headCap = new THREE.Mesh(SHARED_GEO.turretHeadTop, SHARED_MAT.crimsonArmor);
-  headCap.position.y = 0.30;
-  head.add(headCap);
+  // Long glowing red laser targeting beam pointing toward +Z (core + additive halo)
+  const laserBeam = new THREE.Group();
+  laserBeam.position.set(0, -0.08, 5.1);
 
-  // Glowing crimson sensor visor facing +Z
-  const visor = new THREE.Mesh(SHARED_GEO.turretVisor, SHARED_MAT.crimsonTrim);
-  visor.position.set(0, 0.06, 0.46);
-  head.add(visor);
+  const laserCore = new THREE.Mesh(SHARED_GEO.turretLaserCore, SHARED_MAT.laserCoreRed);
+  laserBeam.add(laserCore);
 
-  // Dual barrels pointing toward +Z
-  for (const xOff of [-0.21, 0.21]) {
-    const barrel = new THREE.Mesh(SHARED_GEO.turretBarrel, SHARED_MAT.ironHeavy);
-    barrel.position.set(xOff, -0.02, 0.78);
-    head.add(barrel);
+  const laserGlow = new THREE.Mesh(SHARED_GEO.turretLaserGlow, SHARED_MAT.laserGlowRed);
+  laserBeam.add(laserGlow);
 
-    const tip = new THREE.Mesh(SHARED_GEO.turretMuzzleTip, SHARED_MAT.steelBright);
-    tip.position.set(xOff, -0.02, 1.24);
-    head.add(tip);
-  }
-
-  // Glowing red laser sight beam pointing toward +Z
-  const laserBeam = new THREE.Mesh(SHARED_GEO.turretLaser, SHARED_MAT.laserRed);
-  laserBeam.position.set(0, 0.06, 3.6);
   head.add(laserBeam);
 
-  // Muzzle flash group (crossed planes at barrel tips, hidden until fired)
+  // Bright muzzle flash (crossed additive planes at turret front, hidden until fired)
   const muzzleFlashMat = new THREE.MeshBasicMaterial({
-    color: 0xffc83d,
+    color: 0xffd24c,
     transparent: true,
     opacity: 0,
     side: THREE.DoubleSide,
@@ -792,38 +974,41 @@ export function createEnemyTurretMesh(hp = 250) {
     depthWrite: false
   });
   const muzzleFlash = new THREE.Group();
-  muzzleFlash.position.set(0, -0.02, 1.42);
+  muzzleFlash.position.set(0, -0.06, 0.92);
   muzzleFlash.visible = false;
 
-  for (const xOff of [-0.21, 0.21]) {
-    const p1 = new THREE.Mesh(SHARED_GEO.muzzleFlashPlane, muzzleFlashMat);
-    p1.position.x = xOff;
-    p1.rotation.z = Math.PI / 4;
-    muzzleFlash.add(p1);
+  const p1 = new THREE.Mesh(SHARED_GEO.muzzleFlashPlane, muzzleFlashMat);
+  p1.rotation.z = Math.PI / 4;
+  muzzleFlash.add(p1);
 
-    const p2 = new THREE.Mesh(SHARED_GEO.muzzleFlashPlane, muzzleFlashMat);
-    p2.position.x = xOff;
-    p2.rotation.y = Math.PI / 2;
-    muzzleFlash.add(p2);
-  }
+  const p2 = new THREE.Mesh(SHARED_GEO.muzzleFlashPlane, muzzleFlashMat);
+  p2.rotation.y = Math.PI / 2;
+  muzzleFlash.add(p2);
+
+  const p3 = new THREE.Mesh(SHARED_GEO.muzzleFlashPlane, muzzleFlashMat);
+  p3.rotation.x = Math.PI / 2;
+  muzzleFlash.add(p3);
+
   head.add(muzzleFlash);
-
   group.add(head);
 
-  // Dynamic HP label sprite
+  // Crisp 🎯 <hp> badge
   const label = createDynamicLabelSprite(`🎯 ${formatHp(hp)}`, {
     border: '#ef4444',
-    bg: 'rgba(15, 23, 42, 0.92)',
+    bg: 'rgba(15, 23, 42, 0.94)',
     color: '#fecaca',
-    scaleX: 1.55,
-    scaleY: 0.52
+    scaleX: 1.7,
+    scaleY: 0.56
   });
-  label.sprite.position.set(0, 2.18, 0);
+  label.sprite.position.set(0, 2.66, 0);
   group.add(label.sprite);
 
   group.userData = {
     hazardType: 'enemy_turret',
     head,
+    spriteMesh,
+    dangerRing,
+    dangerRingMat,
     muzzleFlash,
     muzzleFlashMat,
     laserBeam,
@@ -833,23 +1018,30 @@ export function createEnemyTurretMesh(hp = 250) {
     triggerMuzzleFlash: () => {
       muzzleFlash.visible = true;
       muzzleFlashMat.opacity = 1.0;
-      muzzleFlash.scale.setScalar(1.15);
-    }
+      muzzleFlash.scale.setScalar(1.25);
+    },
+    phase: Math.random() * TWO_PI
   };
 
   return group;
 }
 
 // ============================================================================
-// 5. Rolling Spiked Barrel
+// 5. Rolling Spiked Barrel (Larger radius 0.85, Wide Spikes, Bright Bands)
 // ============================================================================
 
 export function createRollingBarrelMesh(hp = 180) {
   const group = new THREE.Group();
+  const radius = 0.85;
 
-  // Horizontal rotating drum (centered at Y = 0.62 so spikes just kiss the road)
+  // Crisp ground shadow beneath the rolling drum
+  const shadow = new THREE.Mesh(SHARED_GEO.rollingShadow, SHARED_MAT.groundShadow);
+  shadow.position.y = 0.025;
+  group.add(shadow);
+
+  // Horizontal rotating spiked drum (centered at Y = 0.94 so spikes kiss road)
   const drum = new THREE.Group();
-  drum.position.y = 0.62;
+  drum.position.y = 0.94;
 
   const core = new THREE.Mesh(SHARED_GEO.rollingDrum, SHARED_MAT.ironHeavy);
   core.castShadow = true;
@@ -857,7 +1049,7 @@ export function createRollingBarrelMesh(hp = 180) {
   drum.add(core);
 
   // Heavy end-caps and through-axle
-  for (const xOff of [-0.82, 0.82]) {
+  for (const xOff of [-1.01, 1.01]) {
     const cap = new THREE.Mesh(SHARED_GEO.rollingEndCap, SHARED_MAT.steelDark);
     cap.position.x = xOff;
     drum.add(cap);
@@ -865,17 +1057,16 @@ export function createRollingBarrelMesh(hp = 180) {
   const axle = new THREE.Mesh(SHARED_GEO.rollingAxle, SHARED_MAT.steelBright);
   drum.add(axle);
 
-  // Two glowing orange hazard bands
-  for (const xOff of [-0.52, 0.52]) {
+  // Two brighter glowing orange hazard bands
+  for (const xOff of [-0.62, 0.62]) {
     const band = new THREE.Mesh(SHARED_GEO.rollingBand, SHARED_MAT.orangeHazardGlow);
     band.position.x = xOff;
     drum.add(band);
   }
 
-  // Metallic spikes arranged in 3 rings around the drum perimeter
-  const ringXs = [-0.62, 0, 0.62];
-  const spikesPerRing = 8;
-  const radius = 0.58;
+  // Wider metallic spikes arranged in 3 staggered rings around the perimeter
+  const ringXs = [-0.74, 0, 0.74];
+  const spikesPerRing = 9;
   for (let r = 0; r < ringXs.length; r++) {
     const xPos = ringXs[r];
     const angleOffset = (r % 2) * (Math.PI / spikesPerRing);
@@ -884,7 +1075,7 @@ export function createRollingBarrelMesh(hp = 180) {
       const spike = new THREE.Mesh(SHARED_GEO.rollingSpike, SHARED_MAT.steelBright);
       const ny = Math.cos(a);
       const nz = Math.sin(a);
-      spike.position.set(xPos, ny * (radius + 0.11), nz * (radius + 0.11));
+      spike.position.set(xPos, ny * (radius + 0.16), nz * (radius + 0.16));
       spike.rotation.x = a;
       drum.add(spike);
     }
@@ -892,15 +1083,15 @@ export function createRollingBarrelMesh(hp = 180) {
 
   group.add(drum);
 
-  // Dynamic HP sprite above the drum (does not spin with drum)
+  // Dynamic HP sprite above the larger drum (does not spin with drum)
   const label = createDynamicLabelSprite(`⚙ ${formatHp(hp)}`, {
     border: '#f97316',
-    bg: 'rgba(15, 23, 42, 0.90)',
+    bg: 'rgba(15, 23, 42, 0.94)',
     color: '#fed7aa',
-    scaleX: 1.5,
-    scaleY: 0.52
+    scaleX: 1.65,
+    scaleY: 0.56
   });
-  label.sprite.position.set(0, 1.78, 0);
+  label.sprite.position.set(0, 2.42, 0);
   group.add(label.sprite);
 
   group.userData = {
@@ -916,7 +1107,7 @@ export function createRollingBarrelMesh(hp = 180) {
 }
 
 // ============================================================================
-// 6. Drone Pickup (+БПЛА)
+// 6. Drone Pickup (+БПЛА) (3D PBR UAV Sprite + Holographic Pad + Spinning Ring)
 // ============================================================================
 
 function getDroneRoleColors(role) {
@@ -936,121 +1127,84 @@ export function createDronePickupMesh(role = 'assault') {
 
   // Holographic pickup pad on the bridge
   const padBase = new THREE.Mesh(SHARED_GEO.padBase, SHARED_MAT.uavCarbon);
-  padBase.position.y = 0.04;
+  padBase.position.y = 0.045;
   group.add(padBase);
 
   const innerDiscMat = new THREE.MeshBasicMaterial({
     color: palette.primary,
     transparent: true,
-    opacity: 0.42,
+    opacity: 0.52,
     blending: THREE.AdditiveBlending,
     depthWrite: false
   });
   const innerDisc = new THREE.Mesh(SHARED_GEO.padInnerDisc, innerDiscMat);
-  innerDisc.position.y = 0.085;
+  innerDisc.position.y = 0.095;
   group.add(innerDisc);
 
+  // Spinning cyan/gold outer holographic ring
   const padRingMat = new THREE.MeshBasicMaterial({
     color: palette.accent,
     transparent: true,
-    opacity: 0.85,
+    opacity: 0.92,
     side: THREE.DoubleSide,
     blending: THREE.AdditiveBlending,
     depthWrite: false
   });
   const padRing = new THREE.Mesh(SHARED_GEO.padRing, padRingMat);
-  padRing.position.y = 0.095;
+  padRing.position.y = 0.11;
   group.add(padRing);
 
-  // Subtle upward holographic beam
+  // Upward holographic beam
   const holoBeamMat = new THREE.MeshBasicMaterial({
     color: palette.primary,
     transparent: true,
-    opacity: 0.18,
+    opacity: 0.24,
     side: THREE.DoubleSide,
     blending: THREE.AdditiveBlending,
     depthWrite: false
   });
   const holoBeam = new THREE.Mesh(SHARED_GEO.padHaloBeam, holoBeamMat);
-  holoBeam.position.y = 0.66;
+  holoBeam.position.y = 0.80;
   group.add(holoBeam);
 
-  // Hovering mini 3D quadcopter
+  // Hovering mini-UAV using crisp 3D PBR uav_tactical sprite
   const uav = new THREE.Group();
-  const uavBaseY = 1.08;
+  const uavBaseY = 1.28;
   uav.position.y = uavBaseY;
 
-  const bodyMat = new THREE.MeshStandardMaterial({
-    color: palette.primary,
-    emissive: palette.primary,
-    emissiveIntensity: 0.35,
-    roughness: 0.28,
-    metalness: 0.6
-  });
-  const uavBody = new THREE.Mesh(SHARED_GEO.uavBody, bodyMat);
-  uav.add(uavBody);
-
-  const coreMat = new THREE.MeshBasicMaterial({ color: palette.accent });
-  const uavCore = new THREE.Mesh(SHARED_GEO.uavCore, coreMat);
-  uavCore.position.set(0, -0.03, 0.19);
-  uav.add(uavCore);
-
-  // Cross arms
-  const arm1 = new THREE.Mesh(SHARED_GEO.uavArm, SHARED_MAT.uavCarbon);
-  arm1.rotation.y = Math.PI / 4;
-  uav.add(arm1);
-
-  const arm2 = new THREE.Mesh(SHARED_GEO.uavArm, SHARED_MAT.uavCarbon);
-  arm2.rotation.y = -Math.PI / 4;
-  uav.add(arm2);
-
-  // 4 corner motors + spinning rotor discs
-  const rotors = [];
-  const armDist = 0.27;
-  const corners = [
-    [-armDist, -armDist],
-    [armDist, -armDist],
-    [-armDist, armDist],
-    [armDist, armDist]
-  ];
-  for (let i = 0; i < corners.length; i++) {
-    const [cx, cz] = corners[i];
-    const motor = new THREE.Mesh(SHARED_GEO.uavMotor, SHARED_MAT.steelBright);
-    motor.position.set(cx, 0.04, cz);
-    uav.add(motor);
-
-    const rotor = new THREE.Mesh(SHARED_GEO.uavRotor, SHARED_MAT.uavRotorBlur);
-    rotor.position.set(cx, 0.1, cz);
-    uav.add(rotor);
-    rotors.push(rotor);
-  }
-
+  const uavSprite = new THREE.Mesh(
+    SHARED_GEO.uavSprite,
+    getHazardSpriteMaterial('uav_tactical')
+  );
+  uavSprite.rotation.x = -0.48;
+  uav.add(uavSprite);
   group.add(uav);
 
-  // Crisp +БПЛА floating badge (cached per role palette)
+  // Bold +БПЛА floating badge (cached per role palette)
   const badgeMat = getStaticBadgeMaterial(
     `drone_${palette.key}`,
     '+БПЛА',
     {
-      bg: 'rgba(15, 23, 42, 0.90)',
+      bg: 'rgba(15, 23, 42, 0.94)',
       border: palette.border,
       color: palette.text,
-      font: '900 40px "Segoe UI", Arial, sans-serif',
-      width: 240,
-      height: 80
+      font: '900 44px "Segoe UI", Arial, sans-serif',
+      width: 260,
+      height: 86
     }
   );
   const badgeSprite = new THREE.Sprite(badgeMat);
-  badgeSprite.scale.set(1.45, 0.48, 1);
-  badgeSprite.position.set(0, 1.88, 0);
+  badgeSprite.scale.set(1.65, 0.56, 1);
+  badgeSprite.position.set(0, 2.48, 0);
   group.add(badgeSprite);
 
   group.userData = {
     hazardType: 'drone_pickup',
     role,
     uav,
+    uavSprite,
     uavBaseY,
-    rotors,
+    rotors: [],
     padRing,
     padRingMat,
     holoBeam,
@@ -1079,29 +1233,48 @@ export function updateHazardVisuals(hazard, dt, time, squadX = 0) {
   const phase = ud.phase || 0;
 
   if (type === 'explosive_barrel') {
-    const pulse = 0.5 + 0.5 * Math.sin(t * 5.2 + phase);
+    const pulse = 0.5 + 0.5 * Math.sin(t * 5.6 + phase);
     if (ud.dangerRing) {
       const s = 0.94 + pulse * 0.18;
       ud.dangerRing.scale.set(s, 1, s);
     }
     if (ud.dangerRingMat) {
-      ud.dangerRingMat.opacity = 0.38 + pulse * 0.52;
+      ud.dangerRingMat.opacity = 0.48 + pulse * 0.48;
+    }
+    if (ud.dangerFillMat) {
+      ud.dangerFillMat.opacity = 0.12 + pulse * 0.18;
     }
     return;
   }
 
   if (type === 'road_crack') {
-    const pulse = 0.5 + 0.5 * Math.sin(t * 3.4 + phase);
+    const pulse = 0.5 + 0.5 * Math.sin(t * 3.8 + phase);
     if (ud.glowMat) {
-      ud.glowMat.opacity = 0.34 + pulse * 0.42;
+      ud.glowMat.opacity = 0.34 + pulse * 0.52;
+    }
+    if (ud.mistMesh) {
+      ud.mistMesh.position.y = 0.58 + pulse * 0.14;
+      ud.mistMesh.scale.y = 1.05 + pulse * 0.22;
+    }
+    if (ud.mistMat) {
+      ud.mistMat.opacity = 0.45 + pulse * 0.38;
     }
     if (ud.indicatorSprite) {
-      ud.indicatorSprite.position.y = 0.66 + Math.sin(t * 2.6 + phase) * 0.07;
+      ud.indicatorSprite.position.y = 1.12 + Math.sin(t * 3.2 + phase) * 0.10;
     }
     return;
   }
 
   if (type === 'enemy_turret') {
+    const pulse = 0.5 + 0.5 * Math.sin(t * 4.8 + phase);
+    if (ud.dangerRing) {
+      const s = 0.95 + pulse * 0.14;
+      ud.dangerRing.scale.set(s, 1, s);
+    }
+    if (ud.dangerRingMat) {
+      ud.dangerRingMat.opacity = 0.52 + pulse * 0.42;
+    }
+
     if (ud.head) {
       const turretX = typeof hazard.x === 'number' ? hazard.x : mesh.position.x;
       const turretZ = typeof hazard.z === 'number' ? hazard.z : mesh.position.z;
@@ -1110,7 +1283,8 @@ export function updateHazardVisuals(hazard, dt, time, squadX = 0) {
         : (turretZ < 0 ? 0 : turretZ + 10);
       const dx = (squadX || 0) - turretX;
       const dz = Math.max(2.5, targetZ - turretZ);
-      const targetYaw = THREE.MathUtils.clamp(Math.atan2(dx, dz), -0.9, 0.9);
+      // Slight yaw tracking keeps the 2.5D PBR turret sprite bold and never edge-on
+      const targetYaw = THREE.MathUtils.clamp(Math.atan2(dx, dz), -0.52, 0.52);
       const blend = 1 - Math.exp(-8.5 * safeDt);
       ud.head.rotation.y += (targetYaw - ud.head.rotation.y) * blend;
     }
@@ -1121,10 +1295,10 @@ export function updateHazardVisuals(hazard, dt, time, squadX = 0) {
         // If caller turned muzzleFlash.visible = true directly without setting opacity
         if (mat.opacity <= 0.02) {
           mat.opacity = 1.0;
-          ud.muzzleFlash.scale.setScalar(1.15);
+          ud.muzzleFlash.scale.setScalar(1.25);
         } else {
           mat.opacity = Math.max(0, mat.opacity - safeDt * 9.5);
-          const s = 0.75 + mat.opacity * 0.45;
+          const s = 0.8 + mat.opacity * 0.5;
           ud.muzzleFlash.scale.setScalar(s);
           if (mat.opacity <= 0.02) {
             mat.opacity = 0;
@@ -1139,7 +1313,7 @@ export function updateHazardVisuals(hazard, dt, time, squadX = 0) {
   if (type === 'rolling_barrel') {
     if (ud.drum) {
       const linearSpeed = hazard.rollSpeed || hazard.speed || 7.5;
-      const radius = ud.drumRadius || 0.58;
+      const radius = ud.drumRadius || 0.85;
       // Positive rotation around X rolls the top of the drum forward toward +Z
       ud.drum.rotation.x += (linearSpeed / radius) * safeDt;
     }
@@ -1147,26 +1321,27 @@ export function updateHazardVisuals(hazard, dt, time, squadX = 0) {
   }
 
   if (type === 'drone_pickup') {
-    const hover = Math.sin(t * 3.4 + phase);
+    const hover = Math.sin(t * 3.6 + phase);
     if (ud.uav) {
-      ud.uav.position.y = (ud.uavBaseY || 1.08) + hover * 0.14;
-      ud.uav.rotation.y += 1.45 * safeDt;
-      ud.uav.rotation.z = Math.sin(t * 2.1 + phase) * 0.08;
+      ud.uav.position.y = (ud.uavBaseY || 1.28) + hover * 0.16;
+      // Gentle tactical hover sway/bank so the 3D PBR UAV sprite stays clearly facing camera
+      ud.uav.rotation.z = Math.sin(t * 2.2 + phase) * 0.10;
+      ud.uav.rotation.y = Math.sin(t * 1.6 + phase) * 0.18;
     }
-    if (ud.rotors) {
+    if (ud.rotors && ud.rotors.length > 0) {
       const spin = 24 * safeDt;
       for (let i = 0; i < ud.rotors.length; i++) {
         ud.rotors[i].rotation.y += i % 2 === 0 ? spin : -spin;
       }
     }
     if (ud.padRing) {
-      ud.padRing.rotation.y -= 1.8 * safeDt;
+      ud.padRing.rotation.y -= 2.2 * safeDt;
     }
     if (ud.holoBeamMat) {
-      ud.holoBeamMat.opacity = 0.14 + (0.5 + 0.5 * hover) * 0.12;
+      ud.holoBeamMat.opacity = 0.16 + (0.5 + 0.5 * hover) * 0.16;
     }
     if (ud.badgeSprite) {
-      ud.badgeSprite.position.y = 1.88 + hover * 0.08;
+      ud.badgeSprite.position.y = 2.48 + hover * 0.09;
     }
   }
 }

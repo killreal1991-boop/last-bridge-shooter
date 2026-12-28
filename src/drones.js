@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { getSpriteTexture } from './models.js';
 
 export const DRONE_ROLES = ['assault', 'bomber', 'shield'];
 
@@ -7,7 +8,7 @@ const ASSAULT_COOLDOWN = 0.42;
 const ASSAULT_RANGE = 28;
 const ASSAULT_BEHIND_MARGIN = 2;
 const ASSAULT_DAMAGE_MULT = 0.85;
-const ASSAULT_TRACER_DURATION = 0.12;
+const ASSAULT_TRACER_DURATION = 0.15;
 
 const BOMBER_COOLDOWN = 2.4;
 const BOMBER_RANGE = 30;
@@ -104,23 +105,57 @@ export function createDroneSystem(scene) {
     }
   }
 
-  // Shared geometries for transient VFX (marked shared so disposeObject3D skips them)
-  const sharedLaserGeo = new THREE.CylinderGeometry(0.045, 0.045, 1, 6, 1, true);
+  // Shared geometries for drones & transient VFX (marked shared so disposeObject3D skips them)
+  const sharedUavPlaneGeo = new THREE.PlaneGeometry(1.95, 1.95);
+
+  const sharedRotorOuterGeo = new THREE.RingGeometry(0.24, 0.34, 24);
+  sharedRotorOuterGeo.rotateX(-Math.PI / 2);
+
+  const sharedRotorArcGeo = new THREE.RingGeometry(0.11, 0.23, 16, 1, 0, Math.PI * 0.85);
+  sharedRotorArcGeo.rotateX(-Math.PI / 2);
+
+  const sharedRotorDiscGeo = new THREE.CircleGeometry(0.26, 18);
+  sharedRotorDiscGeo.rotateX(-Math.PI / 2);
+
+  const sharedRotorHubGeo = new THREE.CircleGeometry(0.065, 12);
+  sharedRotorHubGeo.rotateX(-Math.PI / 2);
+
+  const sharedHaloInnerGeo = new THREE.RingGeometry(0.56, 0.72, 32);
+  sharedHaloInnerGeo.rotateX(-Math.PI / 2);
+
+  const sharedHaloOuterGeo = new THREE.RingGeometry(0.72, 0.96, 32);
+  sharedHaloOuterGeo.rotateX(-Math.PI / 2);
+
+  const sharedShadowCoreGeo = new THREE.CircleGeometry(0.74, 24);
+  sharedShadowCoreGeo.rotateX(-Math.PI / 2);
+
+  const sharedShadowRimGeo = new THREE.RingGeometry(0.74, 0.88, 28);
+  sharedShadowRimGeo.rotateX(-Math.PI / 2);
+
+  const sharedLaserGeo = new THREE.CylinderGeometry(0.115, 0.115, 1, 8, 1, true);
   sharedLaserGeo.rotateX(Math.PI / 2);
 
-  const sharedLaserCoreGeo = new THREE.CylinderGeometry(0.02, 0.02, 1, 5, 1, true);
+  const sharedLaserCoreGeo = new THREE.CylinderGeometry(0.052, 0.052, 1, 6, 1, true);
   sharedLaserCoreGeo.rotateX(Math.PI / 2);
 
-  const sharedMissileBodyGeo = new THREE.CylinderGeometry(0.06, 0.08, 0.42, 6);
+  const sharedLaserTipGeo = new THREE.SphereGeometry(0.16, 8, 8);
+
+  const sharedMissileBodyGeo = new THREE.CylinderGeometry(0.095, 0.12, 0.56, 8);
   sharedMissileBodyGeo.rotateX(Math.PI / 2);
 
-  const sharedMissileNoseGeo = new THREE.ConeGeometry(0.06, 0.16, 6);
+  const sharedMissileNoseGeo = new THREE.ConeGeometry(0.1, 0.24, 8);
   sharedMissileNoseGeo.rotateX(Math.PI / 2);
 
-  const sharedMissileGlowGeo = new THREE.SphereGeometry(0.09, 6, 6);
+  const sharedMissileGlowGeo = new THREE.SphereGeometry(0.18, 8, 8);
 
-  const sharedRingGeo = new THREE.RingGeometry(0.72, 1.0, 28);
+  const sharedMissileTrailGeo = new THREE.ConeGeometry(0.15, 0.75, 8, 1, true);
+  sharedMissileTrailGeo.rotateX(-Math.PI / 2);
+
+  const sharedRingGeo = new THREE.RingGeometry(0.68, 1.0, 32);
   sharedRingGeo.rotateX(-Math.PI / 2);
+
+  const sharedInnerRingGeo = new THREE.RingGeometry(0.45, 0.72, 28);
+  sharedInnerRingGeo.rotateX(-Math.PI / 2);
 
   const sharedShatterGeo = new THREE.IcosahedronGeometry(1.0, 1);
 
@@ -147,6 +182,8 @@ export function createDroneSystem(scene) {
   let shieldShellMat = null;
   let shieldWireMat = null;
   let shieldBaseRingMat = null;
+  let shieldGoldRingMat = null;
+  let shieldEquatorialMat = null;
   let shieldRechargeMat = null;
   let shieldRechargeMesh = null;
 
@@ -156,46 +193,46 @@ export function createDroneSystem(scene) {
     const group = new THREE.Group();
     group.name = 'AegisShieldDome';
 
-    const domeRadius = 2.65;
+    const domeRadius = 2.75;
 
-    // Translucent hemisphere shell
+    // Translucent cyan-teal hemisphere shell
     const shellGeo = new THREE.IcosahedronGeometry(domeRadius, 2);
     shieldShellMat = new THREE.MeshBasicMaterial({
       color: 0x2dd4bf,
       transparent: true,
-      opacity: 0.13,
+      opacity: 0.18,
       side: THREE.DoubleSide,
       depthWrite: false,
       blending: THREE.AdditiveBlending,
     });
     const shellMesh = new THREE.Mesh(shellGeo, shieldShellMat);
     shellMesh.scale.set(1, 0.72, 1);
-    shellMesh.position.y = 0.85;
+    shellMesh.position.y = 0.88;
     group.add(shellMesh);
 
-    // Hexagonal / triangulated glowing wireframe cage
+    // Shimmering triangulated cyan energy lattice
     const wireGeo = new THREE.IcosahedronGeometry(domeRadius * 1.015, 1);
     shieldWireMat = new THREE.MeshBasicMaterial({
       color: 0x5eead4,
       wireframe: true,
       transparent: true,
-      opacity: 0.42,
+      opacity: 0.5,
       depthWrite: false,
       blending: THREE.AdditiveBlending,
     });
     const wireMesh = new THREE.Mesh(wireGeo, shieldWireMat);
     wireMesh.scale.set(1, 0.72, 1);
-    wireMesh.position.y = 0.85;
+    wireMesh.position.y = 0.88;
     group.userData.wireMesh = wireMesh;
     group.add(wireMesh);
 
-    // Bright ground perimeter ring
-    const baseRingGeo = new THREE.RingGeometry(domeRadius * 0.92, domeRadius * 1.04, 36);
+    // Bright cyan ground perimeter ring
+    const baseRingGeo = new THREE.RingGeometry(domeRadius * 0.92, domeRadius * 1.08, 40);
     baseRingGeo.rotateX(-Math.PI / 2);
     shieldBaseRingMat = new THREE.MeshBasicMaterial({
       color: 0x2dd4bf,
       transparent: true,
-      opacity: 0.65,
+      opacity: 0.82,
       side: THREE.DoubleSide,
       depthWrite: false,
       blending: THREE.AdditiveBlending,
@@ -204,13 +241,43 @@ export function createDroneSystem(scene) {
     baseRing.position.y = 0.08;
     group.add(baseRing);
 
+    // Inner gold Aegis trim ring on the ground
+    const goldRingGeo = new THREE.RingGeometry(domeRadius * 0.82, domeRadius * 0.91, 40);
+    goldRingGeo.rotateX(-Math.PI / 2);
+    shieldGoldRingMat = new THREE.MeshBasicMaterial({
+      color: 0xfbbf24,
+      transparent: true,
+      opacity: 0.72,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    const goldRing = new THREE.Mesh(goldRingGeo, shieldGoldRingMat);
+    goldRing.position.y = 0.09;
+    group.add(goldRing);
+
+    // Floating equatorial shimmering cyan-gold energy band around the squad
+    const eqGeo = new THREE.TorusGeometry(domeRadius * 0.97, 0.055, 8, 44);
+    eqGeo.rotateX(Math.PI / 2);
+    shieldEquatorialMat = new THREE.MeshBasicMaterial({
+      color: 0xfcd34d,
+      transparent: true,
+      opacity: 0.68,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    const eqRing = new THREE.Mesh(eqGeo, shieldEquatorialMat);
+    eqRing.position.y = 0.95;
+    group.userData.eqRing = eqRing;
+    group.add(eqRing);
+
     // Subtle ground recharge indicator ring (shown only while recharging)
-    const rechargeGeo = new THREE.RingGeometry(domeRadius * 0.86, domeRadius * 0.93, 32);
+    const rechargeGeo = new THREE.RingGeometry(domeRadius * 0.86, domeRadius * 0.95, 36);
     rechargeGeo.rotateX(-Math.PI / 2);
     shieldRechargeMat = new THREE.MeshBasicMaterial({
       color: 0x2dd4bf,
       transparent: true,
-      opacity: 0.2,
+      opacity: 0.24,
       side: THREE.DoubleSide,
       depthWrite: false,
       blending: THREE.AdditiveBlending,
@@ -235,153 +302,167 @@ export function createDroneSystem(scene) {
     const group = new THREE.Group();
     group.name = `Drone_${role}`;
 
-    const gunmetalMat = new THREE.MeshStandardMaterial({
-      color: 0x1e293b,
-      metalness: 0.78,
-      roughness: 0.32,
-    });
-    const darkTrimMat = new THREE.MeshStandardMaterial({
-      color: 0x0f172a,
-      metalness: 0.65,
-      roughness: 0.45,
-    });
-    const ledMat = new THREE.MeshBasicMaterial({
-      color: colorHex,
-    });
-    const rotorDiscMat = new THREE.MeshBasicMaterial({
-      color: 0xcbd5e1,
+    // Crisp 3D PBR Combat UAV billboard/plane tilted toward camera for isometric depth
+    const uavMat = new THREE.MeshBasicMaterial({
+      map: getSpriteTexture('uav_tactical'),
       transparent: true,
-      opacity: 0.24,
+      alphaTest: 0.12,
+      side: THREE.DoubleSide,
+    });
+    const uavPlane = new THREE.Mesh(sharedUavPlaneGeo, uavMat);
+    uavPlane.userData.sharedGeometry = true;
+    uavPlane.rotation.x = -0.52;
+    uavPlane.position.y = 0.05;
+    group.add(uavPlane);
+
+    // 4 spinning translucent glowing energy rotor rings positioned around the drone corners
+    const rotors = [];
+    const rotorOuterMat = new THREE.MeshBasicMaterial({
+      color: colorHex,
+      transparent: true,
+      opacity: 0.72,
       side: THREE.DoubleSide,
       depthWrite: false,
+      blending: THREE.AdditiveBlending,
     });
-    const bladeMat = new THREE.MeshBasicMaterial({
-      color: 0x94a3b8,
+    const rotorArcMat = new THREE.MeshBasicMaterial({
+      color: 0xe0f2fe,
       transparent: true,
-      opacity: 0.65,
+      opacity: 0.82,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    const rotorDiscMat = new THREE.MeshBasicMaterial({
+      color: colorHex,
+      transparent: true,
+      opacity: 0.18,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    const rotorHubMat = new THREE.MeshBasicMaterial({
+      color: 0xffffff,
+      transparent: true,
+      opacity: 0.9,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
     });
 
-    // Central aerodynamic chassis
-    const bodyGeo = new THREE.BoxGeometry(0.46, 0.15, 0.62);
-    const bodyMesh = new THREE.Mesh(bodyGeo, gunmetalMat);
-    group.add(bodyMesh);
-
-    // Top beveled avionics canopy
-    const canopyGeo = new THREE.CylinderGeometry(0.14, 0.23, 0.1, 6);
-    const canopyMesh = new THREE.Mesh(canopyGeo, darkTrimMat);
-    canopyMesh.position.set(0, 0.11, -0.02);
-    group.add(canopyMesh);
-
-    // Role-colored glowing LED strips along fuselage flanks & nose
-    const sideLedGeo = new THREE.BoxGeometry(0.035, 0.04, 0.46);
-    const leftLed = new THREE.Mesh(sideLedGeo, ledMat);
-    leftLed.position.set(-0.24, 0.01, 0);
-    group.add(leftLed);
-
-    const rightLed = new THREE.Mesh(sideLedGeo, ledMat);
-    rightLed.position.set(0.24, 0.01, 0);
-    group.add(rightLed);
-
-    const noseLedGeo = new THREE.BoxGeometry(0.26, 0.04, 0.04);
-    const noseLed = new THREE.Mesh(noseLedGeo, ledMat);
-    noseLed.position.set(0, 0.0, -0.32);
-    group.add(noseLed);
-
-    // Role-specific tactical hardpoints
-    if (role === 'assault') {
-      const barrelGeo = new THREE.CylinderGeometry(0.025, 0.025, 0.34, 6);
-      barrelGeo.rotateX(Math.PI / 2);
-      const bLeft = new THREE.Mesh(barrelGeo, darkTrimMat);
-      bLeft.position.set(-0.11, -0.1, -0.22);
-      const bRight = new THREE.Mesh(barrelGeo, darkTrimMat);
-      bRight.position.set(0.11, -0.1, -0.22);
-      group.add(bLeft, bRight);
-    } else if (role === 'bomber') {
-      const podGeo = new THREE.CylinderGeometry(0.075, 0.075, 0.32, 8);
-      podGeo.rotateX(Math.PI / 2);
-      const pLeft = new THREE.Mesh(podGeo, darkTrimMat);
-      pLeft.position.set(-0.28, -0.09, -0.02);
-      const pRight = new THREE.Mesh(podGeo, darkTrimMat);
-      pRight.position.set(0.28, -0.09, -0.02);
-      group.add(pLeft, pRight);
-    } else if (role === 'shield') {
-      const emitterGeo = new THREE.TorusGeometry(0.16, 0.032, 6, 16);
-      emitterGeo.rotateX(Math.PI / 2);
-      const emitter = new THREE.Mesh(emitterGeo, ledMat);
-      emitter.position.set(0, -0.11, 0);
-      group.add(emitter);
-    }
-
-    // 4 angled quadcopter arms + spinning rotors + nav tips
-    const rotors = [];
-    const armAngles = [
-      Math.PI * 0.25,
-      Math.PI * 0.75,
-      -Math.PI * 0.25,
-      -Math.PI * 0.75,
+    const rotorOffsets = [
+      { x: -0.68, y: 0.28, z: -0.34, dir: 1 },
+      { x: 0.68, y: 0.28, z: -0.34, dir: -1 },
+      { x: -0.68, y: -0.18, z: 0.34, dir: -1 },
+      { x: 0.68, y: -0.18, z: 0.34, dir: 1 },
     ];
-    const armLength = 0.56;
-    const armGeo = new THREE.BoxGeometry(0.065, 0.045, armLength);
-    const hubGeo = new THREE.CylinderGeometry(0.055, 0.065, 0.09, 8);
-    const rotorDiscGeo = new THREE.CircleGeometry(0.28, 16);
-    rotorDiscGeo.rotateX(-Math.PI / 2);
-    const bladeGeo = new THREE.BoxGeometry(0.5, 0.012, 0.045);
-    const navDotGeo = new THREE.SphereGeometry(0.035, 6, 6);
 
-    for (let i = 0; i < armAngles.length; i++) {
-      const ang = armAngles[i];
-      const sinA = Math.sin(ang);
-      const cosA = Math.cos(ang);
-
-      const arm = new THREE.Mesh(armGeo, gunmetalMat);
-      arm.position.set(sinA * (armLength * 0.5), 0.02, cosA * (armLength * 0.5));
-      arm.rotation.y = ang;
-      group.add(arm);
-
-      const tipX = sinA * armLength;
-      const tipZ = cosA * armLength;
-
-      const hub = new THREE.Mesh(hubGeo, darkTrimMat);
-      hub.position.set(tipX, 0.05, tipZ);
-      group.add(hub);
-
-      const navDot = new THREE.Mesh(navDotGeo, ledMat);
-      navDot.position.set(tipX, -0.02, tipZ);
-      group.add(navDot);
-
+    for (let i = 0; i < rotorOffsets.length; i++) {
+      const off = rotorOffsets[i];
       const rotorGroup = new THREE.Group();
-      rotorGroup.position.set(tipX, 0.105, tipZ);
+      rotorGroup.position.set(off.x, off.y, off.z);
 
-      const disc = new THREE.Mesh(rotorDiscGeo, rotorDiscMat);
-      rotorGroup.add(disc);
+      const outerRing = new THREE.Mesh(sharedRotorOuterGeo, rotorOuterMat);
+      outerRing.userData.sharedGeometry = true;
 
-      const blade1 = new THREE.Mesh(bladeGeo, bladeMat);
-      const blade2 = new THREE.Mesh(bladeGeo, bladeMat);
-      blade2.rotation.y = Math.PI / 2;
-      rotorGroup.add(blade1, blade2);
+      const disc = new THREE.Mesh(sharedRotorDiscGeo, rotorDiscMat);
+      disc.userData.sharedGeometry = true;
 
+      const arc1 = new THREE.Mesh(sharedRotorArcGeo, rotorArcMat);
+      arc1.userData.sharedGeometry = true;
+
+      const arc2 = new THREE.Mesh(sharedRotorArcGeo, rotorArcMat);
+      arc2.userData.sharedGeometry = true;
+      arc2.rotation.y = Math.PI;
+
+      const hub = new THREE.Mesh(sharedRotorHubGeo, rotorHubMat);
+      hub.userData.sharedGeometry = true;
+
+      rotorGroup.add(outerRing, disc, arc1, arc2, hub);
       group.add(rotorGroup);
+
       rotors.push({
         group: rotorGroup,
-        dir: i % 2 === 0 ? 1 : -1,
+        dir: off.dir,
       });
     }
 
-    // Subtle underside spotlight cone
-    const coneGeo = new THREE.ConeGeometry(0.75, 2.3, 14, 1, true);
+    // Role-colored underside halo ring (inner crisp ring + outer soft glow ring)
+    const haloInnerMat = new THREE.MeshBasicMaterial({
+      color: colorHex,
+      transparent: true,
+      opacity: 0.78,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    const haloInner = new THREE.Mesh(sharedHaloInnerGeo, haloInnerMat);
+    haloInner.userData.sharedGeometry = true;
+    haloInner.position.y = -0.34;
+    group.add(haloInner);
+
+    const haloOuterMat = new THREE.MeshBasicMaterial({
+      color: colorHex,
+      transparent: true,
+      opacity: 0.34,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    const haloOuter = new THREE.Mesh(sharedHaloOuterGeo, haloOuterMat);
+    haloOuter.userData.sharedGeometry = true;
+    haloOuter.position.y = -0.35;
+    group.add(haloOuter);
+
+    // Subtle underside tactical scanner cone
+    const coneGeo = new THREE.ConeGeometry(0.82, 2.35, 16, 1, true);
     const coneMat = new THREE.MeshBasicMaterial({
       color: colorHex,
       transparent: true,
-      opacity: 0.09,
+      opacity: 0.08,
       side: THREE.DoubleSide,
       depthWrite: false,
       blending: THREE.AdditiveBlending,
     });
     const spotlightCone = new THREE.Mesh(coneGeo, coneMat);
-    spotlightCone.position.set(0, -1.25, 0);
+    spotlightCone.position.set(0, -1.5, 0);
     group.add(spotlightCone);
 
-    return { group, rotors, spotlightCone };
+    // Crisp ground shadow beneath the drone so altitude reads immediately on mobile
+    const shadowGroup = new THREE.Group();
+    shadowGroup.name = `DroneShadow_${role}`;
+
+    const shadowCoreMat = new THREE.MeshBasicMaterial({
+      color: 0x020617,
+      transparent: true,
+      opacity: 0.46,
+      depthWrite: false,
+    });
+    const shadowCore = new THREE.Mesh(sharedShadowCoreGeo, shadowCoreMat);
+    shadowCore.userData.sharedGeometry = true;
+    shadowGroup.add(shadowCore);
+
+    const shadowRimMat = new THREE.MeshBasicMaterial({
+      color: colorHex,
+      transparent: true,
+      opacity: 0.32,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    const shadowRim = new THREE.Mesh(sharedShadowRimGeo, shadowRimMat);
+    shadowRim.userData.sharedGeometry = true;
+    shadowRim.position.y = 0.005;
+    shadowGroup.add(shadowRim);
+
+    return {
+      group,
+      rotors,
+      spotlightCone,
+      haloInner,
+      haloOuter,
+      shadowGroup,
+    };
   }
 
   function spawnDroneInternal(role) {
@@ -396,16 +477,24 @@ export function createDroneSystem(scene) {
     }
 
     ensureRootAttached();
-    const { group, rotors, spotlightCone } = buildDroneMesh(validRole);
+    const {
+      group,
+      rotors,
+      spotlightCone,
+      haloInner,
+      haloOuter,
+      shadowGroup,
+    } = buildDroneMesh(validRole);
 
     const idx = drones.length;
     const baseY = 3.35 + (idx % 3) * 0.25;
-    group.position.set(
-      lastSquadCenter.x + (idx - 1.5) * 1.1,
-      baseY,
-      lastSquadCenter.z
-    );
+    const startX = lastSquadCenter.x + (idx - 1.5) * 1.1;
+    const startZ = lastSquadCenter.z;
+    group.position.set(startX, baseY, startZ);
     rootGroup.add(group);
+
+    shadowGroup.position.set(startX, 0.05, startZ);
+    rootGroup.add(shadowGroup);
 
     const stagger = idx * 0.14;
     drones.push({
@@ -413,6 +502,9 @@ export function createDroneSystem(scene) {
       group,
       rotors,
       spotlightCone,
+      haloInner,
+      haloOuter,
+      shadowGroup,
       phase: idx * ((Math.PI * 2) / Math.max(1, MAX_DRONES)),
       bobPhase: idx * 1.7,
       baseY,
@@ -443,45 +535,64 @@ export function createDroneSystem(scene) {
     const outerMat = new THREE.MeshBasicMaterial({
       color: colorHex,
       transparent: true,
-      opacity: 0.85,
+      opacity: 0.92,
       depthWrite: false,
       blending: THREE.AdditiveBlending,
     });
     const coreMat = new THREE.MeshBasicMaterial({
-      color: 0xe0f2fe,
+      color: 0xf0f9ff,
+      transparent: true,
+      opacity: 1.0,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+
+    const beamGroup = new THREE.Group();
+    const outer = new THREE.Mesh(sharedLaserGeo, outerMat);
+    outer.userData.sharedGeometry = true;
+    const core = new THREE.Mesh(sharedLaserCoreGeo, coreMat);
+    core.userData.sharedGeometry = true;
+    beamGroup.add(outer, core);
+    beamGroup.position.copy(startVec).lerp(endVec, 0.5);
+    beamGroup.lookAt(endVec);
+    beamGroup.scale.set(1, 1, length);
+    group.add(beamGroup);
+
+    // Bright muzzle flare & impact flash tips
+    const tipMat = new THREE.MeshBasicMaterial({
+      color: 0x7dd3fc,
       transparent: true,
       opacity: 0.95,
       depthWrite: false,
       blending: THREE.AdditiveBlending,
     });
-
-    const outer = new THREE.Mesh(sharedLaserGeo, outerMat);
-    outer.userData.sharedGeometry = true;
-    const core = new THREE.Mesh(sharedLaserCoreGeo, coreMat);
-    core.userData.sharedGeometry = true;
-    group.add(outer, core);
-
-    group.position.copy(startVec).lerp(endVec, 0.5);
-    group.lookAt(endVec);
-    group.scale.set(1, 1, length);
+    const muzzleFlare = new THREE.Mesh(sharedLaserTipGeo, tipMat);
+    muzzleFlare.userData.sharedGeometry = true;
+    muzzleFlare.position.copy(startVec);
+    const hitFlare = new THREE.Mesh(sharedLaserTipGeo, tipMat);
+    hitFlare.userData.sharedGeometry = true;
+    hitFlare.position.copy(endVec);
+    hitFlare.scale.setScalar(1.35);
+    group.add(muzzleFlare, hitFlare);
 
     rootGroup.add(group);
     tracers.push({
       group,
       outerMat,
       coreMat,
+      tipMat,
       age: 0,
       duration: ASSAULT_TRACER_DURATION,
     });
   }
 
-  function spawnShockwaveRing(x, z, maxRadius, colorHex, duration = 0.36, isShatter = false) {
+  function spawnShockwaveRing(x, z, maxRadius, colorHex, duration = 0.36, isShatter = false, innerColorHex = null) {
     ensureRootAttached();
 
     const mat = new THREE.MeshBasicMaterial({
       color: colorHex,
       transparent: true,
-      opacity: 0.9,
+      opacity: 0.95,
       side: THREE.DoubleSide,
       depthWrite: false,
       blending: THREE.AdditiveBlending,
@@ -491,6 +602,24 @@ export function createDroneSystem(scene) {
     mesh.position.set(x, 0.14, z);
     mesh.scale.setScalar(0.35);
     rootGroup.add(mesh);
+
+    let innerMesh = null;
+    let innerMat = null;
+    if (innerColorHex !== null) {
+      innerMat = new THREE.MeshBasicMaterial({
+        color: innerColorHex,
+        transparent: true,
+        opacity: 0.92,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+      });
+      innerMesh = new THREE.Mesh(sharedInnerRingGeo, innerMat);
+      innerMesh.userData.sharedGeometry = true;
+      innerMesh.position.set(x, 0.16, z);
+      innerMesh.scale.setScalar(0.28);
+      rootGroup.add(innerMesh);
+    }
 
     let shatterMesh = null;
     let shatterMat = null;
@@ -513,6 +642,8 @@ export function createDroneSystem(scene) {
     rings.push({
       mesh,
       mat,
+      innerMesh,
+      innerMat,
       shatterMesh,
       shatterMat,
       age: 0,
@@ -527,18 +658,24 @@ export function createDroneSystem(scene) {
 
     const group = new THREE.Group();
 
-    const bodyMat = new THREE.MeshStandardMaterial({
-      color: 0x334155,
-      metalness: 0.7,
-      roughness: 0.35,
+    const bodyMat = new THREE.MeshBasicMaterial({
+      color: 0xf59e0b,
     });
     const noseMat = new THREE.MeshBasicMaterial({
-      color: ROLE_COLORS.bomber,
+      color: 0xfef3c7,
     });
     const glowMat = new THREE.MeshBasicMaterial({
       color: 0xfef08a,
       transparent: true,
-      opacity: 0.9,
+      opacity: 0.96,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    const trailMat = new THREE.MeshBasicMaterial({
+      color: 0xf97316,
+      transparent: true,
+      opacity: 0.88,
+      side: THREE.DoubleSide,
       depthWrite: false,
       blending: THREE.AdditiveBlending,
     });
@@ -548,13 +685,17 @@ export function createDroneSystem(scene) {
 
     const nose = new THREE.Mesh(sharedMissileNoseGeo, noseMat);
     nose.userData.sharedGeometry = true;
-    nose.position.z = 0.28;
+    nose.position.z = 0.36;
 
     const glow = new THREE.Mesh(sharedMissileGlowGeo, glowMat);
     glow.userData.sharedGeometry = true;
-    glow.position.z = -0.25;
+    glow.position.z = -0.3;
 
-    group.add(body, nose, glow);
+    const trail = new THREE.Mesh(sharedMissileTrailGeo, trailMat);
+    trail.userData.sharedGeometry = true;
+    trail.position.z = -0.68;
+
+    group.add(body, nose, glow, trail);
     group.position.set(startPos.x, startPos.y, startPos.z);
     rootGroup.add(group);
 
@@ -563,6 +704,7 @@ export function createDroneSystem(scene) {
 
     missiles.push({
       group,
+      trail,
       start: new THREE.Vector3(startPos.x, startPos.y, startPos.z),
       target: new THREE.Vector3(targetPos.x, 0.25, targetPos.z),
       arcHeight,
@@ -726,10 +868,10 @@ export function createDroneSystem(scene) {
       }
     }
 
-    spawnShockwaveRing(impactPos.x, impactPos.z, BOMBER_SPLASH_RADIUS, ROLE_COLORS.bomber, 0.36, false);
+    spawnShockwaveRing(impactPos.x, impactPos.z, BOMBER_SPLASH_RADIUS * 1.12, 0xf97316, 0.42, false, 0xfde047);
 
     if (typeof ctx.onExplosionVfx === 'function') {
-      ctx.onExplosionVfx(impactPos.x, 0.4, impactPos.z, ROLE_COLORS.bomber);
+      ctx.onExplosionVfx(impactPos.x, 0.4, impactPos.z, 0xf97316);
     }
   }
 
@@ -756,6 +898,10 @@ export function createDroneSystem(scene) {
     for (let i = 0; i < rings.length; i++) {
       rootGroup.remove(rings[i].mesh);
       rings[i].mat.dispose();
+      if (rings[i].innerMesh) {
+        rootGroup.remove(rings[i].innerMesh);
+        rings[i].innerMat.dispose();
+      }
       if (rings[i].shatterMesh) {
         rootGroup.remove(rings[i].shatterMesh);
         rings[i].shatterMat.dispose();
@@ -770,6 +916,10 @@ export function createDroneSystem(scene) {
     for (let i = 0; i < drones.length; i++) {
       rootGroup.remove(drones[i].group);
       disposeObject3D(drones[i].group);
+      if (drones[i].shadowGroup) {
+        rootGroup.remove(drones[i].shadowGroup);
+        disposeObject3D(drones[i].shadowGroup);
+      }
     }
     drones = [];
 
@@ -780,6 +930,8 @@ export function createDroneSystem(scene) {
       shieldShellMat = null;
       shieldWireMat = null;
       shieldBaseRingMat = null;
+      shieldGoldRingMat = null;
+      shieldEquatorialMat = null;
     }
 
     if (shieldRechargeMesh) {
@@ -902,15 +1054,33 @@ export function createDroneSystem(scene) {
       d.group.rotation.y = Math.sin(elapsed * 0.9 + d.phase) * 0.12;
       d.recoil = Math.max(0, d.recoil - dt * 1.6);
 
-      // Spin rotors fast
+      // Spin glowing energy rotor rings fast
       const rotorStep = dt * 28;
       for (let r = 0; r < d.rotors.length; r++) {
         d.rotors[r].group.rotation.y += rotorStep * d.rotors[r].dir;
       }
 
-      // Subtle underside spotlight pulse
+      // Role-colored underside halo & spotlight pulse
+      const haloPulse = 0.5 + 0.5 * Math.sin(elapsed * 4.5 + d.bobPhase);
+      if (d.haloInner && d.haloInner.material) {
+        d.haloInner.material.opacity = 0.66 + haloPulse * 0.24;
+        const hs = 0.96 + haloPulse * 0.08;
+        d.haloInner.scale.set(hs, hs, hs);
+      }
+      if (d.haloOuter && d.haloOuter.material) {
+        d.haloOuter.material.opacity = 0.24 + haloPulse * 0.2;
+        const os = 0.94 + haloPulse * 0.12;
+        d.haloOuter.scale.set(os, os, os);
+      }
       if (d.spotlightCone && d.spotlightCone.material) {
-        d.spotlightCone.material.opacity = 0.075 + Math.sin(elapsed * 4.5 + d.bobPhase) * 0.025;
+        d.spotlightCone.material.opacity = 0.065 + haloPulse * 0.03;
+      }
+
+      // Crisp ground shadow locked directly beneath drone to convey altitude
+      if (d.shadowGroup) {
+        d.shadowGroup.position.set(d.group.position.x, 0.05, d.group.position.z);
+        const altScale = THREE.MathUtils.clamp(1.12 - (d.group.position.y - 3.2) * 0.14, 0.78, 1.15);
+        d.shadowGroup.scale.set(altScale, 1, altScale);
       }
 
       // Combat AI per role
@@ -985,14 +1155,20 @@ export function createDroneSystem(scene) {
       if (shieldReady) {
         dome.visible = true;
         const pulse = 0.5 + 0.5 * Math.sin(elapsed * 3.4);
-        const scalePulse = 1.0 + pulse * 0.025;
+        const scalePulse = 1.0 + pulse * 0.028;
         dome.scale.set(scalePulse, scalePulse, scalePulse);
         if (dome.userData.wireMesh) {
           dome.userData.wireMesh.rotation.y += dt * 0.45;
         }
-        if (shieldShellMat) shieldShellMat.opacity = 0.1 + pulse * 0.06;
-        if (shieldWireMat) shieldWireMat.opacity = 0.34 + pulse * 0.18;
-        if (shieldBaseRingMat) shieldBaseRingMat.opacity = 0.52 + pulse * 0.24;
+        if (dome.userData.eqRing) {
+          dome.userData.eqRing.rotation.z += dt * 1.1;
+          dome.userData.eqRing.position.y = 0.92 + Math.sin(elapsed * 2.8) * 0.08;
+        }
+        if (shieldShellMat) shieldShellMat.opacity = 0.15 + pulse * 0.08;
+        if (shieldWireMat) shieldWireMat.opacity = 0.42 + pulse * 0.22;
+        if (shieldBaseRingMat) shieldBaseRingMat.opacity = 0.72 + pulse * 0.22;
+        if (shieldGoldRingMat) shieldGoldRingMat.opacity = 0.58 + (1 - pulse) * 0.28;
+        if (shieldEquatorialMat) shieldEquatorialMat.opacity = 0.56 + pulse * 0.28;
         if (shieldRechargeMesh) shieldRechargeMesh.visible = false;
       } else {
         dome.visible = false;
@@ -1024,8 +1200,9 @@ export function createDroneSystem(scene) {
         tracers.splice(i, 1);
       } else {
         const fade = 1 - t;
-        tr.outerMat.opacity = 0.85 * fade;
-        tr.coreMat.opacity = 0.95 * fade;
+        tr.outerMat.opacity = 0.92 * fade;
+        tr.coreMat.opacity = 1.0 * fade;
+        if (tr.tipMat) tr.tipMat.opacity = 0.95 * fade;
       }
     }
 
@@ -1043,6 +1220,11 @@ export function createDroneSystem(scene) {
 
       const prevPos = m.group.position.clone();
       m.group.position.set(x, nextY, z);
+
+      if (m.trail) {
+        const flicker = 0.85 + Math.sin(elapsed * 42 + i * 3) * 0.25;
+        m.trail.scale.set(flicker, 1, 0.85 + flicker * 0.35);
+      }
 
       if (m.group.position.distanceToSquared(prevPos) > 1e-6) {
         const lookTarget = m.group.position.clone().add(
@@ -1067,6 +1249,10 @@ export function createDroneSystem(scene) {
       if (t >= 1) {
         rootGroup.remove(r.mesh);
         r.mat.dispose();
+        if (r.innerMesh) {
+          rootGroup.remove(r.innerMesh);
+          r.innerMat.dispose();
+        }
         if (r.shatterMesh) {
           rootGroup.remove(r.shatterMesh);
           r.shatterMat.dispose();
@@ -1076,7 +1262,13 @@ export function createDroneSystem(scene) {
         const easeOut = 1 - (1 - t) * (1 - t);
         const radius = THREE.MathUtils.lerp(r.startRadius, r.maxRadius, easeOut);
         r.mesh.scale.setScalar(radius);
-        r.mat.opacity = 0.9 * (1 - t);
+        r.mat.opacity = 0.95 * (1 - t);
+
+        if (r.innerMesh && r.innerMat) {
+          const innerRadius = THREE.MathUtils.lerp(r.startRadius * 0.8, r.maxRadius * 0.84, easeOut);
+          r.innerMesh.scale.setScalar(innerRadius);
+          r.innerMat.opacity = 0.92 * (1 - t * 0.85);
+        }
 
         if (r.shatterMesh && r.shatterMat) {
           const s = 1 + easeOut * 0.85;

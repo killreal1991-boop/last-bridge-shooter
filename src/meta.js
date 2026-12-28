@@ -1889,6 +1889,114 @@ export function getRecommendedPower(levelId) {
   return Math.max(1, Math.round(raw));
 }
 
+const HERO_BULLET_STYLES = {
+  vector: { rarity: 0, colorHex: 0x38bdf8, cssColor: '#38bdf8', label: 'Синий' },
+  pyro: { rarity: 1, colorHex: 0xf97316, cssColor: '#fb923c', label: 'Оранжевый' },
+  sniper: { rarity: 2, colorHex: 0xa855f7, cssColor: '#c084fc', label: 'Призрак' },
+  frost: { rarity: 2, colorHex: 0x22d3ee, cssColor: '#67e8f9', label: 'Фрост' },
+  titan_mech: { rarity: 3, colorHex: 0xfbbf24, cssColor: '#fde047', label: 'Ярко-жёлтый' },
+  valkyrie: { rarity: 3, colorHex: 0xfbbf24, cssColor: '#fde047', label: 'Ярко-жёлтый' },
+  omega_zero: { rarity: 4, colorHex: 0xff1e42, cssColor: '#ff1e42', label: 'Ярко-красный' },
+  leviathan_prime: { rarity: 4, colorHex: 0xb517ff, cssColor: '#b517ff', label: 'Ярко-фиолетовый' }
+};
+
+const RARITY_BULLET_FALLBACK = [
+  { colorHex: 0x38bdf8, cssColor: '#38bdf8', label: 'Синий' },
+  { colorHex: 0xf97316, cssColor: '#fb923c', label: 'Оранжевый' },
+  { colorHex: 0xa855f7, cssColor: '#c084fc', label: 'Эпический' },
+  { colorHex: 0xfbbf24, cssColor: '#fde047', label: 'Ярко-жёлтый' },
+  { colorHex: 0xff1e42, cssColor: '#ff1e42', label: 'Ярко-красный' }
+];
+
+export function getAdaptiveChallengeProfile(save, levelId) {
+  const safeSave = ensureMetaFields(save);
+  const safeLevel = Math.max(1, toNonNegInt(levelId ?? safeSave.level, 1));
+  const playerPower = getPlayerPower(safeSave);
+  const recPower = getRecommendedPower(safeLevel);
+  const rawRatio = playerPower / Math.max(1, recPower);
+  const ratio = Number.isFinite(rawRatio) ? rawRatio : 1;
+
+  // 1. Dynamic Overpower Scaling (never punishes normal/underleveled players)
+  let hpMult = 1.0;
+  let bossHpMult = 1.0;
+  let hordeCountMult = 1.0;
+  if (ratio > 1.15) {
+    hpMult = Math.min(25, Math.pow(ratio / 1.15, 0.74));
+    bossHpMult = Math.min(35, Math.pow(ratio / 1.15, 0.80));
+    hordeCountMult = Math.min(1.85, 1 + Math.log2(ratio) * 0.28);
+  }
+
+  // 2. Legendary / Mythic Hero Presence Bonus + Hero-Coded Bullet Palette
+  const equippedIds =
+    Array.isArray(safeSave.heroSquad) && safeSave.heroSquad.length > 0
+      ? safeSave.heroSquad
+      : [safeSave.activeHero || 'vector'];
+
+  let legendaryCount = 0;
+  let mythicCount = 0;
+  const heroBulletPalette = [];
+  let primaryBulletHex = 0x38bdf8;
+  let primaryBulletCss = '#38bdf8';
+  let highestRarity = -1;
+
+  for (const heroId of equippedIds) {
+    const def = HERO_DEFS.find((h) => h.id === heroId);
+    const baseRarity = def
+      ? Math.min(HERO_RARITIES.length - 1, toNonNegInt(def.baseRarity, 0))
+      : 0;
+    if (baseRarity === 3) legendaryCount += 1;
+    if (baseRarity === 4) mythicCount += 1;
+
+    const style = HERO_BULLET_STYLES[heroId] || {
+      rarity: baseRarity,
+      ...(RARITY_BULLET_FALLBACK[baseRarity] || RARITY_BULLET_FALLBACK[0])
+    };
+
+    const entry = {
+      heroId,
+      rarity: style.rarity,
+      colorHex: style.colorHex,
+      cssColor: style.cssColor,
+      label: style.label
+    };
+    heroBulletPalette.push(entry);
+
+    if (entry.rarity > highestRarity) {
+      highestRarity = entry.rarity;
+      primaryBulletHex = entry.colorHex;
+      primaryBulletCss = entry.cssColor;
+    }
+  }
+
+  hpMult *= 1 + legendaryCount * 0.20 + mythicCount * 0.38;
+  bossHpMult *= 1 + legendaryCount * 0.28 + mythicCount * 0.55;
+  hordeCountMult *= Math.min(2.1, 1 + legendaryCount * 0.14 + mythicCount * 0.24);
+
+  // 4. Helicopter Visual Tier
+  const heliTier =
+    mythicCount > 0 || safeLevel >= 50
+      ? 2
+      : legendaryCount > 0 || safeLevel >= 20
+        ? 1
+        : 0;
+
+  return {
+    levelId: safeLevel,
+    playerPower,
+    recommendedPower: recPower,
+    ratio: Number(ratio.toFixed(3)),
+    hpMult: Number(hpMult.toFixed(3)),
+    bossHpMult: Number(bossHpMult.toFixed(3)),
+    hordeCountMult: Number(hordeCountMult.toFixed(3)),
+    legendaryCount,
+    mythicCount,
+    heroBulletPalette,
+    primaryBulletHex,
+    primaryBulletCss,
+    heliTier
+  };
+}
+
 export function getNextRecommendedAction(save, levelId) {
   const safeSave = ensureMetaFields(save);
   const targetLevel = Math.max(1, toNonNegInt(levelId || safeSave.level, 1));
