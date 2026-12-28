@@ -262,7 +262,7 @@ export const RUN_PERKS = [
 
 function computeDamageCurve(level) {
   const safeLevel = Math.max(0, Math.floor(Number(level) || 0));
-  const val = 1 + safeLevel * 0.11 + Math.pow(safeLevel, 1.24) * 0.022;
+  const val = 1 + safeLevel * 0.11 + Math.pow(safeLevel, 1.20) * 0.020;
   return Number.isFinite(val) ? val : 1;
 }
 
@@ -273,8 +273,8 @@ export const UPGRADE_DEFS = [
     icon: '👥',
     iconKey: 'squad',
     maxLevel: 10000,
-    baseCost: 105,
-    growth: 1.26,
+    baseCost: 80,
+    growth: 1.17,
     formatValue: (level) =>
       level <= 18 ? `${3 + level} бойц.` : `21 бойц. (+${(level - 18) * 4}% сил.)`
   },
@@ -284,8 +284,8 @@ export const UPGRADE_DEFS = [
     icon: '💥',
     iconKey: 'damage',
     maxLevel: 10000,
-    baseCost: 92,
-    growth: 1.23,
+    baseCost: 70,
+    growth: 1.16,
     formatValue: (level) => {
       const mult = computeDamageCurve(level);
       if (mult < 10) {
@@ -300,8 +300,8 @@ export const UPGRADE_DEFS = [
     icon: '⚡',
     iconKey: 'fireRate',
     maxLevel: 10000,
-    baseCost: 110,
-    growth: 1.24,
+    baseCost: 82,
+    growth: 1.17,
     formatValue: (level) =>
       level <= 20 ? `+${level * 6}%` : `+120% (+${(level - 20) * 5}% проб.)`
   },
@@ -311,8 +311,8 @@ export const UPGRADE_DEFS = [
     icon: '🎯',
     iconKey: 'crit',
     maxLevel: 10000,
-    baseCost: 120,
-    growth: 1.25,
+    baseCost: 90,
+    growth: 1.18,
     formatValue: (level) => {
       const chancePct = Math.round(Math.min(60, level * 2.8));
       const critMult = (2.0 + level * 0.06).toFixed(1);
@@ -325,8 +325,8 @@ export const UPGRADE_DEFS = [
     icon: '🛡️',
     iconKey: 'armor',
     maxLevel: 10000,
-    baseCost: 115,
-    growth: 1.25,
+    baseCost: 85,
+    growth: 1.18,
     formatValue: (level) =>
       level <= 20
         ? `${Math.round(Math.min(60, level * 2.5))}%`
@@ -338,8 +338,8 @@ export const UPGRADE_DEFS = [
     icon: '🪙',
     iconKey: 'income',
     maxLevel: 10000,
-    baseCost: 135,
-    growth: 1.26,
+    baseCost: 100,
+    growth: 1.19,
     formatValue: (level) => `+${level * 12}%`
   }
 ];
@@ -999,7 +999,7 @@ export function getUpgradeInfo(save, key) {
       rawCost = def.baseCost * Math.pow(def.growth, level);
     } else {
       const costAt25 = def.baseCost * Math.pow(def.growth, 25);
-      rawCost = costAt25 * Math.pow(1 + (level - 25) * 0.085, 2.3);
+      rawCost = costAt25 * Math.pow(1 + (level - 25) * 0.065, 1.85);
     }
     cost =
       !Number.isFinite(rawCost) || rawCost >= Number.MAX_SAFE_INTEGER
@@ -1796,18 +1796,24 @@ export function getPlayerPower(save) {
   const armorFactor = 1 + stats.armorChance * 0.9 + armorFortitude;
   const supportFactor = 1 + stats.hangarBonus * 0.12 + stats.reactorBonus * 0.15;
   const multiHeroFactor = 1 + Math.max(0, (stats.heroSquadIds?.length || 1) - 1) * 0.06;
-  const combatCore =
-    105 *
-    stats.startSquad *
+  const rawCore =
+    (stats.startSquad / 3) *
     stats.damageMult *
     stats.fireRateMult *
     critFactor *
     armorFactor *
     supportFactor *
     multiHeroFactor;
-  const metaBonus = rank.rankIndex * 35 + tier.tierIndex * 45 + safeSave.incomeLevel * 12;
+  const safeCore = Number.isFinite(rawCore) ? Math.max(1, rawCore) : 1;
+  // Плавная калибровка мощности под 10 000-уровневую кривую сложности
+  const pivot = 4000;
+  const scaledCore =
+    safeCore <= pivot
+      ? Math.pow(safeCore, 0.585)
+      : Math.pow(pivot, 0.585) * Math.pow(safeCore / pivot, 0.455);
+  const metaBonus = rank.rankIndex * 18 + tier.tierIndex * 22 + safeSave.incomeLevel * 8;
 
-  const total = combatCore + metaBonus;
+  const total = 295 * scaledCore + metaBonus;
   if (!Number.isFinite(total) || total >= Number.MAX_SAFE_INTEGER) return Number.MAX_SAFE_INTEGER;
   return Math.max(0, Math.round(total));
 }
@@ -1822,8 +1828,8 @@ export function getRecommendedPower(levelId) {
   const diffScale = Number.isFinite(rawScale) && rawScale > 0 ? rawScale : 1.0;
   const rawBossMult = Number(getBossHardMultiplier(safeLevel));
   const bossHardMult = Number.isFinite(rawBossMult) && rawBossMult > 0 ? rawBossMult : 1.0;
-  const bossFactor = Math.pow(bossHardMult, 0.55);
-  const raw = 320 * diffScale * bossFactor;
+  const bossFactor = Math.pow(bossHardMult, 0.50);
+  const raw = 300 * diffScale * bossFactor;
   if (!Number.isFinite(raw) || raw >= Number.MAX_SAFE_INTEGER) return Number.MAX_SAFE_INTEGER;
   return Math.max(1, Math.round(raw));
 }

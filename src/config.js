@@ -470,7 +470,7 @@ export const WEAPONS = {
   }
 };
 
-export const STORAGE_KEY = 'last_bridge_shooter_save_v1';
+export const STORAGE_KEY = 'last_bridge_shooter_save_v2';
 
 function sanitizeNonNegInt(value, fallback = 0) {
   const num = Number(value);
@@ -496,6 +496,11 @@ export function loadSave() {
   };
   try {
     if (typeof localStorage === 'undefined') return { ...defaults };
+    try {
+      localStorage.removeItem('last_bridge_shooter_save_v1');
+    } catch {
+      // ignore legacy cleanup errors
+    }
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return { ...defaults };
     const parsed = JSON.parse(raw);

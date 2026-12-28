@@ -252,126 +252,123 @@ export function getEnvironmentForLevel(levelId, themeId) {
   };
 }
 
-const SCALE_AT_LEVEL_10 = 1 + 9 * 0.78 + Math.pow(9, 1.92) * 0.36; // ~32.47
+const SCALE_AT_LEVEL_10 = 1 + 9 * 0.55 + Math.pow(9, 1.55) * 0.14; // ~10.17
 
 /**
- * Единая кривая сложности на 10 000 уровней (без переполнения Infinity/NaN).
- * - Уровень 1: 1.0 (бодрый старт без апгрейдов)
- * - Уровни 2..10: ощутимый разгон, чтобы апгрейды и тактика ворот реально решали
- * - Уровни 11..10000: мощный степенной рост L^2.55 (ограничен 1e24)
+ * Плавная единая кривая сложности на 10 000 уровней (без переполнения Infinity/NaN).
+ * - Уровень 1: 1.0 (комфортный старт)
+ * - Уровни 2..10: плавный разгон до ~10.17
+ * - Уровни 11..10000: постепенный степенной рост L^1.72 (ограничен 1e24)
  */
 export function getLevelDifficultyScale(levelId) {
   const L = Math.max(1, Math.floor(levelId || 1));
   if (L === 1) return 1.0;
   let scale;
   if (L <= 10) {
-    scale = 1 + (L - 1) * 0.78 + Math.pow(L - 1, 1.92) * 0.36;
+    scale = 1 + (L - 1) * 0.55 + Math.pow(L - 1, 1.55) * 0.14;
   } else {
-    scale = SCALE_AT_LEVEL_10 * Math.pow(L / 10, 2.55);
+    scale = SCALE_AT_LEVEL_10 * Math.pow(L / 10, 1.72);
   }
   return Number.isFinite(scale) ? Math.min(1e24, scale) : 1e24;
 }
 
 /**
- * Жёсткий множитель HP боссов и мини-боссов:
- * - L1..L2:      1.00 (Стандарт)
- * - L3..L5:      1.25 -> 1.75 (Стандарт+)
- * - L6..L14:     2.10 -> 4.80 (Ветеран)
- * - L15..L39:    5.50 -> 16.00 (Хардкор)
- * - L40..L100:   16.50 -> 42.00 (Элита)
- * - L101..10000: 42.00 -> 320.00 (Легенда / Мифик)
+ * Плавный множитель HP боссов и мини-боссов (пик хардкора на L1000..L10000, а не на L29):
+ * - L1..L10:      1.00
+ * - L11..L50:     1.00 -> 1.48 (+1.2% за уровень)
+ * - L51..L250:    1.48 -> 3.00 (+0.76% за уровень)
+ * - L251..L1000:  3.00 -> 8.50
+ * - L1001..10000: 8.50 -> 38.00
  */
 export function getBossHardMultiplier(levelId) {
   const L = Math.max(1, Math.floor(levelId || 1));
-  if (L <= 2) return 1.0;
-  if (L <= 5) {
-    const t = (L - 3) / 2;
-    return Number((1.25 + t * 0.5).toFixed(2));
+  if (L <= 10) return 1.0;
+  if (L <= 50) {
+    const t = (L - 10) / 40;
+    return Number((1.0 + t * 0.48).toFixed(2));
   }
-  if (L <= 14) {
-    const t = (L - 6) / 8;
-    return Number((2.1 + t * 2.7).toFixed(2));
+  if (L <= 250) {
+    const t = (L - 50) / 200;
+    return Number((1.48 + t * 1.52).toFixed(2));
   }
-  if (L <= 39) {
-    const t = (L - 15) / 24;
-    return Number((5.5 + t * 10.5).toFixed(2));
+  if (L <= 1000) {
+    const t = (L - 250) / 750;
+    return Number((3.0 + t * 5.5).toFixed(2));
   }
-  if (L <= 100) {
-    const t = (L - 40) / 60;
-    return Number((16.5 + t * 25.5).toFixed(2));
-  }
-  const t = Math.min(1, (L - 100) / 9900);
-  return Number((42.0 + Math.pow(t, 0.72) * 278.0).toFixed(2));
+  const t = Math.min(1, (L - 1000) / 9000);
+  return Number((8.5 + t * 29.5).toFixed(2));
 }
 
 export function getLevelHardTier(levelId) {
   const L = Math.max(1, Math.floor(levelId || 1));
   const bossMult = getBossHardMultiplier(L);
-  if (L <= 5) {
+  if (L <= 10) {
     return { tier: 'normal', label: 'Стандарт', bossMult };
   }
-  if (L <= 39) {
+  if (L <= 100) {
     return { tier: 'veteran', label: 'Ветеран', bossMult };
   }
-  if (L <= 100) {
+  if (L <= 1000) {
     return { tier: 'legendary', label: 'ЭЛИТА', bossMult };
   }
   return { tier: 'mythic', label: 'ЛЕГЕНДА', bossMult };
 }
 
-function getWaveHardHpMultiplier(levelId) {
+export function getWaveHardHpMultiplier(levelId) {
   const L = Math.max(1, Math.floor(levelId || 1));
-  if (L <= 3) return 1.0;
-  if (L <= 9) {
-    const t = (L - 4) / 5;
-    return Number((1.25 + t * 0.5).toFixed(2));
+  if (L <= 15) return 1.0;
+  if (L <= 100) {
+    const t = (L - 15) / 85;
+    return Number((1.0 + t * 0.55).toFixed(2));
   }
-  if (L <= 24) {
-    const t = (L - 10) / 14;
-    return Number((1.9 + t * 1.1).toFixed(2));
+  if (L <= 1000) {
+    const t = (L - 100) / 900;
+    return Number((1.55 + t * 1.65).toFixed(2));
   }
-  if (L <= 59) {
-    const t = (L - 25) / 34;
-    return Number((3.2 + t * 2.0).toFixed(2));
-  }
-  const t = Math.min(1, Math.log1p(L - 60) / Math.log1p(9940));
-  return Number(Math.min(12.0, 5.5 + t * 6.5).toFixed(2));
+  const t = Math.min(1, (L - 1000) / 9000);
+  return Number((3.2 + t * 4.3).toFixed(2));
 }
 
-function getEnemySpeedMult(levelId) {
+export function getEnemySpeedMult(levelId) {
   const L = Math.max(1, Math.floor(levelId || 1));
-  if (L === 1) return 0.82;
-  if (L === 2) return 0.88;
-  if (L === 3) return 0.94;
-  if (L === 4) return 1.0;
-  if (L === 5) return 1.05;
-  if (L <= 15) {
-    const t = (L - 6) / 9;
-    return Number((1.08 + t * 0.16).toFixed(4));
-  }
-  if (L <= 40) {
-    const t = (L - 16) / 24;
-    return Number((1.26 + t * 0.18).toFixed(4));
+  if (L === 1) return 0.76;
+  if (L <= 30) {
+    const t = (L - 1) / 29;
+    return Number((0.76 + t * 0.18).toFixed(4));
   }
   if (L <= 100) {
-    const t = (L - 41) / 59;
-    return Number((1.45 + t * 0.15).toFixed(4));
+    const t = (L - 30) / 70;
+    return Number((0.94 + t * 0.1).toFixed(4));
   }
-  const t = Math.min(1, Math.log1p(L - 100) / Math.log1p(9900));
-  return Number(Math.min(1.72, 1.6 + t * 0.12).toFixed(4));
+  if (L <= 1000) {
+    const t = (L - 100) / 900;
+    return Number((1.04 + t * 0.1).toFixed(4));
+  }
+  const t = Math.min(1, (L - 1000) / 9000);
+  return Number(Math.min(1.24, 1.14 + t * 0.1).toFixed(4));
 }
 
-function getProceduralRewardCoins(levelId) {
+export function getProceduralRewardCoins(levelId) {
   const L = Math.max(1, Math.floor(levelId || 1));
-  const curve = Math.round(
-    75 *
-      Math.pow(1.09, Math.min(L - 1, 60)) *
-      (L > 61 ? Math.pow(L / 61, 2.15) : 1)
-  );
-  // Плавный мост от 6-го авторского уровня (225 монет), чтобы награда не проседала на 7-м
-  const earlyBridge = Math.round(225 + (L - 6) * 24);
-  const raw = Math.max(earlyBridge, curve);
-  return Number.isFinite(raw) ? Math.min(Number.MAX_SAFE_INTEGER, raw) : Number.MAX_SAFE_INTEGER;
+  let raw;
+  if (L <= 10) {
+    // L1: 95 -> L10: 380
+    raw = 95 * Math.pow(380 / 95, (L - 1) / 9);
+  } else if (L <= 29) {
+    // L10: 380 -> L29: 1,900
+    raw = 380 * Math.pow(L / 10, Math.log(1900 / 380) / Math.log(29 / 10));
+  } else if (L <= 100) {
+    // L29: 1,900 -> L100: 18,000
+    raw = 1900 * Math.pow(L / 29, Math.log(18000 / 1900) / Math.log(100 / 29));
+  } else if (L <= 1000) {
+    // L100: 18,000 -> L1000: 1,200,000
+    raw = 18000 * Math.pow(L / 100, Math.log(1200000 / 18000) / Math.log(10));
+  } else {
+    // L1000: 1,200,000 -> L10000: 180,000,000
+    raw = 1200000 * Math.pow(L / 1000, Math.log(180000000 / 1200000) / Math.log(10));
+  }
+  const rounded = Math.round(raw);
+  return Number.isFinite(rounded) ? Math.min(Number.MAX_SAFE_INTEGER, Math.max(95, rounded)) : Number.MAX_SAFE_INTEGER;
 }
 
 const BOSS_ARCHETYPE_META = {
@@ -1630,23 +1627,26 @@ function safeHp(val) {
   return Math.max(1, Math.min(1e30, Math.round(val)));
 }
 
-function getProceduralBaseWaveCount(levelId) {
+export function getProceduralBaseWaveCount(levelId) {
   const L = Math.max(1, Math.floor(levelId || 1));
-  if (L <= 5) return 56;
-  if (L <= 15) {
-    const t = (L - 6) / 9;
-    return 76 + t * 34; // L6: 76 -> L15: 110
+  if (L <= 10) {
+    const t = (L - 1) / 9;
+    return 42 + t * 20; // L1: 42 -> L10: 62
   }
-  if (L <= 40) {
-    const t = (L - 15) / 25;
-    return 110 + t * 48; // L15: 110 -> L40: 158
+  if (L <= 30) {
+    const t = (L - 10) / 20;
+    return 62 + t * 17; // L10: 62 -> L29: ~78 -> L30: 79
   }
   if (L <= 100) {
-    const t = (L - 40) / 60;
-    return 158 + t * 40; // L40: 158 -> L100: 198
+    const t = (L - 30) / 70;
+    return 79 + t * 31; // L30: 79 -> L100: 110
   }
-  const t = Math.min(1, Math.log1p(L - 100) / Math.log1p(9900));
-  return 198 + t * 18; // L100+: 198 -> 216 (capped at 220 in getEndlessWaveStats)
+  if (L <= 1000) {
+    const t = (L - 100) / 900;
+    return 110 + Math.pow(t, 0.75) * 45; // L100: 110 -> L1000: 155
+  }
+  const t = Math.min(1, (L - 1000) / 9000);
+  return 155 + Math.pow(t, 0.75) * 55; // L1000: 155 -> L10000: 210
 }
 
 function getEndlessWaveStats(enemyType, baseHp, baseCount) {
@@ -1743,6 +1743,16 @@ export function getLevelConfig(levelNumber) {
 
   if (id <= LEVELS.length) {
     const authored = structuredClone(LEVELS[id - 1]);
+    // Снижаем HP препятствий (ящики/контейнеры/бочки/шины) на 35%, чтобы игрок успевал их разбивать
+    for (const shot of authored.shots) {
+      if (shot.type === 'obstacle_row' && Array.isArray(shot.items)) {
+        for (const item of shot.items) {
+          if (Number.isFinite(item.hp)) {
+            item.hp = safeHp(item.hp * 0.65);
+          }
+        }
+      }
+    }
     applyHardScalingToShots(authored.shots, id);
     authored.theme = theme;
     authored.locationName = locationName;
@@ -1756,6 +1766,7 @@ export function getLevelConfig(levelNumber) {
     authored.weatherIcon = env.weatherIcon;
     authored.surface = env.surface;
     authored.enemySpeedMult = getEnemySpeedMult(id);
+    authored.rewardCoins = getProceduralRewardCoins(id);
     authored.sector = Math.floor((id - 1) / 10) + 1;
     authored.difficultyScale = getLevelDifficultyScale(id);
     authored.hardTier = hardInfo.tier;
@@ -1816,10 +1827,10 @@ export function getLevelConfig(levelNumber) {
     MAX_TRACK_LENGTH,
     405 + Math.round(Math.min(1, Math.log1p(id - 6) / Math.log1p(94)) * 275)
   );
-  const CLIMAX_SPAN = 92; // от решающей пары ворот до босса + 10м запас
+  const CLIMAX_SPAN = 96; // от решающей пары ворот до босса + 10м запас
 
   const shots = [
-    // 1. Стартовый короткий каскад (+6) + мгновенная засада на соседней полосе + вертолёт
+    // 1. Стартовый короткий каскад (+6) + мгновенная засада на соседней полосе + вертолёт (чистый обзор до ящика)
     {
       type: 'gate_cascade',
       side: firstSide,
@@ -1840,15 +1851,15 @@ export function getLevelConfig(levelNumber) {
     },
     {
       type: 'obstacle_row',
-      z: -28,
+      z: -32,
       items: [
-        { kind: 'container', x: oppX, hp: safeHp(74 * scale), reward: { type: 'helicopter' } }
+        { kind: 'container', x: oppX, hp: safeHp(48 * scale), reward: { type: 'helicopter' } }
       ]
     },
     // 2. Первая тематическая волна биома
     {
       type: 'enemy_wave',
-      z: -46,
+      z: -52,
       enemyType: wave1Type,
       count: w1.count,
       hp: w1.hp,
@@ -1859,7 +1870,7 @@ export function getLevelConfig(levelNumber) {
     // 3. Первый мини-босс с ордой
     {
       type: 'miniboss_horde',
-      z: -68,
+      z: -74,
       laneX: oppX * 0.88,
       bossHp: safeHp(285 * scale),
       bossName: `АВАНГАРД #${id}`,
@@ -1873,15 +1884,16 @@ export function getLevelConfig(levelNumber) {
     }
   ];
 
-  let z = -90;
+  // Чистый подход 26м перед obstacle_row, чтобы игрок спокойно расстрелял ящики
+  let z = -100;
 
   // 4. Плотный средний блок (арсенал + засада + 2-й и последний каскад + волна + второй мини-босс)
   shots.push({
     type: 'obstacle_row',
     z,
     items: [
-      { kind: altObstacle, x: -2.25, hp: safeHp(62 * scale), reward: { type: 'weapon', weapon: 'minigun' } },
-      { kind: altObstacle, x: 2.25, hp: safeHp(74 * scale), reward: id % 2 === 0 ? { type: 'moto' } : { type: 'biplane' } }
+      { kind: altObstacle, x: -2.25, hp: safeHp(40 * scale), reward: { type: 'weapon', weapon: 'minigun' } },
+      { kind: altObstacle, x: 2.25, hp: safeHp(48 * scale), reward: id % 2 === 0 ? { type: 'moto' } : { type: 'biplane' } }
     ]
   });
   z -= 18;
@@ -1896,7 +1908,7 @@ export function getLevelConfig(levelNumber) {
     spreadX: 2.6,
     depth: 10
   });
-  z -= 16;
+  z -= 18;
 
   shots.push({
     type: 'gate_cascade',
@@ -1908,17 +1920,17 @@ export function getLevelConfig(levelNumber) {
   });
   shots.push({
     type: 'obstacle_row',
-    z: z - 10,
+    z: z - 12,
     items: [
       {
         kind: 'container',
         x: secondOppX,
-        hp: safeHp(98 * scale),
+        hp: safeHp(64 * scale),
         reward: id % 2 === 0 ? { type: 'biplane' } : { type: 'moto' }
       }
     ]
   });
-  z -= 24;
+  z -= 26;
 
   shots.push({
     type: 'enemy_wave',
@@ -1948,9 +1960,9 @@ export function getLevelConfig(levelNumber) {
   });
   z -= 24;
 
-  // 5. Плотные боевые сегменты до целевой длины (0 пустых перегонов, 0 лишних x2 и каскадов)
+  // 5. Плотные боевые сегменты до целевой длины (maxZGap <= 28м, 26м обзор перед ящиками, 0 лишних x2)
   let seg = 0;
-  while (Math.abs(z) + 56 + CLIMAX_SPAN <= targetLength) {
+  while (Math.abs(z) + 66 + CLIMAX_SPAN <= targetLength) {
     const segKind = (id + seg) % 4;
     const segEnemyType = pickEnemy(seg + 2);
     const segEnemyType2 = pickEnemy(seg + 3);
@@ -1970,7 +1982,7 @@ export function getLevelConfig(levelNumber) {
     const shootableMax = Math.min(18, 14 + Math.floor(id / 50));
 
     if (segKind === 0) {
-      // Волна + арсенал + фланговая засада
+      // Волна + 26м подход к арсеналу + фланговая засада
       shots.push({
         type: 'enemy_wave',
         z,
@@ -1981,13 +1993,13 @@ export function getLevelConfig(levelNumber) {
         spreadX: 2.9,
         depth: 12
       });
-      z -= 22;
+      z -= 26;
       shots.push({
         type: 'obstacle_row',
         z,
         items: [
-          { kind: altObstacle, x: -2.25, hp: safeHp(78 * scale), reward: { type: 'squad', value: 8 + Math.min(8, Math.floor(id / 25)) } },
-          { kind: 'container', x: 2.25, hp: safeHp(92 * scale), reward: seg % 2 === 0 ? { type: 'moto' } : { type: 'helicopter' } }
+          { kind: altObstacle, x: -2.25, hp: safeHp(51 * scale), reward: { type: 'squad', value: 8 + Math.min(8, Math.floor(id / 25)) } },
+          { kind: 'container', x: 2.25, hp: safeHp(60 * scale), reward: seg % 2 === 0 ? { type: 'moto' } : { type: 'helicopter' } }
         ]
       });
       z -= 18;
@@ -2003,7 +2015,7 @@ export function getLevelConfig(levelNumber) {
       });
       z -= 22;
     } else if (segKind === 1) {
-      // Тактическая ловушка ворот (нельзя стрелять -15..-26 vs простреливаемые -20 -> +14) + мгновенная засада + оружейный контейнер
+      // Тактическая ловушка ворот + мгновенная засада + 26м подход к оружейному контейнеру
       const trapLeft = (id + seg) % 2 === 0;
       shots.push({
         type: 'gate_pair',
@@ -2026,13 +2038,13 @@ export function getLevelConfig(levelNumber) {
         spreadX: 3.5,
         depth: 13
       });
-      z -= 22;
+      z -= 26;
       shots.push({
         type: 'obstacle_row',
         z,
         items: [
-          { kind: altObstacle, x: segOppX, hp: safeHp(84 * scale), reward: { type: 'weapon', weapon: seg % 2 === 0 ? 'shotgun' : 'minigun' } },
-          { kind: 'barrel', x: -segOppX, hp: safeHp(68 * scale), reward: { type: 'squad', value: 7 } }
+          { kind: altObstacle, x: segOppX, hp: safeHp(55 * scale), reward: { type: 'weapon', weapon: seg % 2 === 0 ? 'shotgun' : 'minigun' } },
+          { kind: 'barrel', x: -segOppX, hp: safeHp(44 * scale), reward: { type: 'squad', value: 7 } }
         ]
       });
       z -= 20;
@@ -2073,7 +2085,7 @@ export function getLevelConfig(levelNumber) {
       });
       z -= 22;
     } else {
-      // Двойной блиц-штурм волн + бронированный контейнер
+      // Двойной блиц-штурм волн + 26м подход к бронированному контейнеру
       shots.push({
         type: 'enemy_wave',
         z,
@@ -2095,13 +2107,13 @@ export function getLevelConfig(levelNumber) {
         spreadX: 2.7,
         depth: 11
       });
-      z -= 20;
+      z -= 26;
       shots.push({
         type: 'obstacle_row',
         z,
         items: [
-          { kind: 'container', x: -2.25, hp: safeHp(96 * scale), reward: seg % 2 === 0 ? { type: 'biplane' } : { type: 'helicopter' } },
-          { kind: altObstacle, x: 2.25, hp: safeHp(82 * scale), reward: { type: 'weapon', weapon: 'minigun' } }
+          { kind: 'container', x: -2.25, hp: safeHp(62 * scale), reward: seg % 2 === 0 ? { type: 'biplane' } : { type: 'helicopter' } },
+          { kind: altObstacle, x: 2.25, hp: safeHp(53 * scale), reward: { type: 'weapon', weapon: 'minigun' } }
         ]
       });
       z -= 20;
@@ -2143,15 +2155,15 @@ export function getLevelConfig(levelNumber) {
     spreadX: 3.1,
     depth: 12
   });
-  z -= 20;
+  z -= 26;
 
-  // 8. Предфинальный арсенал (лазер + вертолёт)
+  // 8. Предфинальный арсенал (лазер + вертолёт, чистый 26м подход)
   shots.push({
     type: 'obstacle_row',
     z,
     items: [
-      { kind: 'container', x: -2.25, hp: safeHp(110 * scale), reward: { type: 'weapon', weapon: 'laser' } },
-      { kind: 'container', x: 2.25, hp: safeHp(86 * scale), reward: { type: 'helicopter' } }
+      { kind: 'container', x: -2.25, hp: safeHp(72 * scale), reward: { type: 'weapon', weapon: 'laser' } },
+      { kind: 'container', x: 2.25, hp: safeHp(56 * scale), reward: { type: 'helicopter' } }
     ]
   });
   z -= 20;

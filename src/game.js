@@ -3869,9 +3869,10 @@ export class GameEngine {
         Math.abs(this.playerX - obs.x) < obs.radius + 0.6
       ) {
         if (!this._tryArmorBlock({ x: obs.x, y: 1.8, z: obs.z })) {
-          const loss = Math.max(2, Math.min(10, Math.ceil(obs.hp / 12)));
+          const rawLoss = Math.max(1, Math.min(4, Math.ceil(obs.hp / 45)));
+          const loss = Math.min(rawLoss, Math.max(1, Math.ceil(this.squadCount * 0.25)));
           this.squadCount = Math.max(0, this.squadCount - loss);
-          this.effects.addShake(0.32);
+          this.effects.addShake(0.24);
           this.effects.spawnFloatingText(
             { x: obs.x, y: 1.8, z: obs.z },
             `-${loss}`,
@@ -3950,7 +3951,9 @@ export class GameEngine {
         e.alive = false;
         this.enemies.splice(i, 1);
         if (!this._tryArmorBlock({ x: e.x, y: 1.7, z: e.z })) {
-          const contactLoss = e.type === 'shield' || e.type === 'lava' || e.type === 'hazmat' ? 2 : 1;
+          const levelId = this.level?.id || 1;
+          const isHeavy = e.type === 'shield' || e.type === 'lava' || e.type === 'hazmat';
+          const contactLoss = isHeavy && levelId >= 31 ? 2 : 1;
           this.squadCount = Math.max(0, this.squadCount - contactLoss);
           if (contactLoss > 1) {
             this.effects.spawnFloatingText({ x: e.x, y: 1.65, z: e.z }, `-${contactLoss}`, '#f87171');
@@ -4141,10 +4144,11 @@ export class GameEngine {
 
       if (Math.abs(mb.z - this.playerZ) < 1.8 && Math.abs(mb.x - this.playerX) < mb.radius + 0.8) {
         mb.contactTimer += dt;
-        if (mb.contactTimer >= 0.28) {
+        if (mb.contactTimer >= 0.35) {
           mb.contactTimer = 0;
           if (!this._tryArmorBlock({ x: this.playerX, y: 1.8, z: this.playerZ - 0.5 })) {
-            const mbLoss = Math.min(8, 5 + Math.floor(((this.level?.id || 1) - 1) / 10));
+            const levelId = this.level?.id || 1;
+            const mbLoss = Math.min(5, 3 + Math.floor((levelId - 1) / 35));
             this.squadCount = Math.max(0, this.squadCount - mbLoss);
             this.effects.spawnFloatingText(
               { x: this.playerX, y: 2.0, z: this.playerZ - 0.5 },
@@ -4698,12 +4702,12 @@ export class GameEngine {
 
     if (Math.abs(boss.z - this.playerZ) < 2.25) {
       this.bossContactTimer += dt;
-      if (this.bossContactTimer >= 0.30) {
+      if (this.bossContactTimer >= 0.38) {
         this.bossContactTimer = 0;
         if (!this._tryArmorBlock({ x: this.playerX, y: 1.8, z: this.playerZ - 0.5 })) {
-          const baseBossLoss = Math.min(12, 8 + Math.floor(((this.level?.id || 1) - 1) / 8));
-          const phaseBonus = boss.phasesTriggered >= 2 ? 2 : boss.phaseTriggered ? 1 : 0;
-          const bossLoss = Math.min(14, baseBossLoss + phaseBonus);
+          const levelId = this.level?.id || 1;
+          const enraged = Boolean(boss.phaseTriggered || boss.phasesTriggered >= 1);
+          const bossLoss = Math.min(9, 5 + Math.floor((levelId - 1) / 40) + (enraged ? 2 : 0));
           this.squadCount = Math.max(0, this.squadCount - bossLoss);
           this.effects.spawnFloatingText(
             { x: this.playerX, y: 2.2, z: this.playerZ - 0.5 },
