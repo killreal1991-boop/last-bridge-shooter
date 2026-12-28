@@ -174,6 +174,7 @@ const ICONS = {
   weapon: `<svg class="svg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10h14l4 2-2 2h-4l-1.5 4h-3l1-4H3v-4Z" fill="currentColor" fill-opacity="0.22"/></svg>`,
   moto: `<svg class="svg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="16" r="3"/><circle cx="18" cy="16" r="3"/><path d="M6 16l4-7h4l3 7M10 9l-2-3h3"/></svg>`,
   heli: `<svg class="svg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M12 6v4"/><path d="M7 10h8a4 4 0 0 1 4 4v1H7l-3-2v-3h3Z" fill="currentColor" fill-opacity="0.2"/><path d="M8 19h10"/></svg>`,
+  drone: `<svg class="svg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5.5" cy="6.5" r="2.5" fill="currentColor" fill-opacity="0.18"/><circle cx="18.5" cy="6.5" r="2.5" fill="currentColor" fill-opacity="0.18"/><circle cx="5.5" cy="17.5" r="2.5" fill="currentColor" fill-opacity="0.18"/><circle cx="18.5" cy="17.5" r="2.5" fill="currentColor" fill-opacity="0.18"/><path d="M7.4 8.4L10 10.6M16.6 8.4L14 10.6M7.4 15.6L10 13.4M16.6 15.6L14 13.4"/><rect x="9.4" y="9.6" width="5.2" height="4.8" rx="1.6" fill="currentColor" fill-opacity="0.28"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/></svg>`,
   rank: `<svg class="svg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l6.5 3.5V13c0 4-2.8 6.8-6.5 8-3.7-1.2-6.5-4-6.5-8V6.5L12 3Z" fill="currentColor" fill-opacity="0.2"/><path d="M12 7.8l1.2 2.5 2.8.4-2 2 .5 2.8-2.5-1.3-2.5 1.3.5-2.8-2-2 2.8-.4L12 7.8Z" fill="currentColor"/></svg>`,
   tier: `<svg class="svg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 17l8-5 8 5"/><path d="M4 12l8-5 8 5"/><path d="M4 7l8-5 8 5"/></svg>`,
   lock: `<svg class="svg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>`,
@@ -198,6 +199,13 @@ const PERK_SHORT_LABELS = {
   squad: '+3 бойца',
   boss_dmg: 'Босс +35%',
   coins: '×1.5 монет'
+};
+
+const HERO_VFX_BADGES = {
+  rocket_barrage: '🚀 3D-Ракеты',
+  chain_lightning: '⚡ 3D-Молния',
+  orbital_beam: '☄️ Орбитальный луч',
+  gravity_vortex: '🌀 Грави-вихрь'
 };
 
 function getIconSvg(key, fallback = 'missions') {
@@ -231,6 +239,8 @@ export class GameUI {
     this.comboPopTimer = null;
     this.lastPower = 0;
     this.lastCombo = 0;
+    this._lastDroneCount = 0;
+    this._lastDroneShieldReady = false;
     this.currentMenuLevel = 1;
     this.maxSelectableLevel = 4;
     this.activeTab = 'battle'; // 'battle' | 'base' | 'heroes' | 'upgrades' | 'missions'
@@ -314,6 +324,11 @@ export class GameUI {
               <span class="hud-pill hud-pill-weapon" data-el="hud-weapon">${ICONS.weapon}<span data-el="hud-weapon-name">Автомат</span></span>
               <span class="hud-pill hud-pill-moto hidden" data-el="hud-moto">${ICONS.moto}<span>МОТО</span></span>
               <span class="hud-pill hud-pill-heli hidden" data-el="hud-heli">${ICONS.heli}<span>ВЕРТОЛЁТ</span></span>
+              <span class="hud-pill hud-pill-drone hidden" data-el="hud-drone">
+                <span class="hud-drone-ico" aria-hidden="true">🛸</span>
+                <span data-el="hud-drone-text">БПЛА ×1</span>
+                <span class="hud-drone-shield hidden" data-el="hud-drone-shield" title="Энергощит БПЛА готов">🛡️</span>
+              </span>
             </div>
 
             <button
@@ -872,6 +887,9 @@ export class GameUI {
       hudWeaponName: q('[data-el="hud-weapon-name"]'),
       hudMoto: q('[data-el="hud-moto"]'),
       hudHeli: q('[data-el="hud-heli"]'),
+      hudDrone: q('[data-el="hud-drone"]'),
+      hudDroneText: q('[data-el="hud-drone-text"]'),
+      hudDroneShield: q('[data-el="hud-drone-shield"]'),
       hudOverdrive: q('[data-el="hud-overdrive"]'),
       hudOverdriveFill: q('[data-el="hud-overdrive-fill"]'),
       hudOverdriveLabel: q('[data-el="hud-overdrive-label"]'),
@@ -1638,9 +1656,14 @@ export class GameUI {
         const rarityColor = HERO_RARITY_COLORS[h.rarity] || h.rarityColor || '#94a3b8';
         const dmgPct = Math.round((h.damageMult - 1) * 100);
         const spriteSrc = `./sprites/${escapeHtml(h.spriteKey)}.png`;
-        const isMythic = h.rarity >= 4;
-        const isLegendary = !isMythic && h.rarity >= 3;
+        const effectiveTier = Math.max(h.rarity || 0, h.baseRarity || 0);
+        const isMythic = effectiveTier >= 4;
+        const isLegendary = !isMythic && effectiveTier >= 3;
         const tierCls = isMythic ? 'rarity-mythic' : isLegendary ? 'rarity-legendary' : '';
+        const vfxLabel = HERO_VFX_BADGES[h.skillType] || '';
+        const vfxBadgeHtml = vfxLabel
+          ? `<div class="hero-vfx-row"><span class="hero-vfx-badge ${tierCls}">${escapeHtml(vfxLabel)}</span></div>`
+          : '';
         const slotBadge =
           h.inSquad && h.squadSlotIndex >= 0
             ? `<span class="hero-slot-badge">${slotLabels[h.squadSlotIndex] || 'В МИКСЕ'}</span>`
@@ -1725,7 +1748,7 @@ export class GameUI {
         return `
           <div class="hero-card ${h.unlocked ? 'unlocked' : 'locked'} ${h.inSquad ? 'is-active in-squad' : ''} ${tierCls}" style="--rarity-color: ${rarityColor};">
             <div class="hero-card-main">
-              <div class="hero-sprite-frame">
+              <div class="hero-sprite-frame ${tierCls}">
                 <img class="hero-sprite-img" src="${spriteSrc}" alt="${escapeHtml(h.name)}" />
                 ${slotBadge}
                 ${h.unlocked ? `<span class="hero-lvl-tag">Ур. ${h.level}</span>` : `<span class="hero-lock-tag">${ICONS.lock}</span>`}
@@ -1740,6 +1763,7 @@ export class GameUI {
                   <span class="hero-role">${escapeHtml(h.role)}</span>
                   <span class="hero-dmg-pill">+${dmgPct}% урон</span>
                 </div>
+                ${vfxBadgeHtml}
                 <div class="hero-skill-desc">${escapeHtml(h.skill)}</div>
               </div>
             </div>
@@ -2001,6 +2025,8 @@ export class GameUI {
 
     this.lastPower = 0;
     this.lastCombo = 0;
+    this._lastDroneCount = 0;
+    this._lastDroneShieldReady = false;
     const isRaid = Boolean(initialHud.raidMode);
     this.els.hudProgressWrap.classList.toggle('hidden', isRaid);
     this.els.hudRaidBar.classList.toggle('hidden', !isRaid);
@@ -2009,6 +2035,8 @@ export class GameUI {
       overdriveCharge: 0,
       overdriveActive: false,
       combo: 0,
+      droneCount: 0,
+      droneShieldReady: false,
       ...initialHud
     });
 
@@ -2021,6 +2049,25 @@ export class GameUI {
       }, 3000);
     } else {
       this.els.hudHint.classList.add('hidden');
+    }
+  }
+
+  setHudDroneCount(count, shieldReady = false) {
+    const safeCount = Math.max(0, Math.floor(Number(count) || 0));
+    const hasShield = Boolean(shieldReady);
+    this._lastDroneCount = safeCount;
+    this._lastDroneShieldReady = hasShield;
+
+    if (!this.els.hudDrone) return;
+    const visible = safeCount > 0;
+    this.els.hudDrone.classList.toggle('hidden', !visible);
+    if (visible) {
+      this.els.hudDroneText.textContent = `БПЛА ×${safeCount}`;
+      this.els.hudDroneShield.classList.toggle('hidden', !hasShield);
+      this.els.hudDrone.classList.toggle('shield-ready', hasShield);
+    } else {
+      this.els.hudDroneShield.classList.add('hidden');
+      this.els.hudDrone.classList.remove('shield-ready');
     }
   }
 
@@ -2084,6 +2131,12 @@ export class GameUI {
     }
     if (typeof hud.hasHeli === 'boolean') {
       this.els.hudHeli.classList.toggle('hidden', !hud.hasHeli);
+    }
+    if (typeof hud.droneCount === 'number' || typeof hud.droneShieldReady === 'boolean') {
+      const nextCount = typeof hud.droneCount === 'number' ? hud.droneCount : this._lastDroneCount;
+      const nextShield =
+        typeof hud.droneShieldReady === 'boolean' ? hud.droneShieldReady : this._lastDroneShieldReady;
+      this.setHudDroneCount(nextCount, nextShield);
     }
 
     if (typeof hud.combo === 'number') {

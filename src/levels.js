@@ -4,6 +4,7 @@
 //   - gate_cascade: плотная цепочка из count (6-12) синих ворот +1/+2 подряд на одной полосе
 //   - gate_pair: классическая пара ворот слева/справа (add / mul, shootable)
 //   - obstacle_row: ряд препятствий (barrel, tire_stack, snowball, container) с наградами (helicopter, moto, weapon, squad, biplane)
+//   - hazard_row: тактические опасности и пикапы (explosive_barrel, road_crack, barricade, enemy_turret, rolling_barrel, drone_pickup)
 //   - miniboss_horde: крупный мини-босс (bossType, bossSubtitle) во главе плотной орды (enemyType)
 //   - enemy_wave: плотная волна врагов (enemyType: 'raider' | 'shield' | 'runner' | 'cyber' | 'desert' | 'lava' | 'mixed')
 //   - boss: финальный босс уровня (bossType: 'titan' | 'ice' | 'mech' | 'general' | 'urban_juggernaut' | 'sand_scorpion' | 'magma_overlord', bossSubtitle, bossPhases)
@@ -1732,6 +1733,294 @@ function applyHardScalingToShots(shots, levelId) {
   }
 }
 
+const DRONE_ROLES = ['assault', 'bomber', 'shield'];
+const ALL_HAZARD_PATTERNS = [
+  'barrel_chain',
+  'turret_ambush',
+  'crack_slalom',
+  'barricade_choke',
+  'rolling_gauntlet',
+  'drone_drop'
+];
+
+function createLevelRng(levelId, salt = 0) {
+  let a = (Math.imul(levelId | 0, 0x9e3779b1) ^ Math.imul((salt + 1) | 0, 0x85ebca6b) ^ 0x27d4eb2d) >>> 0;
+  return function next() {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function roundCoord(v) {
+  return Math.round(v * 100) / 100;
+}
+
+function rngRange(rng, min, max) {
+  return roundCoord(min + rng() * (max - min));
+}
+
+function rngPick(rng, arr) {
+  return arr[Math.floor(rng() * arr.length)];
+}
+
+function rngShuffle(rng, arr) {
+  const out = arr.slice();
+  for (let i = out.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1));
+    const tmp = out[i];
+    out[i] = out[j];
+    out[j] = tmp;
+  }
+  return out;
+}
+
+function makeExplosiveBarrel(x, scale, rng) {
+  const jitter = rng ? 0.92 + rng() * 0.16 : 1.0;
+  return {
+    kind: 'explosive_barrel',
+    x: roundCoord(x),
+    hp: safeHp(18 * scale * jitter),
+    blastRadius: 4.2,
+    blastDamageMult: 3.5
+  };
+}
+
+function makeRoadCrack(x) {
+  return {
+    kind: 'road_crack',
+    x: roundCoord(x),
+    width: 2.5,
+    length: 3.6,
+    slowFactor: 0.48
+  };
+}
+
+function makeBarricade(x) {
+  return {
+    kind: 'barricade',
+    x: roundCoord(x),
+    width: 2.4
+  };
+}
+
+function makeEnemyTurret(x, scale, rng) {
+  const jitter = rng ? 0.92 + rng() * 0.16 : 1.0;
+  return {
+    kind: 'enemy_turret',
+    x: roundCoord(x),
+    hp: safeHp(46 * scale * jitter),
+    fireRate: 1.4,
+    damage: 1
+  };
+}
+
+function makeRollingBarrel(x, scale, rng) {
+  const jitter = rng ? 0.92 + rng() * 0.16 : 1.0;
+  return {
+    kind: 'rolling_barrel',
+    x: roundCoord(x),
+    hp: safeHp(28 * scale * jitter),
+    speed: 6.5
+  };
+}
+
+function makeDronePickup(x, role) {
+  return {
+    kind: 'drone_pickup',
+    x: roundCoord(x),
+    role: DRONE_ROLES.includes(role) ? role : 'assault'
+  };
+}
+
+function getUnlockedHazardPatterns(levelId) {
+  const patterns = ['barrel_chain', 'drone_drop'];
+  if (levelId >= 4) patterns.push('crack_slalom');
+  if (levelId >= 5) patterns.push('barricade_choke');
+  if (levelId >= 7) patterns.push('turret_ambush');
+  if (levelId >= 9) patterns.push('rolling_gauntlet');
+  return patterns;
+}
+
+function buildTacticalHazardRow(pattern, z, scale, levelId, rng) {
+  const side = rng() < 0.5 ? -1 : 1;
+  const items = [];
+
+  if (pattern === 'turret_ambush' && levelId >= 7) {
+    const turretX = side * rngRange(rng, 1.85, 2.65);
+    const barrelX = side * rngRange(rng, 0.15, 0.85);
+    items.push(makeEnemyTurret(turretX, scale, rng));
+    items.push(makeExplosiveBarrel(barrelX, scale, rng));
+    if (levelId >= 16 && rng() < 0.45) {
+      items.push(makeEnemyTurret(-side * rngRange(rng, 1.95, 2.65), scale, rng));
+    }
+  } else if (pattern === 'crack_slalom' && levelId >= 4) {
+    if (rng() < 0.55) {
+      items.push(makeRoadCrack(side * rngRange(rng, 1.35, 2.25)));
+      items.push(makeExplosiveBarrel(-side * rngRange(rng, 1.15, 2.2), scale, rng));
+    } else {
+      items.push(makeRoadCrack(-rngRange(rng, 2.2, 2.65)));
+      items.push(makeRoadCrack(rngRange(rng, 2.2, 2.65)));
+      if (rng() < 0.5) {
+        items.push(makeExplosiveBarrel(rngRange(rng, -0.45, 0.45), scale, rng));
+      }
+    }
+  } else if (pattern === 'barricade_choke' && levelId >= 5) {
+    // Гарантируем >= 4.2м чистого проезда на мосту шириной 9.2м ([-4.6, +4.6]):
+    // одиночная баррикада на ±[2.25..2.85] оставляет >= 5.65м; парная на ±3.4 оставляет ровно 4.4м по центру
+    if (levelId >= 11 && rng() < 0.38) {
+      items.push(makeBarricade(-3.4));
+      items.push(makeBarricade(3.4));
+      if (rng() < 0.65) {
+        items.push(makeExplosiveBarrel(rngRange(rng, -0.55, 0.55), scale, rng));
+      } else {
+        items.push(makeDronePickup(rngRange(rng, -0.4, 0.4), rngPick(rng, DRONE_ROLES)));
+      }
+    } else {
+      const blockX = side * rngRange(rng, 2.25, 2.85);
+      items.push(makeBarricade(blockX));
+      if (levelId >= 7 && rng() < 0.45) {
+        items.push(makeEnemyTurret(-side * rngRange(rng, 1.55, 2.45), scale, rng));
+      } else {
+        items.push(makeExplosiveBarrel(-side * rngRange(rng, 0.95, 2.1), scale, rng));
+      }
+    }
+  } else if (pattern === 'rolling_gauntlet' && levelId >= 9) {
+    if (levelId >= 15 && rng() < 0.48) {
+      items.push(makeRollingBarrel(rngRange(rng, -2.7, -2.2), scale, rng));
+      items.push(makeRollingBarrel(rngRange(rng, -0.35, 0.35), scale, rng));
+      items.push(makeRollingBarrel(rngRange(rng, 2.2, 2.7), scale, rng));
+    } else {
+      items.push(makeRollingBarrel(side * rngRange(rng, 1.95, 2.65), scale, rng));
+      items.push(makeRollingBarrel(-side * rngRange(rng, 0.2, 1.05), scale, rng));
+      if (rng() < 0.5) {
+        items.push(makeExplosiveBarrel(-side * rngRange(rng, 1.95, 2.55), scale, rng));
+      }
+    }
+  } else if (pattern === 'drone_drop' && levelId >= 3) {
+    const role = rngPick(rng, DRONE_ROLES);
+    items.push(makeDronePickup(side * rngRange(rng, 1.55, 2.5), role));
+    if (levelId >= 7 && rng() < 0.5) {
+      items.push(makeEnemyTurret(-side * rngRange(rng, 1.75, 2.5), scale, rng));
+    } else if (levelId >= 5 && rng() < 0.7) {
+      items.push(makeBarricade(-side * rngRange(rng, 2.3, 2.85)));
+    } else {
+      items.push(makeExplosiveBarrel(-side * rngRange(rng, 1.35, 2.2), scale, rng));
+    }
+  } else {
+    // barrel_chain (взрывная цепная реакция)
+    const count = levelId >= 11 && rng() < 0.5 ? 3 : 2;
+    if (count === 3) {
+      items.push(makeExplosiveBarrel(rngRange(rng, -2.55, -2.0), scale, rng));
+      items.push(makeExplosiveBarrel(rngRange(rng, -0.35, 0.35), scale, rng));
+      items.push(makeExplosiveBarrel(rngRange(rng, 2.0, 2.55), scale, rng));
+    } else {
+      items.push(makeExplosiveBarrel(side * rngRange(rng, 1.25, 2.25), scale, rng));
+      items.push(makeExplosiveBarrel(-side * rngRange(rng, 0.95, 2.05), scale, rng));
+      if (levelId >= 11 && rng() < 0.3) {
+        items.push(makeDronePickup(rngRange(rng, -0.45, 0.45), rngPick(rng, DRONE_ROLES)));
+      }
+    }
+  }
+
+  return {
+    type: 'hazard_row',
+    z: roundCoord(z),
+    items
+  };
+}
+
+function pickObstaclePairX(rng) {
+  const presets = [
+    [-2.55, 2.2],
+    [-2.2, 2.55],
+    [-2.65, 1.15],
+    [-1.15, 2.65],
+    [-2.35, 2.35],
+    [-1.85, 2.35],
+    [-2.35, 1.85]
+  ];
+  const [a, b] = rngPick(rng, presets);
+  const jitter = rngRange(rng, -0.15, 0.15);
+  return [
+    roundCoord(Math.max(-2.75, Math.min(2.75, a + jitter))),
+    roundCoord(Math.max(-2.75, Math.min(2.75, b + jitter)))
+  ];
+}
+
+function injectAuthoredEarlyHazards(authored, id, scale) {
+  if (id < 2) return;
+  const rng = createLevelRng(id, 17);
+  const extra = [];
+
+  if (id === 2) {
+    extra.push({
+      type: 'hazard_row',
+      z: -102,
+      items: [makeExplosiveBarrel(0.35, scale, rng)]
+    });
+  } else if (id === 3) {
+    extra.push({
+      type: 'hazard_row',
+      z: -100,
+      items: [makeExplosiveBarrel(0.8, scale, rng)]
+    });
+    extra.push({
+      type: 'hazard_row',
+      z: -170,
+      items: [makeDronePickup(-1.95, 'assault')]
+    });
+  } else if (id === 4) {
+    extra.push({
+      type: 'hazard_row',
+      z: -104,
+      items: [makeRoadCrack(-1.45), makeExplosiveBarrel(1.35, scale, rng)]
+    });
+    extra.push({
+      type: 'hazard_row',
+      z: -216,
+      items: [makeDronePickup(-2.0, 'assault'), makeExplosiveBarrel(1.1, scale, rng)]
+    });
+  } else if (id === 5) {
+    extra.push({
+      type: 'hazard_row',
+      z: -106,
+      items: [makeBarricade(-2.45), makeExplosiveBarrel(1.15, scale, rng)]
+    });
+    extra.push({
+      type: 'hazard_row',
+      z: -220,
+      items: [makeRoadCrack(1.55), makeDronePickup(-2.1, 'shield')]
+    });
+  } else if (id === 6) {
+    extra.push({
+      type: 'hazard_row',
+      z: -108,
+      items: [makeBarricade(2.45), makeExplosiveBarrel(-1.1, scale, rng)]
+    });
+    extra.push({
+      type: 'hazard_row',
+      z: -224,
+      items: [makeRoadCrack(-1.6), makeDronePickup(2.15, 'bomber')]
+    });
+    extra.push({
+      type: 'hazard_row',
+      z: -332,
+      items: [makeExplosiveBarrel(-1.45, scale, rng), makeExplosiveBarrel(1.45, scale, rng)]
+    });
+  }
+
+  if (extra.length > 0) {
+    authored.shots.push(...extra);
+    authored.shots.sort((a, b) => {
+      const za = Number.isFinite(a.z) ? a.z : (a.zStart ?? 0);
+      const zb = Number.isFinite(b.z) ? b.z : (b.zStart ?? 0);
+      return zb - za;
+    });
+  }
+}
+
 export function getLevelConfig(levelNumber) {
   const id = Math.max(1, Math.min(MAX_LEVEL, Math.floor(levelNumber || 1)));
   const hardInfo = getLevelHardTier(id);
@@ -1743,6 +2032,7 @@ export function getLevelConfig(levelNumber) {
 
   if (id <= LEVELS.length) {
     const authored = structuredClone(LEVELS[id - 1]);
+    const scale = getLevelDifficultyScale(id);
     // Снижаем HP препятствий (ящики/контейнеры/бочки/шины) на 35%, чтобы игрок успевал их разбивать
     for (const shot of authored.shots) {
       if (shot.type === 'obstacle_row' && Array.isArray(shot.items)) {
@@ -1753,6 +2043,7 @@ export function getLevelConfig(levelNumber) {
         }
       }
     }
+    injectAuthoredEarlyHazards(authored, id, scale);
     applyHardScalingToShots(authored.shots, id);
     authored.theme = theme;
     authored.locationName = locationName;
@@ -1768,14 +2059,15 @@ export function getLevelConfig(levelNumber) {
     authored.enemySpeedMult = getEnemySpeedMult(id);
     authored.rewardCoins = getProceduralRewardCoins(id);
     authored.sector = Math.floor((id - 1) / 10) + 1;
-    authored.difficultyScale = getLevelDifficultyScale(id);
+    authored.difficultyScale = scale;
     authored.hardTier = hardInfo.tier;
     authored.hardLabel = hardInfo.label;
     authored.bossHardMultiplier = hardInfo.bossMult;
     return authored;
   }
 
-  // Процедурный генератор кампании (уровни 7..10000)
+  // Процедурный генератор кампании (уровни 7..10000) с детерминированным сидом на уровень
+  const rng = createLevelRng(id, 4099);
   const idx = id - 7;
   const sector = Math.floor((id - 1) / 10) + 1;
   const roster = BIOME_ROSTER[theme] || BIOME_ROSTER.highway;
@@ -1786,6 +2078,44 @@ export function getLevelConfig(levelNumber) {
   const bossPhases = id >= 10 ? 2 : 1;
   const { bossType, bossSubtitle, bossName } = getEndlessBossInfo(id, theme);
   const altObstacle = roster.altObstacle(id);
+
+  // Колода тактических энкаунтеров без повторов подряд
+  const unlockedPatterns = getUnlockedHazardPatterns(id);
+  let patternDeck = rngShuffle(rng, unlockedPatterns);
+  if (id === 7) {
+    patternDeck = ['turret_ambush', ...patternDeck.filter((p) => p !== 'turret_ambush')];
+  } else if (id === 9) {
+    patternDeck = ['rolling_gauntlet', ...patternDeck.filter((p) => p !== 'rolling_gauntlet')];
+  } else if (id === 10) {
+    patternDeck = rngShuffle(rng, ALL_HAZARD_PATTERNS);
+  }
+  let lastPattern = null;
+  const nextHazardPattern = () => {
+    if (patternDeck.length === 0) {
+      patternDeck = rngShuffle(rng, unlockedPatterns);
+      if (patternDeck.length > 1 && patternDeck[0] === lastPattern) {
+        const swap = patternDeck[0];
+        patternDeck[0] = patternDeck[1];
+        patternDeck[1] = swap;
+      }
+    }
+    const chosen = patternDeck.shift();
+    lastPattern = chosen;
+    return chosen;
+  };
+
+  // Сидированная колода замен obstacle_row -> hazard_row (~55% на L11+, ~40% на L7..L10),
+  // чтобы ни один уровень случайно не выпал «только из ящиков»
+  const replaceBaseDeck = id >= 11
+    ? (id % 2 === 0 ? [true, true, true, false, false] : [true, true, false, false, true, false])
+    : [true, false, true, false, false];
+  let replaceDeck = rngShuffle(rng, replaceBaseDeck);
+  const shouldReplaceObstacle = () => {
+    if (replaceDeck.length === 0) {
+      replaceDeck = rngShuffle(rng, replaceBaseDeck);
+    }
+    return replaceDeck.shift();
+  };
 
   const pickEnemy = (offset) => enemyPool[(idx + offset) % enemyPool.length];
   const pickMiniBoss = (offset) => bossPool[(idx + offset) % bossPool.length];
@@ -1799,11 +2129,11 @@ export function getLevelConfig(levelNumber) {
   const miniBoss1Archetype = pickMiniBoss(1);
   const miniBoss2Archetype = bossType;
 
-  const firstCascadeRight = id % 2 === 1;
+  const firstCascadeRight = rng() < 0.5;
   const firstSide = firstCascadeRight ? 'right' : 'left';
-  const oppX = firstCascadeRight ? -2.25 : 2.25;
+  const oppX = (firstCascadeRight ? -1 : 1) * rngRange(rng, 1.9, 2.55);
   const secondSide = firstCascadeRight ? 'left' : 'right';
-  const secondOppX = firstCascadeRight ? 2.25 : -2.25;
+  const secondOppX = (firstCascadeRight ? 1 : -1) * rngRange(rng, 1.9, 2.55);
 
   // Базовое HP и размер волн растут вместе с уровнем
   const baseEnemyHp = 10.0 * scale;
@@ -1845,7 +2175,7 @@ export function getLevelConfig(levelNumber) {
       enemyType: wave1Type,
       count: openerAmbush.count,
       hp: openerAmbush.hp,
-      laneX: oppX * 0.72,
+      laneX: roundCoord(oppX * 0.72),
       spreadX: 1.55,
       depth: 8
     },
@@ -1856,14 +2186,21 @@ export function getLevelConfig(levelNumber) {
         { kind: 'container', x: oppX, hp: safeHp(48 * scale), reward: { type: 'helicopter' } }
       ]
     },
-    // 2. Первая тематическая волна биома
+    // 2. Первая тематическая волна биома + взрывная бочка перед ней на ряде уровней
+    ...(rng() < 0.6
+      ? [{
+          type: 'hazard_row',
+          z: -45,
+          items: [makeExplosiveBarrel(roundCoord(-oppX * 0.45 + rngRange(rng, -0.5, 0.5)), scale, rng)]
+        }]
+      : []),
     {
       type: 'enemy_wave',
       z: -52,
       enemyType: wave1Type,
       count: w1.count,
       hp: w1.hp,
-      laneX: -oppX * 0.52,
+      laneX: roundCoord(-oppX * 0.52),
       spreadX: 2.4,
       depth: 12
     },
@@ -1871,7 +2208,7 @@ export function getLevelConfig(levelNumber) {
     {
       type: 'miniboss_horde',
       z: -74,
-      laneX: oppX * 0.88,
+      laneX: roundCoord(oppX * 0.85),
       bossHp: safeHp(285 * scale),
       bossName: `АВАНГАРД #${id}`,
       bossType: miniBoss1Archetype,
@@ -1884,18 +2221,24 @@ export function getLevelConfig(levelNumber) {
     }
   ];
 
-  // Чистый подход 26м перед obstacle_row, чтобы игрок спокойно расстрелял ящики
+  // Чистый подход 26м перед средним блоком
   let z = -100;
 
-  // 4. Плотный средний блок (арсенал + засада + 2-й и последний каскад + волна + второй мини-босс)
-  shots.push({
-    type: 'obstacle_row',
-    z,
-    items: [
-      { kind: altObstacle, x: -2.25, hp: safeHp(40 * scale), reward: { type: 'weapon', weapon: 'minigun' } },
-      { kind: altObstacle, x: 2.25, hp: safeHp(48 * scale), reward: id % 2 === 0 ? { type: 'moto' } : { type: 'biplane' } }
-    ]
-  });
+  // 4. Плотный средний блок: на L7..L10 дебютный тактический энкаунтер или арсенал, на L11+ ~55% тактика
+  if (id === 7 || id === 9 || id === 10 || shouldReplaceObstacle()) {
+    shots.push(buildTacticalHazardRow(nextHazardPattern(), z, scale, id, rng));
+  } else {
+    const [ox1, ox2] = pickObstaclePairX(rng);
+    const swapMid = rng() < 0.5;
+    shots.push({
+      type: 'obstacle_row',
+      z,
+      items: [
+        { kind: altObstacle, x: swapMid ? ox2 : ox1, hp: safeHp(40 * scale), reward: { type: 'weapon', weapon: 'minigun' } },
+        { kind: altObstacle, x: swapMid ? ox1 : ox2, hp: safeHp(48 * scale), reward: rng() < 0.5 ? { type: 'moto' } : { type: 'biplane' } }
+      ]
+    });
+  }
   z -= 18;
 
   shots.push({
@@ -1904,7 +2247,7 @@ export function getLevelConfig(levelNumber) {
     enemyType: wave2Type,
     count: midAmbush.count,
     hp: midAmbush.hp,
-    laneX: -secondOppX * 0.45,
+    laneX: roundCoord(-secondOppX * 0.45),
     spreadX: 2.6,
     depth: 10
   });
@@ -1926,7 +2269,7 @@ export function getLevelConfig(levelNumber) {
         kind: 'container',
         x: secondOppX,
         hp: safeHp(64 * scale),
-        reward: id % 2 === 0 ? { type: 'biplane' } : { type: 'moto' }
+        reward: rng() < 0.5 ? { type: 'biplane' } : { type: 'moto' }
       }
     ]
   });
@@ -1938,7 +2281,7 @@ export function getLevelConfig(levelNumber) {
     enemyType: wave2Type,
     count: w2.count,
     hp: w2.hp,
-    laneX: 0,
+    laneX: rngRange(rng, -0.7, 0.7),
     spreadX: 3.45,
     depth: 13
   });
@@ -1947,7 +2290,7 @@ export function getLevelConfig(levelNumber) {
   shots.push({
     type: 'miniboss_horde',
     z,
-    laneX: secondOppX * 0.88,
+    laneX: roundCoord(secondOppX * 0.85),
     bossHp: safeHp(335 * scale),
     bossName: `КОМАНДИР #${id}`,
     bossType: miniBoss2Archetype,
@@ -1960,10 +2303,14 @@ export function getLevelConfig(levelNumber) {
   });
   z -= 24;
 
-  // 5. Плотные боевые сегменты до целевой длины (maxZGap <= 28м, 26м обзор перед ящиками, 0 лишних x2)
+  // 5. Плотные боевые сегменты до целевой длины (maxZGap <= 26м, 0 лишних x2, сидированный порядок сегментов)
   let seg = 0;
+  let segOrder = rngShuffle(rng, [0, 1, 2, 3]);
   while (Math.abs(z) + 66 + CLIMAX_SPAN <= targetLength) {
-    const segKind = (id + seg) % 4;
+    if (seg > 0 && seg % 4 === 0) {
+      segOrder = rngShuffle(rng, [0, 1, 2, 3]);
+    }
+    const segKind = segOrder[seg % 4];
     const segEnemyType = pickEnemy(seg + 2);
     const segEnemyType2 = pickEnemy(seg + 3);
     const segStats = getEndlessWaveStats(
@@ -1976,32 +2323,38 @@ export function getLevelConfig(levelNumber) {
       baseEnemyHp * (1.0 + Math.min(0.2, seg * 0.03)),
       levelWaveCount * 0.86
     );
-    const segOppX = (id + seg) % 2 === 0 ? 2.25 : -2.25;
+    const [pairX1, pairX2] = pickObstaclePairX(rng);
+    const segLaneDir = rng() < 0.5 ? 1 : -1;
     const trapPenalty = -Math.min(26, 15 + Math.floor(id / 20));
     const shootableStart = -Math.min(30, 20 + Math.floor(id / 25));
     const shootableMax = Math.min(18, 14 + Math.floor(id / 50));
 
     if (segKind === 0) {
-      // Волна + 26м подход к арсеналу + фланговая засада
+      // Волна + 26м подход к тактике/арсеналу + фланговая засада
       shots.push({
         type: 'enemy_wave',
         z,
         enemyType: segEnemyType,
         count: segStats.count,
         hp: segStats.hp,
-        laneX: (seg % 2 === 0 ? 1 : -1) * 0.85,
+        laneX: roundCoord(segLaneDir * rngRange(rng, 0.55, 1.25)),
         spreadX: 2.9,
         depth: 12
       });
       z -= 26;
-      shots.push({
-        type: 'obstacle_row',
-        z,
-        items: [
-          { kind: altObstacle, x: -2.25, hp: safeHp(51 * scale), reward: { type: 'squad', value: 8 + Math.min(8, Math.floor(id / 25)) } },
-          { kind: 'container', x: 2.25, hp: safeHp(60 * scale), reward: seg % 2 === 0 ? { type: 'moto' } : { type: 'helicopter' } }
-        ]
-      });
+      if (shouldReplaceObstacle()) {
+        shots.push(buildTacticalHazardRow(nextHazardPattern(), z, scale, id, rng));
+      } else {
+        const swap = rng() < 0.5;
+        shots.push({
+          type: 'obstacle_row',
+          z,
+          items: [
+            { kind: altObstacle, x: swap ? pairX2 : pairX1, hp: safeHp(51 * scale), reward: { type: 'squad', value: 8 + Math.min(8, Math.floor(id / 25)) } },
+            { kind: 'container', x: swap ? pairX1 : pairX2, hp: safeHp(60 * scale), reward: rng() < 0.5 ? { type: 'moto' } : { type: 'helicopter' } }
+          ]
+        });
+      }
       z -= 18;
       shots.push({
         type: 'enemy_wave',
@@ -2009,14 +2362,14 @@ export function getLevelConfig(levelNumber) {
         enemyType: segEnemyType2,
         count: segFlankStats.count,
         hp: segFlankStats.hp,
-        laneX: (seg % 2 === 0 ? -1 : 1) * 0.9,
+        laneX: roundCoord(-segLaneDir * rngRange(rng, 0.55, 1.25)),
         spreadX: 2.8,
         depth: 11
       });
       z -= 22;
     } else if (segKind === 1) {
-      // Тактическая ловушка ворот + мгновенная засада + 26м подход к оружейному контейнеру
-      const trapLeft = (id + seg) % 2 === 0;
+      // Тактическая ловушка ворот + мгновенная засада + 26м подход к тактике/оружейному контейнеру
+      const trapLeft = rng() < 0.5;
       shots.push({
         type: 'gate_pair',
         z,
@@ -2028,33 +2381,45 @@ export function getLevelConfig(levelNumber) {
           : { op: 'add', value: trapPenalty, shootable: false }
       });
       z -= 16;
+      if (rng() < 0.45) {
+        shots.push({
+          type: 'hazard_row',
+          z: z + 7,
+          items: [makeExplosiveBarrel(rngRange(rng, -1.6, 1.6), scale, rng)]
+        });
+      }
       shots.push({
         type: 'enemy_wave',
         z,
         enemyType: segEnemyType,
         count: segStats.count,
         hp: segStats.hp,
-        laneX: 0,
+        laneX: rngRange(rng, -0.6, 0.6),
         spreadX: 3.5,
         depth: 13
       });
       z -= 26;
-      shots.push({
-        type: 'obstacle_row',
-        z,
-        items: [
-          { kind: altObstacle, x: segOppX, hp: safeHp(55 * scale), reward: { type: 'weapon', weapon: seg % 2 === 0 ? 'shotgun' : 'minigun' } },
-          { kind: 'barrel', x: -segOppX, hp: safeHp(44 * scale), reward: { type: 'squad', value: 7 } }
-        ]
-      });
+      if (shouldReplaceObstacle()) {
+        shots.push(buildTacticalHazardRow(nextHazardPattern(), z, scale, id, rng));
+      } else {
+        const swap = rng() < 0.5;
+        shots.push({
+          type: 'obstacle_row',
+          z,
+          items: [
+            { kind: altObstacle, x: swap ? pairX2 : pairX1, hp: safeHp(55 * scale), reward: { type: 'weapon', weapon: rng() < 0.5 ? 'shotgun' : 'minigun' } },
+            { kind: 'barrel', x: swap ? pairX1 : pairX2, hp: safeHp(44 * scale), reward: { type: 'squad', value: 7 } }
+          ]
+        });
+      }
       z -= 20;
     } else if (segKind === 2) {
-      // Элитный мини-босс + двойная простреливаемая пара ворот + добивающая волна
+      // Элитный мини-босс + двойная простреливаемая пара ворот + тактический заслон/добивающая волна
       const extraMbType = pickMiniBoss(seg + 2);
       shots.push({
         type: 'miniboss_horde',
         z,
-        laneX: segOppX * 0.85,
+        laneX: roundCoord(segLaneDir * rngRange(rng, 1.6, 2.25)),
         bossHp: safeHp(360 * scale),
         bossName: `ЭЛИТА #${id}`,
         bossType: extraMbType,
@@ -2066,33 +2431,39 @@ export function getLevelConfig(levelNumber) {
         depth: 13
       });
       z -= 24;
+      const swapGate = rng() < 0.5;
+      const gA = { op: 'add', value: shootableStart - 2, shootable: true, step: 3, max: shootableMax + 2 };
+      const gB = { op: 'add', value: shootableStart + 4, shootable: true, step: 2, max: shootableMax - 2 };
       shots.push({
         type: 'gate_pair',
         z,
-        left: { op: 'add', value: shootableStart - 2, shootable: true, step: 3, max: shootableMax + 2 },
-        right: { op: 'add', value: shootableStart + 4, shootable: true, step: 2, max: shootableMax - 2 }
+        left: swapGate ? gB : gA,
+        right: swapGate ? gA : gB
       });
       z -= 16;
+      if (rng() < 0.55) {
+        shots.push(buildTacticalHazardRow(nextHazardPattern(), z + 7, scale, id, rng));
+      }
       shots.push({
         type: 'enemy_wave',
         z,
         enemyType: segEnemyType2,
         count: segFlankStats.count,
         hp: segFlankStats.hp,
-        laneX: 0,
+        laneX: rngRange(rng, -0.7, 0.7),
         spreadX: 3.4,
         depth: 12
       });
       z -= 22;
     } else {
-      // Двойной блиц-штурм волн + 26м подход к бронированному контейнеру
+      // Двойной блиц-штурм волн + 26м подход к тактике/бронированному контейнеру
       shots.push({
         type: 'enemy_wave',
         z,
         enemyType: segEnemyType,
         count: segStats.count,
         hp: segStats.hp,
-        laneX: -0.95,
+        laneX: roundCoord(-segLaneDir * rngRange(rng, 0.7, 1.3)),
         spreadX: 2.7,
         depth: 11
       });
@@ -2103,19 +2474,24 @@ export function getLevelConfig(levelNumber) {
         enemyType: segEnemyType2,
         count: segFlankStats.count,
         hp: segFlankStats.hp,
-        laneX: 0.95,
+        laneX: roundCoord(segLaneDir * rngRange(rng, 0.7, 1.3)),
         spreadX: 2.7,
         depth: 11
       });
       z -= 26;
-      shots.push({
-        type: 'obstacle_row',
-        z,
-        items: [
-          { kind: 'container', x: -2.25, hp: safeHp(62 * scale), reward: seg % 2 === 0 ? { type: 'biplane' } : { type: 'helicopter' } },
-          { kind: altObstacle, x: 2.25, hp: safeHp(53 * scale), reward: { type: 'weapon', weapon: 'minigun' } }
-        ]
-      });
+      if (shouldReplaceObstacle()) {
+        shots.push(buildTacticalHazardRow(nextHazardPattern(), z, scale, id, rng));
+      } else {
+        const swap = rng() < 0.5;
+        shots.push({
+          type: 'obstacle_row',
+          z,
+          items: [
+            { kind: 'container', x: swap ? pairX2 : pairX1, hp: safeHp(62 * scale), reward: rng() < 0.5 ? { type: 'biplane' } : { type: 'helicopter' } },
+            { kind: altObstacle, x: swap ? pairX1 : pairX2, hp: safeHp(53 * scale), reward: { type: 'weapon', weapon: 'minigun' } }
+          ]
+        });
+      }
       z -= 20;
     }
     seg += 1;
@@ -2123,47 +2499,60 @@ export function getLevelConfig(levelNumber) {
 
   // 6. Решающая пара ворот (макс. ОДИН x2 на уровень; на нечётных L11+ вместо x2 две жёсткие простреливаемые)
   const useSingleMul2 = id < 10 || id % 2 === 0;
+  const mulLeft = rng() < 0.5;
   if (useSingleMul2) {
     shots.push({
       type: 'gate_pair',
       z,
-      left: id % 2 === 0
+      left: mulLeft
         ? { op: 'mul', value: 2, shootable: false }
         : { op: 'add', value: gateNegative, shootable: true, step: gateStep, max: gateMax },
-      right: id % 2 === 0
+      right: mulLeft
         ? { op: 'add', value: gateNegative, shootable: true, step: gateStep, max: gateMax }
         : { op: 'mul', value: 2, shootable: false }
     });
   } else {
+    const swapDecisive = rng() < 0.5;
+    const dA = { op: 'add', value: -25, shootable: true, step: 3, max: 22 };
+    const dB = { op: 'add', value: -18, shootable: true, step: 2, max: 18 };
     shots.push({
       type: 'gate_pair',
       z,
-      left: { op: 'add', value: -25, shootable: true, step: 3, max: 22 },
-      right: { op: 'add', value: -18, shootable: true, step: 2, max: 18 }
+      left: swapDecisive ? dB : dA,
+      right: swapDecisive ? dA : dB
     });
   }
   z -= 18;
 
-  // 7. Засада сразу за решающими воротами
+  // 7. Засада сразу за решающими воротами (+ взрывная цепь перед волной на половине уровней)
+  if (rng() < 0.5) {
+    shots.push({
+      type: 'hazard_row',
+      z: z + 7,
+      items: [makeExplosiveBarrel(rngRange(rng, -1.5, 1.5), scale, rng)]
+    });
+  }
   shots.push({
     type: 'enemy_wave',
     z,
     enemyType: pickEnemy(2),
     count: climaxAmbush.count,
     hp: climaxAmbush.hp,
-    laneX: (id % 2 === 0 ? 1 : -1) * 0.75,
+    laneX: rngRange(rng, -1.1, 1.1),
     spreadX: 3.1,
     depth: 12
   });
   z -= 26;
 
-  // 8. Предфинальный арсенал (лазер + вертолёт, чистый 26м подход)
+  // 8. Предфинальный арсенал (лазер + вертолёт, чистый 26м подход, рандомизированные полосы)
+  const [finalX1, finalX2] = pickObstaclePairX(rng);
+  const swapFinal = rng() < 0.5;
   shots.push({
     type: 'obstacle_row',
     z,
     items: [
-      { kind: 'container', x: -2.25, hp: safeHp(72 * scale), reward: { type: 'weapon', weapon: 'laser' } },
-      { kind: 'container', x: 2.25, hp: safeHp(56 * scale), reward: { type: 'helicopter' } }
+      { kind: 'container', x: swapFinal ? finalX2 : finalX1, hp: safeHp(72 * scale), reward: { type: 'weapon', weapon: 'laser' } },
+      { kind: 'container', x: swapFinal ? finalX1 : finalX2, hp: safeHp(56 * scale), reward: { type: 'helicopter' } }
     ]
   });
   z -= 20;
@@ -2175,7 +2564,7 @@ export function getLevelConfig(levelNumber) {
     enemyType: climaxType,
     count: climaxStats.count,
     hp: climaxStats.hp,
-    laneX: 0,
+    laneX: rngRange(rng, -0.45, 0.45),
     spreadX: 3.65,
     depth: 15
   });
@@ -2193,6 +2582,12 @@ export function getLevelConfig(levelNumber) {
     bossType,
     bossSubtitle,
     bossPhases
+  });
+
+  shots.sort((a, b) => {
+    const za = Number.isFinite(a.z) ? a.z : (a.zStart ?? 0);
+    const zb = Number.isFinite(b.z) ? b.z : (b.zStart ?? 0);
+    return zb - za;
   });
 
   applyHardScalingToShots(shots, id);

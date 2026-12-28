@@ -341,6 +341,30 @@ export const UPGRADE_DEFS = [
     baseCost: 100,
     growth: 1.19,
     formatValue: (level) => `+${level * 12}%`
+  },
+  {
+    id: 'drone',
+    key: 'droneLevel',
+    name: 'Тактический БПЛА',
+    icon: '🛸',
+    iconKey: 'drone',
+    desc: 'С 1 ур. разворачивает постоянные боевые БПЛА над отрядом (Ур.1: Штурмовой БПЛА, Ур.5: +БПЛА-бомбардир, Ур.12: +Дрон-щит ПВО). Каждый уровень усиливает урон БПЛА и ускоряет перезарядку щита.',
+    maxLevel: 10000,
+    baseCost: 180,
+    growth: 1.18,
+    formatValue: (level) => {
+      const safeLvl = Math.max(0, Math.floor(Number(level) || 0));
+      if (safeLvl <= 0) return 'Нет (0 БПЛА)';
+      const count = safeLvl < 5 ? 1 : safeLvl < 12 ? 2 : 3;
+      const mult = 1 + safeLvl * 0.14;
+      const dmgText =
+        mult < 10
+          ? `+${Math.round((mult - 1) * 100)}%`
+          : mult < 1000
+            ? `×${mult.toFixed(1).replace(/\.0$/, '')}`
+            : `×${formatBigNumber(mult)}`;
+      return `${count} БПЛА (${dmgText})`;
+    }
   }
 ];
 
@@ -841,6 +865,11 @@ export function ensureMetaFields(save) {
   target.critLevel = toNonNegInt(target.critLevel, 0);
   target.armorLevel = toNonNegInt(target.armorLevel, 0);
   target.incomeLevel = toNonNegInt(target.incomeLevel, 0);
+  const rawDroneLevel =
+    target.droneLevel !== undefined && target.droneLevel !== null
+      ? target.droneLevel
+      : target.upgrades?.drone;
+  target.droneLevel = toNonNegInt(rawDroneLevel, 0);
 
   const rawStats = target.stats && typeof target.stats === 'object' ? target.stats : {};
   target.stats = {
@@ -985,12 +1014,12 @@ export function ensureMetaFields(save) {
 
 export function getUpgradeInfo(save, key) {
   const safeSave = ensureMetaFields(save);
-  const def = UPGRADE_DEFS.find((item) => item.key === key);
+  const def = UPGRADE_DEFS.find((item) => item.key === key || (item.id && item.id === key));
   if (!def) {
     throw new Error(`Unknown upgrade key: ${key}`);
   }
 
-  const level = Math.min(def.maxLevel, toNonNegInt(safeSave[key], 0));
+  const level = Math.min(def.maxLevel, toNonNegInt(safeSave[def.key], 0));
   const isMax = level >= def.maxLevel;
   let cost = 0;
   if (!isMax) {
@@ -1031,7 +1060,8 @@ export function getProgressionTier(save) {
     safeSave.fireRateLevel +
     safeSave.critLevel +
     safeSave.armorLevel +
-    safeSave.incomeLevel;
+    safeSave.incomeLevel +
+    safeSave.droneLevel;
 
   const stage = Math.floor(totalUpgradeLevels / 10) + 1;
   const tierIndex = stage - 1;
@@ -1751,6 +1781,18 @@ export function getFullPlayerStats(save) {
   );
   const coinMult = Number((1 + safeSave.incomeLevel * 0.12).toFixed(3));
 
+  // Тактический БПЛА (обратная совместимость с сохранениями v2)
+  const droneLvl = Math.max(
+    0,
+    Math.floor(Number(safeSave.droneLevel ?? safeSave.upgrades?.drone) || 0)
+  );
+  const droneCount = droneLvl <= 0 ? 0 : droneLvl < 5 ? 1 : droneLvl < 12 ? 2 : 3;
+  const droneDamageMult = Number((1 + droneLvl * 0.14).toFixed(2));
+  const droneShieldCooldown = Math.max(
+    5.5,
+    Number((15 - Math.min(20, droneLvl) * 0.45).toFixed(1))
+  );
+
   return {
     startSquad,
     damageMult,
@@ -1759,6 +1801,10 @@ export function getFullPlayerStats(save) {
     critMultiplier,
     armorChance,
     coinMult,
+    droneLevel: droneLvl,
+    droneCount,
+    droneDamageMult,
+    droneShieldCooldown,
     rankDamageBonus,
     tierDamageBonus,
     tierExtraSquad,
@@ -1795,6 +1841,10 @@ export function getPlayerPower(save) {
   const armorFortitude = Math.max(0, safeSave.armorLevel - 20) * 0.03;
   const armorFactor = 1 + stats.armorChance * 0.9 + armorFortitude;
   const supportFactor = 1 + stats.hangarBonus * 0.12 + stats.reactorBonus * 0.15;
+  const droneFactor =
+    stats.droneLevel > 0
+      ? 1 + stats.droneCount * 0.06 + (stats.droneDamageMult - 1) * 0.08
+      : 1;
   const multiHeroFactor = 1 + Math.max(0, (stats.heroSquadIds?.length || 1) - 1) * 0.06;
   const rawCore =
     (stats.startSquad / 3) *
@@ -1803,6 +1853,7 @@ export function getPlayerPower(save) {
     critFactor *
     armorFactor *
     supportFactor *
+    droneFactor *
     multiHeroFactor;
   const safeCore = Number.isFinite(rawCore) ? Math.max(1, rawCore) : 1;
   // Плавная калибровка мощности под 10 000-уровневую кривую сложности
@@ -1819,6 +1870,10 @@ export function getPlayerPower(save) {
 }
 
 export function getTotalPower(save) {
+  return getPlayerPower(save);
+}
+
+export function getPowerScore(save) {
   return getPlayerPower(save);
 }
 
@@ -1873,7 +1928,14 @@ export function getNextRecommendedAction(save, levelId) {
     .filter((b) => b.canAfford);
 
   // 4. Дешёвый боевой апгрейд Арсенала
-  const combatUpgradeKeys = ['damageLevel', 'startSquadLevel', 'fireRateLevel', 'critLevel', 'armorLevel'];
+  const combatUpgradeKeys = [
+    'damageLevel',
+    'startSquadLevel',
+    'fireRateLevel',
+    'critLevel',
+    'armorLevel',
+    'droneLevel'
+  ];
   const affordableUpgrades = combatUpgradeKeys
     .map((key) => getUpgradeInfo(safeSave, key))
     .filter((u) => !u.isMax && safeSave.coins >= u.cost)

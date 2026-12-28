@@ -38,6 +38,18 @@ import {
   getGatePatternTexture
 } from './textures.js';
 import { EffectsManager } from './effects.js';
+import { createLegendaryVfxSystem } from './legendaryVfx.js';
+import { createDroneSystem } from './drones.js';
+import {
+  createExplosiveBarrelMesh,
+  createRoadCrackMesh,
+  createBarricadeMesh,
+  createEnemyTurretMesh,
+  createRollingBarrelMesh,
+  createDronePickupMesh,
+  updateHazardVisuals
+} from './hazards.js';
+import { createBiomeDecorSystem } from './biomeDecor.js';
 
 const MAX_VISUAL_SOLDIERS = 48;
 const MAX_SQUAD_COUNT = 120;
@@ -241,7 +253,10 @@ export class GameEngine {
       mixSynergyBonus: 0,
       hangarBonus: 0,
       reactorBonus: 0,
-      reactorDurationBonus: 0
+      reactorDurationBonus: 0,
+      droneCount: 0,
+      droneDamageMult: 1,
+      droneShieldCooldown: 15
     };
     this.selectedPerk = { id: 'none' };
     this.bossDamageMult = 1.0;
@@ -327,6 +342,12 @@ export class GameEngine {
     this.gatePairs = [];
     this.cascadeGates = [];
     this.obstacles = [];
+    this.hazards = [];
+    this.enemyBolts = [];
+    this.roadSlowFactor = 1.0;
+    this._biomeDecorKey = '';
+    this._enemyBoltGeo = null;
+    this._enemyBoltMat = null;
     this.enemies = [];
     this.miniBosses = [];
     this.boss = null;
@@ -451,6 +472,9 @@ export class GameEngine {
     this.scene.add(this.squadGroup);
 
     this.effects = new EffectsManager(this.scene);
+    this.legendaryVfx = createLegendaryVfxSystem(this.scene);
+    this.drones = createDroneSystem(this.scene);
+    this.biomeDecor = createBiomeDecorSystem(this.scene);
   }
 
   _initBullets() {
@@ -1158,6 +1182,18 @@ export class GameEngine {
     }
     this.heroBeams.length = 0;
 
+    for (const h of this.hazards) {
+      h.mesh?.userData?.disposeLabel?.();
+    }
+    this.hazards.length = 0;
+    for (const eb of this.enemyBolts) {
+      if (eb.mesh) {
+        this.worldGroup.remove(eb.mesh);
+      }
+    }
+    this.enemyBolts.length = 0;
+    this.roadSlowFactor = 1.0;
+
     this._clearGroup(this.bridgeGroup);
     this._clearGroup(this.worldGroup);
     this.bridgeSegments.length = 0;
@@ -1202,6 +1238,18 @@ export class GameEngine {
     this._syncBulletsInstanced();
     this._syncEnemyHordeMatrices();
     this.effects.clear();
+    this.legendaryVfx?.clear();
+    this.drones?.clear();
+  }
+
+  _syncBiomeDecor(theme, trackLength = 500) {
+    if (!this.biomeDecor) return;
+    const biomeId = (typeof theme === 'string' ? theme : theme?.id) || 'highway';
+    const len = Math.max(180, Math.round(Number(trackLength) || 500));
+    const key = `${biomeId}:${len}`;
+    if (this._biomeDecorKey === key) return;
+    this._biomeDecorKey = key;
+    this.biomeDecor.rebuildForBiome(theme || this.theme, len);
   }
 
   _enhanceBridgeSegmentMaterials(seg) {
@@ -1464,6 +1512,7 @@ export class GameEngine {
     this.weaponId = 'pistol';
 
     this._buildBridge(180, true);
+    this._syncBiomeDecor(this.theme, 260);
     this._syncSquadVisuals();
     this.squadGroup.position.set(this.playerX, 0, this.playerZ);
     for (const m of this.soldierMeshes) {
@@ -1574,10 +1623,21 @@ export class GameEngine {
       reactorDurationBonus: Math.max(
         0,
         mergedStats.reactorDurationBonus ?? computedFromSave.reactorDurationBonus ?? 0
+      ),
+      droneCount: Math.max(0, Math.round(mergedStats.droneCount ?? computedFromSave.droneCount ?? 0)),
+      droneDamageMult: Math.max(1, mergedStats.droneDamageMult ?? computedFromSave.droneDamageMult ?? 1),
+      droneShieldCooldown: Math.max(
+        4,
+        mergedStats.droneShieldCooldown ?? computedFromSave.droneShieldCooldown ?? 15
       )
     };
 
     this._resetEntities();
+    this.drones?.configure({
+      baseCount: this.stats.droneCount || 0,
+      damageMult: this.stats.droneDamageMult || 1,
+      shieldCooldown: this.stats.droneShieldCooldown || 15
+    });
     const env = {
       timeOfDay: cfg.timeOfDay || 'day',
       weather: cfg.weather || 'clear',
@@ -1623,6 +1683,7 @@ export class GameEngine {
 
     this._setWeapon('pistol');
     this._buildBridge(cfg.length || 285, false);
+    this._syncBiomeDecor(this.theme, (cfg.length || 285) + 120);
     this._spawnLevelShots(cfg.shots || []);
 
     this.squadBadge.visible = true;
@@ -1679,10 +1740,18 @@ export class GameEngine {
       mixSynergyBonus: Math.max(0, computed.mixSynergyBonus ?? 0),
       hangarBonus: Math.max(0, computed.hangarBonus ?? 0),
       reactorBonus: Math.max(0, computed.reactorBonus ?? 0),
-      reactorDurationBonus: Math.max(0, computed.reactorDurationBonus ?? 0)
+      reactorDurationBonus: Math.max(0, computed.reactorDurationBonus ?? 0),
+      droneCount: Math.max(0, Math.round(computed.droneCount ?? 0)),
+      droneDamageMult: Math.max(1, computed.droneDamageMult ?? 1),
+      droneShieldCooldown: Math.max(4, computed.droneShieldCooldown ?? 15)
     };
 
     this._resetEntities();
+    this.drones?.configure({
+      baseCount: this.stats.droneCount || 0,
+      damageMult: this.stats.droneDamageMult || 1,
+      shieldCooldown: this.stats.droneShieldCooldown || 15
+    });
     this._applyTheme(THEMES.highway, { timeOfDay: 'day', weather: 'clear', surface: 'dry' });
 
     this.raidMode = true;
@@ -1731,6 +1800,7 @@ export class GameEngine {
 
     this._setWeapon('pistol');
     this._buildBridge(180, true);
+    this._syncBiomeDecor(this.theme, 520);
 
     // Колоссальный ОКЕАНСКИЙ ЛЕВИАФАН впереди на боевой дистанции (~17 ед.)
     const raidBossHp = 999999999;
@@ -2108,6 +2178,63 @@ export class GameEngine {
             alive: true
           });
         }
+      } else if (shot.type === 'hazard_row') {
+        const biomeId = this.theme?.id || 'highway';
+        for (const item of shot.items || []) {
+          const kind = item.kind;
+          let mesh = null;
+          let destructible = false;
+          let radius = 1.05;
+
+          if (kind === 'explosive_barrel') {
+            mesh = createExplosiveBarrelMesh(item.hp || 40);
+            destructible = true;
+            radius = 1.05;
+          } else if (kind === 'road_crack') {
+            mesh = createRoadCrackMesh(biomeId, item.width || 2.5, item.length || 3.6);
+          } else if (kind === 'barricade') {
+            mesh = createBarricadeMesh(biomeId, item.width || 2.4);
+          } else if (kind === 'enemy_turret') {
+            mesh = createEnemyTurretMesh(item.hp || 80);
+            destructible = true;
+            radius = 1.25;
+          } else if (kind === 'rolling_barrel') {
+            mesh = createRollingBarrelMesh(item.hp || 50);
+            destructible = true;
+            radius = 1.05;
+          } else if (kind === 'drone_pickup') {
+            mesh = createDronePickupMesh(item.role || 'assault');
+          } else {
+            continue;
+          }
+
+          mesh.position.set(item.x || 0, 0, shot.z);
+          this.worldGroup.add(mesh);
+
+          this.hazards.push({
+            kind,
+            x: item.x || 0,
+            z: shot.z,
+            hp: item.hp || 0,
+            maxHp: item.hp || 0,
+            destructible,
+            radius,
+            width: item.width || (kind === 'barricade' ? 2.4 : 2.5),
+            length: item.length || 3.6,
+            slowFactor: item.slowFactor || 0.48,
+            blastRadius: item.blastRadius || 4.2,
+            blastDamageMult: item.blastDamageMult || 3.5,
+            fireRate: item.fireRate || 1.4,
+            damage: item.damage || 1,
+            fireTimer: 0.35 + Math.random() * 0.45,
+            speed: item.speed || 6.5,
+            role: item.role || 'assault',
+            hitCd: 0,
+            flashTimer: 0,
+            mesh,
+            alive: true
+          });
+        }
       } else if (shot.type === 'miniboss_horde') {
         const laneX =
           shot.laneX !== undefined
@@ -2397,9 +2524,11 @@ export class GameEngine {
     }
 
     this.effects.update(dt);
+    this.legendaryVfx?.update(dt);
     this._updateSnow(dt);
     this._updateLighting();
     this._updateCamera();
+    this.biomeDecor?.update(dt, this.camera.position.z, this.elapsed);
   }
 
   _updateMenuPreview(dt) {
@@ -2454,6 +2583,7 @@ export class GameEngine {
     if (this.skyDome) {
       this.skyDome.position.copy(this.camera.position);
     }
+    this.biomeDecor?.update(dt, this.camera.position.z, this.elapsed);
   }
 
   _updatePostGame(dt) {
@@ -2529,28 +2659,33 @@ export class GameEngine {
       }
     }
 
-    // 1. Horizontal keyboard input
+    // 1. Horizontal keyboard input (respects road_crack slow zone)
+    const slowFactor = this.roadSlowFactor || 1.0;
     const keyDir = (this.keys.right ? 1 : 0) - (this.keys.left ? 1 : 0);
     if (keyDir !== 0) {
       this.targetX = THREE.MathUtils.clamp(
-        this.targetX + keyDir * 10.8 * dt,
+        this.targetX + keyDir * 10.8 * slowFactor * dt,
         -PLAYER_HALF_LIMIT,
         PLAYER_HALF_LIMIT
       );
     }
 
     const prevX = this.playerX;
-    this.playerX = THREE.MathUtils.lerp(this.playerX, this.targetX, Math.min(1, dt * 16));
+    this.playerX = THREE.MathUtils.lerp(
+      this.playerX,
+      this.targetX,
+      Math.min(1, dt * 16 * (0.45 + 0.55 * slowFactor))
+    );
     const vx = dt > 0 ? (this.playerX - prevX) / dt : 0;
 
     // 2. Forward speed (slow down when engaging boss; raid keeps full ocean run)
-    let forwardSpeed = RUN_SPEED;
+    let forwardSpeed = RUN_SPEED * slowFactor;
     if (!this.raidMode && this.boss && this.boss.alive) {
       const distToBoss = this.playerZ - this.boss.z;
       if (distToBoss <= 5.5) {
         forwardSpeed = 0;
       } else if (distToBoss <= 16) {
-        forwardSpeed = RUN_SPEED * 0.24;
+        forwardSpeed = RUN_SPEED * 0.24 * slowFactor;
       }
     }
     this.playerZ -= forwardSpeed * dt;
@@ -2573,17 +2708,23 @@ export class GameEngine {
     this._updateHelicopter(dt);
     this._updateHeliRockets(dt);
     if (this.state !== 'playing') return;
+    this._updateDrones(dt);
+    if (this.state !== 'playing') return;
 
     // 5. Bullets & collisions
     this._updateBullets(dt);
     if (this.state !== 'playing') return;
 
-    // 6. Gates, cascades, obstacles, horde, mini-bosses, boss, airstrikes
+    // 6. Gates, cascades, obstacles, hazards, horde, mini-bosses, boss, airstrikes
     this._updateGates(dt);
     if (this.state !== 'playing') return;
     this._updateCascadeGates(dt);
     if (this.state !== 'playing') return;
     this._updateObstacles(dt);
+    if (this.state !== 'playing') return;
+    this._updateHazards(dt);
+    if (this.state !== 'playing') return;
+    this._updateEnemyBolts(dt);
     if (this.state !== 'playing') return;
     this._updateEnemies(dt);
     if (this.state !== 'playing') return;
@@ -3003,11 +3144,29 @@ export class GameEngine {
       // Титан-X (Легендарный): залп 6 разрывных золотых мини-ракет (5.0x суммарного урона)
       const rocketCount = 6;
       const perRocketDmg = (heroBaseDmg * 5.0) / rocketCount;
+      const vfxTargets = [];
+      for (const e of this.enemies) {
+        if (!e.alive) continue;
+        const dz = this.playerZ - e.z;
+        if (dz > -1 && dz < 42) {
+          vfxTargets.push({ x: e.x, y: 0.9, z: e.z });
+          if (vfxTargets.length >= 6) break;
+        }
+      }
+      if (this.boss && this.boss.alive && vfxTargets.length < 6) {
+        const dz = this.playerZ - this.boss.z;
+        if (dz > -1 && dz < 46) {
+          vfxTargets.push({ x: this.boss.x, y: 1.4, z: this.boss.z });
+        }
+      }
       for (let r = 0; r < rocketCount; r++) {
         const spreadX = (r - 2.5) * 0.42;
         const spreadZ = (Math.random() - 0.5) * 1.4;
         const tx = THREE.MathUtils.clamp(target.x + spreadX * 1.1, -PLAYER_HALF_LIMIT, PLAYER_HALF_LIMIT);
         const tz = target.z + spreadZ;
+        if (vfxTargets.length < 6) {
+          vfxTargets.push({ x: tx, y: 0.9, z: tz });
+        }
         this._spawnHeliRocket(
           originX + (r % 2 === 0 ? -0.45 : 0.45),
           1.6 + (r % 3) * 0.28,
@@ -3023,6 +3182,7 @@ export class GameEngine {
           }
         );
       }
+      this.legendaryVfx?.spawnRocketBarrage({ x: originX, y: 1.6, z: originZ }, vfxTargets);
       this.effects.spawnRing({ x: originX, y: 0.25, z: originZ }, 0xf59e0b, 3.0);
       this.effects.spawnFloatingText({ x: target.x, y: 2.5, z: target.z }, '🚀 ТИТАН-X!', '#fbbf24');
       this.effects.addShake(0.22);
@@ -3068,6 +3228,11 @@ export class GameEngine {
       }
       if (targets.length === 0) return;
 
+      this.legendaryVfx?.spawnChainLightning(
+        { x: originX, y: 1.5, z: originZ },
+        targets.slice(0, 5).map((t) => ({ x: t.x, y: 1.1, z: t.z }))
+      );
+
       let prevX = originX;
       let prevZ = originZ;
       for (let i = 0; i < targets.length; i++) {
@@ -3107,6 +3272,7 @@ export class GameEngine {
       const endZ = Math.min(target.z - 8, this.playerZ - 36);
 
       // Вертикальная колонна аннигиляции с небес + продольный луч через полосу моста
+      this.legendaryVfx?.spawnOrbitalBeam({ x: laneX, y: 0, z: target.z }, 36);
       this._spawnOrbitalColumn(laneX, target.z, 0xf43f5e, 1.05, 0.5);
       this._spawnOrbitalColumn(laneX, target.z, 0xa855f7, 0.52, 0.45);
       this._spawnRailgunBeam(originX, originZ, laneX, endZ, 0xf43f5e, 0.62, 0.44);
@@ -3176,6 +3342,7 @@ export class GameEngine {
         }
       }
 
+      this.legendaryVfx?.spawnGravityVortex({ x: target.x, y: 1.4, z: target.z });
       this._spawnSingularityOrb(target.x, target.z, 0x2dd4bf, 0.46);
       this.effects.spawnRing({ x: target.x, y: 0.25, z: target.z }, 0x2dd4bf, 6.4);
       this.effects.spawnRing({ x: target.x, y: 0.32, z: target.z }, 0xec4899, 4.4);
@@ -3446,6 +3613,22 @@ export class GameEngine {
         if (!obs.alive) continue;
         if (Math.abs(b.z - obs.z) < obs.radius + 0.35 && Math.abs(b.x - obs.x) < obs.radius) {
           this._damageObstacle(obs, this._rollBulletDamage(b.damage, obs, obs.kind === 'container'));
+          hit = true;
+          break;
+        }
+      }
+      if (hit) {
+        b.active = false;
+        continue;
+      }
+
+      // 3b. Check destructible hazards (explosive barrels, enemy turrets, rolling barrels)
+      for (let j = 0; j < this.hazards.length; j++) {
+        const h = this.hazards[j];
+        if (!h.alive || !h.destructible) continue;
+        const r = h.radius || 1.1;
+        if (Math.abs(b.z - h.z) < r + 0.35 && Math.abs(b.x - h.x) < r) {
+          this._damageHazard(h, this._rollBulletDamage(b.damage, h));
           hit = true;
           break;
         }
@@ -3890,6 +4073,395 @@ export class GameEngine {
         this.worldGroup.remove(obs.mesh);
         obs.mesh.userData?.dispose?.();
         this.obstacles.splice(i, 1);
+      }
+    }
+  }
+
+  _getShotDamage() {
+    const w = WEAPONS[this.weaponId] || WEAPONS.pistol;
+    const isOverdrive = this.overdriveTimer > 0;
+    return Math.max(1, w.damage * this._getTotalDamageMult() * (isOverdrive ? 1.45 : 1.0));
+  }
+
+  _tryDroneShieldBlock(pos) {
+    if (
+      this.drones?.hasShieldReady() &&
+      this.drones.consumeShield({ x: this.playerX, z: this.playerZ })
+    ) {
+      const p = pos || { x: this.playerX, y: 2.0, z: this.playerZ };
+      this.effects.spawnFloatingText(
+        { x: p.x, y: (p.y ?? 1.9) + 0.35, z: p.z },
+        '🛡️ БПЛА ЩИТ!',
+        '#2dd4bf'
+      );
+      this.effects.spawnRing({ x: this.playerX, y: 0.25, z: this.playerZ }, 0x2dd4bf, 3.4);
+      this.sound?.playGateFlip?.();
+      return true;
+    }
+    return false;
+  }
+
+  _updateDrones(dt) {
+    if (!this.drones || this.drones.getActiveCount() <= 0) return;
+    const squadDamage = this._getShotDamage() * Math.max(1.5, Math.sqrt(Math.max(1, this.squadCount)) * 1.4);
+    this.drones.update(dt, {
+      squadCenter: { x: this.playerX, z: this.playerZ },
+      squadDamage,
+      enemies: this.enemies,
+      boss: this.boss && this.boss.alive ? this.boss : null,
+      hazards: this.hazards,
+      onDamageEnemy: (e, dmg) => this._damageEnemy(e, dmg),
+      onDamageBoss: (_boss, dmg) => this._damageBoss(dmg),
+      onDamageHazard: (h, dmg) => this._damageHazard(h, dmg),
+      onExplosionVfx: (x, y, z, color) => {
+        if (typeof this.effects.spawnExplosion === 'function') {
+          this.effects.spawnExplosion({ x, y, z }, 0.9, Boolean(this.theme?.isWinter));
+        } else {
+          this.effects.spawnBurst({ x, y, z }, color ?? 0xf59e0b, 14, 7.5);
+        }
+        this.effects.spawnRing({ x, y: 0.2, z }, color ?? 0xf59e0b, 3.2);
+        this.sound?.playExplode?.();
+      }
+    });
+  }
+
+  _damageHazard(h, damage) {
+    if (!h || !h.alive || !h.destructible) return;
+    h.hp -= damage;
+    h.flashTimer = 0.065;
+    this._setMeshHitFlash(h.mesh, true);
+    h.mesh?.userData?.updateLabel?.(Math.max(0, h.hp));
+
+    if (h.hp <= 0) {
+      h.alive = false;
+      this.worldGroup.remove(h.mesh);
+      h.mesh?.userData?.disposeLabel?.();
+      if (h.kind === 'explosive_barrel') {
+        this._detonateExplosiveBarrel(h);
+      } else if (h.kind === 'enemy_turret') {
+        this._registerKill(false);
+        this._addCoins(12);
+        this._addOverdrive(5);
+        const pos = { x: h.x, y: 0.9, z: h.z };
+        if (typeof this.effects.spawnExplosion === 'function') {
+          this.effects.spawnExplosion(pos, 1.15, Boolean(this.theme?.isWinter));
+        } else {
+          this.effects.spawnBurst(pos, 0xef4444, 18, 8.5);
+        }
+        this.effects.spawnRing({ x: h.x, y: 0.25, z: h.z }, 0xef4444, 3.4);
+        this.effects.spawnFloatingText({ x: h.x, y: 2.1, z: h.z }, '💥 ТУРЕЛЬ!', '#fb7185');
+        this.effects.addShake(0.18);
+        this.sound?.playExplode?.();
+      } else if (h.kind === 'rolling_barrel') {
+        this._addCoins(6);
+        this._addOverdrive(3);
+        const pos = { x: h.x, y: 0.8, z: h.z };
+        if (typeof this.effects.spawnExplosion === 'function') {
+          this.effects.spawnExplosion(pos, 0.9, Boolean(this.theme?.isWinter));
+        } else {
+          this.effects.spawnBurst(pos, 0xf97316, 14, 7.5);
+        }
+        this.effects.spawnRing({ x: h.x, y: 0.25, z: h.z }, 0xf97316, 2.8);
+        this.sound?.playExplode?.();
+      }
+    }
+  }
+
+  _detonateExplosiveBarrel(h) {
+    const bx = h.x;
+    const bz = h.z;
+    const blastRadius = h.blastRadius || 4.2;
+    const blastDamage = Math.max(40, this._getShotDamage() * (h.blastDamageMult || 3.5) * 8);
+
+    const pos = { x: bx, y: 0.9, z: bz };
+    if (typeof this.effects.spawnExplosion === 'function') {
+      this.effects.spawnExplosion(pos, 1.35, Boolean(this.theme?.isWinter));
+    } else {
+      this.effects.spawnBurst(pos, 0xf97316, 24, 9.5);
+    }
+    this.effects.spawnRing({ x: bx, y: 0.25, z: bz }, 0xf97316, blastRadius * 1.15);
+    this.effects.spawnFloatingText({ x: bx, y: 2.2, z: bz }, '💥 БУМ!', '#fb923c');
+    this.effects.addShake(0.24);
+    this.sound?.playExplode?.();
+
+    for (const e of this.enemies) {
+      if (!e.alive) continue;
+      if (Math.hypot(e.x - bx, e.z - bz) <= blastRadius) {
+        this._damageEnemy(e, blastDamage);
+      }
+    }
+    for (const mb of this.miniBosses) {
+      if (!mb.alive) continue;
+      if (Math.hypot(mb.x - bx, mb.z - bz) <= blastRadius + mb.radius * 0.5) {
+        this._damageMiniBoss(mb, blastDamage);
+      }
+    }
+    if (this.boss && this.boss.alive) {
+      if (Math.hypot(this.boss.x - bx, this.boss.z - bz) <= blastRadius + 1.5) {
+        this._damageBoss(blastDamage);
+      }
+    }
+
+    // Chain-detonate nearby explosive barrels
+    for (const other of this.hazards) {
+      if (!other.alive || other === h || other.kind !== 'explosive_barrel') continue;
+      if (Math.hypot(other.x - bx, other.z - bz) <= blastRadius + 1.2) {
+        other.alive = false;
+        this.worldGroup.remove(other.mesh);
+        other.mesh?.userData?.disposeLabel?.();
+        this._detonateExplosiveBarrel(other);
+      }
+    }
+  }
+
+  _spawnEnemyBolt(x, z, targetX, targetZ, damage = 1) {
+    if (!this._enemyBoltGeo) {
+      this._enemyBoltGeo = new THREE.CylinderGeometry(0.11, 0.11, 0.9, 6);
+      this._enemyBoltGeo.rotateX(Math.PI / 2);
+    }
+    if (!this._enemyBoltMat) {
+      this._enemyBoltMat = new THREE.MeshBasicMaterial({ color: 0xff2a44 });
+    }
+    const mesh = new THREE.Mesh(this._enemyBoltGeo, this._enemyBoltMat);
+    mesh.position.set(x, 1.05, z);
+    this.worldGroup.add(mesh);
+
+    const dx = targetX - x;
+    const dz = Math.max(2.0, targetZ - z);
+    const len = Math.hypot(dx, dz) || 1;
+    const speed = 18;
+    const vx = (dx / len) * speed;
+    const vz = (dz / len) * speed;
+    mesh.rotation.y = Math.atan2(vx, vz);
+
+    this.enemyBolts.push({
+      x,
+      z,
+      vx,
+      vz,
+      damage,
+      life: 2.8,
+      mesh
+    });
+    this.sound?.playHit?.();
+  }
+
+  _updateEnemyBolts(dt) {
+    for (let i = this.enemyBolts.length - 1; i >= 0; i--) {
+      const b = this.enemyBolts[i];
+      b.x += b.vx * dt;
+      b.z += b.vz * dt;
+      b.life -= dt;
+      b.mesh.position.set(b.x, 1.05, b.z);
+
+      if (Math.abs(b.x - this.playerX) < 1.1 && Math.abs(b.z - this.playerZ) < 0.9) {
+        this.worldGroup.remove(b.mesh);
+        this.enemyBolts.splice(i, 1);
+        this.effects.spawnBurst({ x: b.x, y: 1.0, z: b.z }, 0xff2a44, 8, 6.0);
+
+        if (
+          !this._tryDroneShieldBlock({ x: b.x, y: 1.7, z: b.z }) &&
+          !this._tryArmorBlock({ x: b.x, y: 1.7, z: b.z })
+        ) {
+          const loss = Math.max(1, Math.round(b.damage || 1));
+          this.squadCount = Math.max(0, this.squadCount - loss);
+          this.effects.spawnFloatingText({ x: b.x, y: 1.8, z: b.z }, `-${loss}`, '#f87171');
+          this.effects.addShake(0.14);
+          this.sound?.playHit?.();
+          if (this.squadCount <= 0) {
+            this._triggerDefeat();
+            return;
+          }
+        }
+        continue;
+      }
+
+      if (b.life <= 0 || b.z > this.playerZ + 8) {
+        this.worldGroup.remove(b.mesh);
+        this.enemyBolts.splice(i, 1);
+      }
+    }
+  }
+
+  _updateHazards(dt) {
+    this.roadSlowFactor = 1.0;
+
+    for (let i = this.hazards.length - 1; i >= 0; i--) {
+      const h = this.hazards[i];
+      if (!h.alive) {
+        this.hazards.splice(i, 1);
+        continue;
+      }
+
+      if (h.flashTimer > 0) {
+        h.flashTimer -= dt;
+        if (h.flashTimer <= 0) {
+          this._setMeshHitFlash(h.mesh, false);
+        }
+      }
+      if (h.hitCd > 0) {
+        h.hitCd = Math.max(0, h.hitCd - dt);
+      }
+
+      updateHazardVisuals(
+        {
+          type: h.kind,
+          mesh: h.mesh,
+          x: h.x,
+          z: h.z,
+          speed: h.speed || 6.5,
+          squadZ: this.playerZ
+        },
+        dt,
+        this.elapsed,
+        this.playerX
+      );
+
+      if (h.kind === 'road_crack') {
+        if (
+          Math.abs(this.playerX - h.x) < h.width * 0.52 &&
+          Math.abs(this.playerZ - h.z) < h.length * 0.55
+        ) {
+          this.roadSlowFactor = Math.min(this.roadSlowFactor, h.slowFactor || 0.48);
+        }
+      } else if (h.kind === 'barricade') {
+        if (
+          Math.abs(this.playerX - h.x) < h.width * 0.5 + 0.45 &&
+          Math.abs(this.playerZ - h.z) < 0.85
+        ) {
+          // Smoothly push squad sideways away from barricade toward the open lane
+          const pushDir =
+            Math.abs(this.playerX - h.x) > 0.15
+              ? Math.sign(this.playerX - h.x)
+              : h.x >= 0
+                ? -1
+                : 1;
+          const desiredX = THREE.MathUtils.clamp(
+            h.x + pushDir * (h.width * 0.5 + 0.65),
+            -PLAYER_HALF_LIMIT,
+            PLAYER_HALF_LIMIT
+          );
+          this.playerX = THREE.MathUtils.lerp(this.playerX, desiredX, Math.min(1, dt * 18));
+          this.targetX = THREE.MathUtils.clamp(
+            THREE.MathUtils.lerp(this.targetX, desiredX, Math.min(1, dt * 14)),
+            -PLAYER_HALF_LIMIT,
+            PLAYER_HALF_LIMIT
+          );
+
+          if (h.hitCd <= 0) {
+            h.hitCd = 0.55;
+            if (
+              !this._tryDroneShieldBlock({ x: this.playerX, y: 1.9, z: this.playerZ }) &&
+              !this._tryArmorBlock({ x: this.playerX, y: 1.9, z: this.playerZ })
+            ) {
+              const loss = Math.min(3, Math.max(1, Math.floor(this.squadCount * 0.12)));
+              this.squadCount = Math.max(0, this.squadCount - loss);
+              this.effects.spawnFloatingText(
+                { x: this.playerX, y: 1.9, z: this.playerZ },
+                `-${loss}`,
+                '#f87171'
+              );
+              this.effects.addShake(0.16);
+              this.sound?.playHit?.();
+              if (this.squadCount <= 0) {
+                this._triggerDefeat();
+                return;
+              }
+            }
+          }
+        }
+      } else if (h.kind === 'explosive_barrel') {
+        if (Math.abs(this.playerX - h.x) < 1.1 && Math.abs(this.playerZ - h.z) < 0.95) {
+          h.alive = false;
+          this.worldGroup.remove(h.mesh);
+          h.mesh?.userData?.disposeLabel?.();
+          this.hazards.splice(i, 1);
+          this._detonateExplosiveBarrel(h);
+
+          if (
+            !this._tryDroneShieldBlock({ x: this.playerX, y: 1.9, z: this.playerZ }) &&
+            !this._tryArmorBlock({ x: this.playerX, y: 1.9, z: this.playerZ })
+          ) {
+            const loss = Math.min(3, Math.max(1, Math.floor(this.squadCount * 0.12)));
+            this.squadCount = Math.max(0, this.squadCount - loss);
+            this.effects.spawnFloatingText(
+              { x: this.playerX, y: 1.9, z: this.playerZ },
+              `-${loss}`,
+              '#f87171'
+            );
+            if (this.squadCount <= 0) {
+              this._triggerDefeat();
+              return;
+            }
+          }
+          continue;
+        }
+      } else if (h.kind === 'enemy_turret') {
+        if (h.z < this.playerZ && h.z > this.playerZ - 26) {
+          h.fireTimer -= dt;
+          if (h.fireTimer <= 0) {
+            h.fireTimer = 1 / Math.max(0.2, h.fireRate || 1.4);
+            h.mesh?.userData?.triggerMuzzleFlash?.();
+            this._spawnEnemyBolt(h.x, h.z, this.playerX, this.playerZ, h.damage || 1);
+          }
+        }
+      } else if (h.kind === 'rolling_barrel') {
+        if (h.z > this.playerZ - 34) {
+          h.z += (h.speed || 6.5) * dt;
+          h.mesh.position.z = h.z;
+        }
+        if (Math.abs(h.x - this.playerX) < 1.1 && Math.abs(h.z - this.playerZ) < 0.95) {
+          h.alive = false;
+          this.worldGroup.remove(h.mesh);
+          h.mesh?.userData?.disposeLabel?.();
+          this.hazards.splice(i, 1);
+
+          const pos = { x: h.x, y: 0.85, z: h.z };
+          if (typeof this.effects.spawnExplosion === 'function') {
+            this.effects.spawnExplosion(pos, 1.0, Boolean(this.theme?.isWinter));
+          } else {
+            this.effects.spawnBurst(pos, 0xf97316, 16, 8.0);
+          }
+          this.effects.addShake(0.2);
+          this.sound?.playExplode?.();
+
+          if (
+            !this._tryDroneShieldBlock({ x: this.playerX, y: 1.9, z: this.playerZ }) &&
+            !this._tryArmorBlock({ x: this.playerX, y: 1.9, z: this.playerZ })
+          ) {
+            const loss = Math.min(3, Math.max(1, Math.floor(this.squadCount * 0.15)));
+            this.squadCount = Math.max(0, this.squadCount - loss);
+            this.effects.spawnFloatingText(
+              { x: this.playerX, y: 1.9, z: this.playerZ },
+              `-${loss}`,
+              '#f87171'
+            );
+            if (this.squadCount <= 0) {
+              this._triggerDefeat();
+              return;
+            }
+          }
+          continue;
+        }
+      } else if (h.kind === 'drone_pickup') {
+        if (Math.abs(h.x - this.playerX) < 1.35 && Math.abs(h.z - this.playerZ) < 1.25) {
+          h.alive = false;
+          this.drones?.addTempDrone(h.role);
+          this.effects.spawnBurst({ x: h.x, y: 1.1, z: h.z }, 0x38bdf8, 18, 8.5);
+          this.effects.spawnRing({ x: h.x, y: 0.25, z: h.z }, 0x38bdf8, 3.0);
+          this.effects.spawnFloatingText({ x: h.x, y: 2.2, z: h.z }, '🛸 +БПЛА!', '#38bdf8');
+          this.sound?.playUpgrade?.();
+          this.worldGroup.remove(h.mesh);
+          this.hazards.splice(i, 1);
+          continue;
+        }
+      }
+
+      if (h.z > this.playerZ + 14) {
+        h.alive = false;
+        this.worldGroup.remove(h.mesh);
+        h.mesh?.userData?.disposeLabel?.();
+        this.hazards.splice(i, 1);
       }
     }
   }
@@ -5221,6 +5793,8 @@ export class GameEngine {
       raidMode: Boolean(this.raidMode),
       raidTimeLeft: this.raidMode ? Math.max(0, Number(this.raidTimeLeft.toFixed(1))) : 0,
       raidTotalDamage: this.raidMode ? Math.round(this.raidTotalDamage) : 0,
+      droneCount: this.drones ? this.drones.getActiveCount() : 0,
+      droneShieldReady: this.drones ? this.drones.hasShieldReady() : false,
       force
     });
   }
@@ -5250,6 +5824,9 @@ export class GameEngine {
     window.removeEventListener('orientationchange', this._onOrientationChange);
 
     this._resetEntities();
+    this.biomeDecor?.clear();
+    this._enemyBoltGeo?.dispose();
+    this._enemyBoltMat?.dispose();
     this._badgeTexture?.dispose();
     this.squadBadge?.material?.dispose();
     this.bulletsMesh?.geometry?.dispose();
