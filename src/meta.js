@@ -1912,21 +1912,26 @@ export function getAdaptiveChallengeProfile(save, levelId) {
   const safeSave = ensureMetaFields(save);
   const safeLevel = Math.max(1, toNonNegInt(levelId ?? safeSave.level, 1));
   const playerPower = getPlayerPower(safeSave);
-  const recPower = getRecommendedPower(safeLevel);
-  const rawRatio = playerPower / Math.max(1, recPower);
+  const recPower = Math.max(1, getRecommendedPower(safeLevel));
+  const rawRatio = playerPower / recPower;
   const ratio = Number.isFinite(rawRatio) ? rawRatio : 1;
 
-  // 1. Dynamic Overpower Scaling (never punishes normal/underleveled players)
-  let hpMult = 1.0;
-  let bossHpMult = 1.0;
-  let hordeCountMult = 1.0;
-  if (ratio > 1.15) {
-    hpMult = Math.min(25, Math.pow(ratio / 1.15, 0.74));
-    bossHpMult = Math.min(35, Math.pow(ratio / 1.15, 0.80));
-    hordeCountMult = Math.min(1.85, 1 + Math.log2(ratio) * 0.28);
-  }
+  // 1. Real-DPS Proxy vs Level Baseline DPS
+  const stats = getFullPlayerStats(safeSave);
+  const actualDpsProxy =
+    stats.damageMult *
+    stats.fireRateMult *
+    Math.max(1, stats.startSquad) *
+    (1 + (stats.critChance || 0) * 0.8) *
+    (1 + (stats.droneCount || 0) * 0.12);
+  const levelDiffScale = Math.max(0.1, Number(getLevelDifficultyScale(safeLevel)) || 1);
+  // Calibrated to match getPlayerPower's nonlinear core curve (rawCore^0.585) so a normal on-power
+  // player yields dpsRatio ~ 1.0 across levels while true over-DPS squads spike cleanly > 1.6.
+  const baselineDps = Math.max(4, 3.4 * Math.pow(levelDiffScale, 1.5));
+  const rawDpsRatio = actualDpsProxy / baselineDps;
+  const dpsRatio = Number.isFinite(rawDpsRatio) ? rawDpsRatio : 1;
 
-  // 2. Legendary / Mythic Hero Presence Bonus + Hero-Coded Bullet Palette
+  // 2. Legendary / Mythic Hero Presence + Hero-Coded Bullet Palette
   const equippedIds =
     Array.isArray(safeSave.heroSquad) && safeSave.heroSquad.length > 0
       ? safeSave.heroSquad
@@ -1968,9 +1973,55 @@ export function getAdaptiveChallengeProfile(save, levelId) {
     }
   }
 
-  hpMult *= 1 + legendaryCount * 0.20 + mythicCount * 0.38;
-  bossHpMult *= 1 + legendaryCount * 0.28 + mythicCount * 0.55;
-  hordeCountMult *= Math.min(2.1, 1 + legendaryCount * 0.14 + mythicCount * 0.24);
+  // 3. True Two-Sided Real-DPS Adaptive Scaling
+  let mode = 'normal';
+  let hpMult = 1.0;
+  let bossHpMult = 1.0;
+  let hordeCountMult = 1.0;
+  let enemySpeedMult = 1.0;
+
+  if (ratio > 1.12 || dpsRatio > 1.6 || legendaryCount > 0 || mythicCount > 0) {
+    // Mode C — Overpower / Legendary / Mythic Resistance
+    mode = 'overpower';
+    const excessPower = Math.max(1, ratio / 1.10);
+    const excessDps = Math.max(1, dpsRatio / 1.4);
+    const surge = Math.max(excessPower, Math.pow(excessDps, 0.78));
+    const heroFactor = 1 + legendaryCount * 0.45 + mythicCount * 0.95;
+
+    hpMult = Math.min(45, Math.pow(surge, 0.92) * heroFactor);
+    bossHpMult = Math.min(
+      65,
+      Math.pow(surge, 1.0) * (1 + legendaryCount * 0.55 + mythicCount * 1.25)
+    );
+    hordeCountMult = Math.min(
+      3.0,
+      Math.max(
+        1.5,
+        1.25 +
+          Math.log2(Math.max(1.2, surge)) * 0.48 +
+          legendaryCount * 0.25 +
+          mythicCount * 0.45
+      )
+    );
+    enemySpeedMult = Math.min(
+      1.12,
+      1.02 + Math.min(0.10, Math.log2(Math.max(1, surge)) * 0.03)
+    );
+  } else if (ratio < 0.96 && legendaryCount === 0 && mythicCount === 0) {
+    // Mode A — Underleveled Assist
+    mode = 'assist';
+    hpMult = Math.max(0.58, Math.min(0.95, 0.52 + ratio * 0.45));
+    bossHpMult = Math.max(0.55, Math.min(0.94, 0.48 + ratio * 0.48));
+    hordeCountMult = Math.max(0.82, Math.min(0.98, 0.78 + ratio * 0.20));
+    enemySpeedMult = 0.94;
+  } else {
+    // Mode B — Normal
+    mode = 'normal';
+    hpMult = 1.0;
+    bossHpMult = 1.0;
+    hordeCountMult = 1.0;
+    enemySpeedMult = 1.0;
+  }
 
   // 4. Helicopter Visual Tier
   const heliTier =
@@ -1983,11 +2034,15 @@ export function getAdaptiveChallengeProfile(save, levelId) {
   return {
     levelId: safeLevel,
     playerPower,
+    recPower,
     recommendedPower: recPower,
     ratio: Number(ratio.toFixed(3)),
+    dpsRatio: Number(dpsRatio.toFixed(3)),
+    mode,
     hpMult: Number(hpMult.toFixed(3)),
     bossHpMult: Number(bossHpMult.toFixed(3)),
     hordeCountMult: Number(hordeCountMult.toFixed(3)),
+    enemySpeedMult: Number(enemySpeedMult.toFixed(3)),
     legendaryCount,
     mythicCount,
     heroBulletPalette,

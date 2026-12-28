@@ -190,91 +190,92 @@ function buildAsphaltRoadTextures() {
 
       // Выраженное краевое AO и дорожная грязь вдоль бордюров парапетов
       const edgeDist = Math.min(u, 1 - u);
-      const edgeAO = edgeDist < 0.085 ? lerp(0.62, 1.0, smoothstep(edgeDist / 0.085)) : 1.0;
+      const edgeAO = edgeDist < 0.095 ? lerp(0.50, 1.0, smoothstep(edgeDist / 0.095)) : 1.0;
 
-      // Базовый богатый тёмно-сланцевый / угольный асфальт-бетон (#464e58 .. #68727f)
+      // Базовый богатый тёмно-сланцевый / угольный асфальт (высокий контраст под ярких врагов и VFX)
       const tone = clamp(
         0.48 +
-          (macro - 0.5) * 0.52 +
-          (med - 0.5) * 0.30 +
-          (grit - 0.5) * 0.24 +
-          (fine - 0.5) * 0.16,
+          (macro - 0.5) * 0.56 +
+          (med - 0.5) * 0.32 +
+          (grit - 0.5) * 0.26 +
+          (fine - 0.5) * 0.18,
         0,
         1
       );
-      let r = lerp(64, 104, tone) + slabShift;
-      let g = lerp(70, 110, tone) + slabShift;
-      let b = lerp(79, 120, tone) + slabShift * 0.95;
+      let r = lerp(42, 76, tone) + slabShift;
+      let g = lerp(48, 84, tone) + slabShift;
+      let b = lerp(58, 96, tone) + slabShift * 0.95;
 
       // Тёмный накатанный след шин и лёгкие пятна масла
-      r -= laneWear * 13.5 + oilStain * 16.0;
-      g -= laneWear * 13.5 + oilStain * 16.0;
-      b -= laneWear * 12.5 + oilStain * 15.0;
+      r -= laneWear * 13.0 + oilStain * 14.5;
+      g -= laneWear * 13.0 + oilStain * 14.5;
+      b -= laneWear * 11.5 + oilStain * 13.0;
 
       // Контрастная минеральная крошка заполнителя (светлый кварц + тёмный гранит)
-      const speck = micro > 0.94 ? 22 : micro > 0.86 ? 10 : micro < 0.08 ? -16 : micro < 0.18 ? -8 : 0;
+      const speck = micro > 0.93 ? 24 : micro > 0.85 ? 11 : micro < 0.08 ? -14 : micro < 0.18 ? -7 : 0;
       r = (r + speck) * edgeAO;
       g = (g + speck) * edgeAO;
-      b = (b + speck * 0.95) * edgeAO;
+      b = (b + speck * 0.96) * edgeAO;
 
       // Тонкие выветренные микротрещины асфальта
       const crackNoise = tileFbm(u * 1.4, v * 1.4, 6, 6, 3, 521);
       const crackRidge = Math.abs(crackNoise - 0.5);
-      const crackMask = crackRidge < 0.0085 && macro > 0.52 ? clamp(1 - crackRidge / 0.0085, 0, 1) * 0.65 : 0;
-      r *= 1 - crackMask * 0.42;
-      g *= 1 - crackMask * 0.42;
-      b *= 1 - crackMask * 0.40;
+      const crackMask = crackRidge < 0.0085 && macro > 0.52 ? clamp(1 - crackRidge / 0.0085, 0, 1) * 0.68 : 0;
+      r *= 1 - crackMask * 0.48;
+      g *= 1 - crackMask * 0.48;
+      b *= 1 - crackMask * 0.45;
 
       // Продольный шов
       if (longSeamSoft > 0) {
-        r *= 1 - longSeamSoft * 0.18;
-        g *= 1 - longSeamSoft * 0.18;
-        b *= 1 - longSeamSoft * 0.16;
+        r *= 1 - longSeamSoft * 0.22;
+        g *= 1 - longSeamSoft * 0.22;
+        b *= 1 - longSeamSoft * 0.20;
       }
 
       // Bump: глубокая фактура асфальтовой крошки + трещины + продольный шов
       let bumpVal =
         134 +
-        (med - 0.5) * 38 +
-        (grit - 0.5) * 62 +
-        (fine - 0.5) * 44 +
-        (micro - 0.5) * 42 -
-        crackMask * 54 -
-        longSeamSoft * 24;
+        (med - 0.5) * 42 +
+        (grit - 0.5) * 68 +
+        (fine - 0.5) * 48 +
+        (micro - 0.5) * 44 -
+        crackMask * 58 -
+        longSeamSoft * 26;
 
       // Roughness: шероховатый асфальт, но более гладкий глянцеватый накат в колее
       let roughVal =
-        222 +
-        (macro - 0.5) * 24 +
-        (grit - 0.5) * 22 -
-        laneWear * 54 -
-        oilStain * 42 +
-        crackMask * 25;
+        214 +
+        (macro - 0.5) * 26 +
+        (grit - 0.5) * 24 -
+        laneWear * 68 -
+        oilStain * 48 +
+        crackMask * 26;
 
-      // Стальные деформационные стыки мостовых плит
+      // Стальные деформационные стыки мостовых плит с чёткой фаской
       if (jointPlate > 0.5) {
         const brushed = tileNoise2D(u, v, 128, 16, 619);
-        r = 76 + (brushed - 0.5) * 24 + (grit - 0.5) * 10;
-        g = 84 + (brushed - 0.5) * 24 + (grit - 0.5) * 10;
-        b = 95 + (brushed - 0.5) * 26 + (grit - 0.5) * 10;
+        const bevelHighlight = seamYDist > 0.025 && seamYDist < 0.031 ? 16 : 0;
+        r = 68 + (brushed - 0.5) * 26 + (grit - 0.5) * 10 + bevelHighlight;
+        g = 76 + (brushed - 0.5) * 26 + (grit - 0.5) * 10 + bevelHighlight;
+        b = 88 + (brushed - 0.5) * 28 + (grit - 0.5) * 10 + bevelHighlight;
         r *= edgeAO;
         g *= edgeAO;
         b *= edgeAO;
-        bumpVal = 152 + (brushed - 0.5) * 18;
-        roughVal = 96 + (brushed - 0.5) * 32;
+        bumpVal = 156 + (brushed - 0.5) * 18 + bevelHighlight * 0.8;
+        roughVal = 84 + (brushed - 0.5) * 30;
 
         if (jointGap > 0.5) {
-          r *= 0.28;
-          g *= 0.30;
-          b *= 0.34;
-          bumpVal = 14;
+          r *= 0.22;
+          g *= 0.24;
+          b *= 0.28;
+          bumpVal = 12;
           roughVal = 248;
         }
       } else if (jointEdge > 0) {
-        r *= 1 - jointEdge * 0.24;
-        g *= 1 - jointEdge * 0.24;
-        b *= 1 - jointEdge * 0.22;
-        bumpVal -= jointEdge * 38;
+        r *= 1 - jointEdge * 0.30;
+        g *= 1 - jointEdge * 0.30;
+        b *= 1 - jointEdge * 0.28;
+        bumpVal -= jointEdge * 42;
       }
 
       mData[idx] = clamp(r, 18, 225);
@@ -335,42 +336,47 @@ function buildAsphaltRoadTextures() {
     }
   }
 
-  // Чёткая, слегка потёртая дорожная разметка (янтарные боковые линии + белый центр)
+  // Чёткая, контрастная дорожная разметка (яркие янтарные обочины + чистый белый центр)
   const rng = createRng(7717);
-  const drawRoadPaint = (rx, ry, rw, rh, color, alpha = 0.92) => {
+  const drawRoadPaint = (rx, ry, rw, rh, color, alpha = 0.96, scuffAlpha = 0.24) => {
     mapCtx.save();
+    // Тонкая тёмная подложка по краю краски для резкого силуэта в перспективе
+    mapCtx.fillStyle = 'rgba(18, 22, 28, 0.38)';
+    mapCtx.fillRect(rx - 1, ry, rw + 2, rh);
+
     mapCtx.fillStyle = color;
     mapCtx.globalAlpha = alpha;
     mapCtx.fillRect(rx, ry, rw, rh);
 
-    // Реалистичные потёртости асфальта, проступающие сквозь краску
-    mapCtx.fillStyle = 'rgba(54, 60, 69, 0.42)';
-    const scuffCount = Math.max(16, Math.round((rw * rh) / 70));
+    // Аккуратные микропотёртости асфальта без «грязи»
+    mapCtx.globalAlpha = 1.0;
+    mapCtx.fillStyle = `rgba(38, 44, 52, ${scuffAlpha})`;
+    const scuffCount = Math.max(10, Math.round((rw * rh) / 145));
     for (let i = 0; i < scuffCount; i++) {
       const cx = rx + rng() * rw;
       const cy = ry + rng() * rh;
-      mapCtx.fillRect(cx, cy, 1.4 + rng() * 2.6, 2.0 + rng() * 5.5);
+      mapCtx.fillRect(cx, cy, 1.0 + rng() * 1.8, 1.5 + rng() * 4.0);
     }
     mapCtx.restore();
 
-    bumpCtx.fillStyle = 'rgba(196, 196, 196, 0.42)';
+    bumpCtx.fillStyle = 'rgba(208, 208, 208, 0.48)';
     bumpCtx.fillRect(rx, ry, rw, rh);
 
-    roughCtx.fillStyle = 'rgba(138, 138, 138, 0.62)';
+    roughCtx.fillStyle = 'rgba(124, 124, 124, 0.68)';
     roughCtx.fillRect(rx, ry, rw, rh);
   };
 
-  // Контрастные янтарно-жёлтые боковые линии безопасности у парапетов
-  drawRoadPaint(22, 0, 11, size, '#f0b429', 0.90);
-  drawRoadPaint(size - 33, 0, 11, size, '#f0b429', 0.90);
+  // Яркие янтарно-жёлтые боковые линии безопасности у парапетов
+  drawRoadPaint(20, 0, 12, size, '#fbbf24', 0.96, 0.22);
+  drawRoadPaint(size - 32, 0, 12, size, '#fbbf24', 0.96, 0.22);
 
-  // Тонкая внутренняя белая окантовка-акцент
-  drawRoadPaint(39, 0, 4, size, '#d8e2ec', 0.48);
-  drawRoadPaint(size - 43, 0, 4, size, '#d8e2ec', 0.48);
+  // Чёткая внутренняя белая окантовка-акцент обочины
+  drawRoadPaint(37, 0, 5, size, '#f1f5f9', 0.82, 0.20);
+  drawRoadPaint(size - 42, 0, 5, size, '#f1f5f9', 0.82, 0.20);
 
-  // Выветренная белая центральная пунктирная разметка (2 штриха на тайл 512px)
-  drawRoadPaint(size * 0.5 - 6, 42, 12, 152, '#edf2f7', 0.92);
-  drawRoadPaint(size * 0.5 - 6, 298, 12, 152, '#edf2f7', 0.92);
+  // Чёткая яркая белая центральная пунктирная разметка (2 штриха на тайл 512px)
+  drawRoadPaint(size * 0.5 - 6, 38, 12, 160, '#f8fafc', 0.97, 0.18);
+  drawRoadPaint(size * 0.5 - 6, 294, 12, 160, '#f8fafc', 0.97, 0.18);
 
   return { mapCanvas, bumpCanvas, roughCanvas };
 }
@@ -415,11 +421,11 @@ function buildWinterRoadTextures() {
       const micro = hash2(x, y, 757);
 
       // Базовый тёмно-сланцевый морозный асфальт/бетон для чёткого контраста со снегом и отрядом
-      let r = 82 + slabTone + (stoneNoise - 0.5) * 28 + (fineGrain - 0.5) * 18 + (micro - 0.5) * 14;
-      let g = 96 + slabTone + (stoneNoise - 0.5) * 28 + (fineGrain - 0.5) * 18 + (micro - 0.5) * 14;
-      let b = 116 + slabTone + (stoneNoise - 0.5) * 26 + (fineGrain - 0.5) * 16 + (micro - 0.5) * 12;
-      let bump = 132 + (stoneNoise - 0.5) * 58 + (fineGrain - 0.5) * 38 + (micro - 0.5) * 24;
-      let rough = 212 + (stoneNoise - 0.5) * 28;
+      let r = 56 + slabTone + (stoneNoise - 0.5) * 28 + (fineGrain - 0.5) * 18 + (micro - 0.5) * 14;
+      let g = 68 + slabTone + (stoneNoise - 0.5) * 28 + (fineGrain - 0.5) * 18 + (micro - 0.5) * 14;
+      let b = 86 + slabTone + (stoneNoise - 0.5) * 26 + (fineGrain - 0.5) * 16 + (micro - 0.5) * 12;
+      let bump = 132 + (stoneNoise - 0.5) * 62 + (fineGrain - 0.5) * 40 + (micro - 0.5) * 26;
+      let rough = 208 + (stoneNoise - 0.5) * 28;
 
       // Углублённые швы между плитами
       if (isSeam) {
@@ -503,10 +509,10 @@ function buildWinterRoadTextures() {
   bumpCtx.putImageData(bumpImg, 0, 0);
   roughCtx.putImageData(roughImg, 0, 0);
 
-  // Припорошенная центральная разметка
-  mapCtx.fillStyle = 'rgba(236, 245, 255, 0.56)';
-  mapCtx.fillRect(size * 0.5 - 5, 42, 10, 136);
-  mapCtx.fillRect(size * 0.5 - 5, 298, 10, 136);
+  // Чёткая припорошенная центральная разметка
+  mapCtx.fillStyle = 'rgba(244, 250, 255, 0.78)';
+  mapCtx.fillRect(size * 0.5 - 5, 38, 10, 148);
+  mapCtx.fillRect(size * 0.5 - 5, 294, 10, 148);
 
   return { mapCanvas, bumpCanvas, roughCanvas };
 }
@@ -1799,40 +1805,50 @@ function applyRoadSurfaceOverlay(mapCanvas, bumpCanvas, roughCanvas, surface, bi
         const laneBias =
           Math.exp(-Math.pow((u - 0.25) / 0.16, 2)) +
           Math.exp(-Math.pow((u - 0.75) / 0.16, 2));
-        const puddleField = pNoise * 0.72 + pDetail * 0.28 + laneBias * 0.08;
-        const puddleMask = smoothstep(clamp((puddleField - 0.56) / 0.14, 0, 1));
+        const puddleField = pNoise * 0.72 + pDetail * 0.28 + laneBias * 0.09;
+        const puddleMask = smoothstep(clamp((puddleField - 0.54) / 0.11, 0, 1));
+        const puddleRim = Math.pow(puddleMask * (1 - puddleMask) * 4, 1.35);
 
-        // 1. Влажное затемнение всей дороги
-        let r = mData[idx] * 0.70;
-        let g = mData[idx + 1] * 0.72;
-        let b = mData[idx + 2] * 0.78;
+        // 1. Глубокое зеркально-тёмное влажное затемнение всей дороги
+        let r = mData[idx] * 0.58;
+        let g = mData[idx + 1] * 0.61;
+        let b = mData[idx + 2] * 0.69;
         let bv = bData[idx];
-        let rv = rData[idx] * 0.56;
+        let rv = rData[idx] * 0.44;
 
-        // 2. Зеркальные глянцевые лужи с небесным/неоновым бликом и сверхнизким roughness (~18/255)
+        // 2. Зеркальные глянцевые лужи с резким ярким ободком и сверхнизким roughness (~12/255)
         if (puddleMask > 0.01) {
-          const sheen = 0.55 + 0.45 * tileNoise2D(u, v, 6, 10, 9173);
-          let reflR = lerp(42, 86, sheen);
-          let reflG = lerp(74, 128, sheen);
-          let reflB = lerp(104, 158, sheen);
+          const sheen = 0.50 + 0.50 * tileNoise2D(u, v, 6, 10, 9173);
+          let reflR = lerp(30, 88, sheen);
+          let reflG = lerp(66, 138, sheen);
+          let reflB = lerp(104, 182, sheen);
+          let rimR = 192;
+          let rimG = 228;
+          let rimB = 255;
           if (isNeon) {
             const leftBias = 1 - u;
-            reflR = lerp(44, 138, leftBias * sheen);
-            reflG = lerp(66, 124, (1 - leftBias) * sheen);
-            reflB = lerp(136, 178, sheen);
+            reflR = lerp(38, 152, leftBias * sheen);
+            reflG = lerp(62, 136, (1 - leftBias) * sheen);
+            reflB = lerp(142, 198, sheen);
+            rimR = lerp(244, 125, u);
+            rimG = lerp(140, 240, u);
+            rimB = 255;
           } else if (isWarm) {
-            reflR = lerp(96, 148, sheen);
-            reflG = lerp(44, 68, sheen);
-            reflB = lerp(48, 62, sheen);
+            reflR = lerp(104, 168, sheen);
+            reflG = lerp(42, 74, sheen);
+            reflB = lerp(44, 62, sheen);
+            rimR = 255;
+            rimG = 186;
+            rimB = 112;
           }
 
-          r = lerp(r * 0.85, reflR, puddleMask * 0.58);
-          g = lerp(g * 0.85, reflG, puddleMask * 0.62);
-          b = lerp(b * 0.88, reflB, puddleMask * 0.66);
+          r = lerp(r * 0.78, reflR, puddleMask * 0.68) + rimR * puddleRim * 0.34;
+          g = lerp(g * 0.78, reflG, puddleMask * 0.72) + rimG * puddleRim * 0.36;
+          b = lerp(b * 0.82, reflB, puddleMask * 0.76) + rimB * puddleRim * 0.40;
 
-          // Стоячая вода идеально ровная в bumpMap и зеркальная (18/255) в roughnessMap
-          bv = lerp(bv, 128, puddleMask * 0.92);
-          rv = lerp(rv, 18, puddleMask);
+          // Стоячая вода идеально ровная в bumpMap и зеркальная (12/255) в roughnessMap
+          bv = lerp(bv, 128, puddleMask * 0.95) + puddleRim * 18;
+          rv = lerp(rv, 12, puddleMask);
         }
 
         mData[idx] = clamp(r, 8, 255);
@@ -1858,10 +1874,10 @@ function applyRoadSurfaceOverlay(mapCanvas, bumpCanvas, roughCanvas, surface, bi
     // Концентрические круги от капель дождя на поверхности луж
     const rng = createRng(9209);
     const rippleColor = isNeon
-      ? 'rgba(165, 243, 252, 0.34)'
+      ? 'rgba(165, 243, 252, 0.46)'
       : isWarm
-        ? 'rgba(253, 186, 116, 0.28)'
-        : 'rgba(205, 238, 255, 0.32)';
+        ? 'rgba(253, 186, 116, 0.40)'
+        : 'rgba(220, 244, 255, 0.44)';
     mapCtx.strokeStyle = rippleColor;
     bumpCtx.strokeStyle = 'rgba(176, 176, 176, 0.35)';
     for (let i = 0; i < 14; i++) {
@@ -1907,52 +1923,55 @@ function applyRoadSurfaceOverlay(mapCanvas, bumpCanvas, roughCanvas, surface, bi
       const driftWidth = 0.175 + (driftNoise - 0.5) * 0.085;
       const edgeDrift = smoothstep(clamp(1 - (edgeDist - driftWidth * 0.35) / (driftWidth * 0.72), 0, 1));
 
-      // Две накатаннные колеи шин и следы ботинок по центру
-      const trackL = Math.exp(-Math.pow((u - 0.28) / 0.075, 2));
-      const trackR = Math.exp(-Math.pow((u - 0.72) / 0.075, 2));
-      const bootTrack = Math.exp(-Math.pow((u - 0.50) / 0.055, 2)) * 0.55;
+      // Две контрастные накатанные колеи шин на тёмном асфальте + узкая тропа по центру
+      const trackL = Math.exp(-Math.pow((u - 0.28) / 0.068, 2));
+      const trackR = Math.exp(-Math.pow((u - 0.72) / 0.068, 2));
+      const bootTrack = Math.exp(-Math.pow((u - 0.50) / 0.048, 2)) * 0.48;
       const trackMask = clamp(Math.max(trackL, trackR, bootTrack), 0, 1);
 
-      // Снежный покров и пятна инея поверх разметки
-      const frostVeil = clamp(0.46 + (snowRelief - 0.5) * 0.58, 0.12, 0.94);
+      // Чёткий контраст: плотный белый снег на обочинах и межколейке vs тёмный протаявший асфальт в колее
+      const frostVeil = clamp(0.50 + (snowRelief - 0.5) * 0.62, 0.14, 0.96);
       const snowAmount = clamp(
-        Math.max(edgeDrift, frostVeil * (1 - trackMask * 0.72)),
+        Math.max(edgeDrift, frostVeil * (1 - trackMask * 0.88)),
         0,
         1
       );
+      const snowEdgeShadow = Math.pow(snowAmount * (1 - snowAmount) * 4, 1.4);
 
-      let r = mData[idx];
-      let g = mData[idx + 1];
-      let b = mData[idx + 2];
+      // Затемняем оголённый асфальт в колее для резкого контраста со снегом
+      const wetDark = 1 - trackMask * 0.28;
+      let r = mData[idx] * wetDark;
+      let g = mData[idx + 1] * wetDark;
+      let b = mData[idx + 2] * (wetDark + 0.04);
       let bv = bData[idx];
       let rv = rData[idx];
 
-      // Лёгкий ледяной глянец внутри накатанных колей
-      if (trackMask > 0.25) {
-        const iceT = smoothstep(clamp((trackMask - 0.25) / 0.65, 0, 1));
-        r = lerp(r, 128, iceT * 0.32);
-        g = lerp(g, 156, iceT * 0.36);
-        b = lerp(b, 186, iceT * 0.42);
-        rv = lerp(rv, 68, iceT * 0.72);
+      // Глянцевый тёмно-ледяной отблеск внутри накатанных колей
+      if (trackMask > 0.22) {
+        const iceT = smoothstep(clamp((trackMask - 0.22) / 0.62, 0, 1));
+        r = lerp(r, 92, iceT * 0.24);
+        g = lerp(g, 126, iceT * 0.28);
+        b = lerp(b, 166, iceT * 0.34);
+        rv = lerp(rv, 46, iceT * 0.80);
       }
 
       if (snowAmount > 0.01) {
-        const sR = lerp(212, 248, snowRelief);
-        const sG = lerp(228, 252, snowRelief);
-        const sB = lerp(244, 255, snowRelief);
+        const sR = lerp(224, 252, snowRelief) - snowEdgeShadow * 28;
+        const sG = lerp(238, 255, snowRelief) - snowEdgeShadow * 16;
+        const sB = lerp(250, 255, snowRelief) - snowEdgeShadow * 4;
 
         r = lerp(r, sR, snowAmount);
         g = lerp(g, sG, snowAmount);
         b = lerp(b, sB, snowAmount);
-        bv = lerp(bv, 174 + edgeDrift * 64 + (snowRelief - 0.5) * 46, snowAmount);
-        rv = lerp(rv, 222 + (fineFrost - 0.5) * 20, snowAmount);
+        bv = lerp(bv, 182 + edgeDrift * 66 + (snowRelief - 0.5) * 48, snowAmount);
+        rv = lerp(rv, 218 + (fineFrost - 0.5) * 22, snowAmount);
       }
 
-      if (sparkle > 0.986 && snowAmount > 0.25) {
+      if (sparkle > 0.982 && snowAmount > 0.25) {
         r = 255;
         g = 255;
         b = 255;
-        rv = Math.min(rv, 72);
+        rv = Math.min(rv, 56);
       }
 
       mData[idx] = clamp(r, 0, 255);
@@ -2031,9 +2050,9 @@ export function getRoadTextures(themeOrIsWinter = false, surface = 'dry') {
     );
 
     textureCache.set(key, {
-      map: makeTexture(canvases.mapCanvas, { isColor: true }),
-      bumpMap: makeTexture(canvases.bumpCanvas, { isColor: false }),
-      roughnessMap: makeTexture(canvases.roughCanvas, { isColor: false })
+      map: makeTexture(canvases.mapCanvas, { isColor: true, anisotropy: 8 }),
+      bumpMap: makeTexture(canvases.bumpCanvas, { isColor: false, anisotropy: 8 }),
+      roughnessMap: makeTexture(canvases.roughCanvas, { isColor: false, anisotropy: 8 })
     });
   }
   return textureCache.get(key);
@@ -2538,23 +2557,24 @@ export function getWaterTexture() {
 
       const wave = clamp(deepSwell * 0.52 + midRipple * 0.30 + fineRipple * 0.18, 0, 1);
 
-      // Глубокий бирюзово-изумрудный океан (#1c6b78 -> #278792, с мягкой глубиной)
-      let r = lerp(21, 45, wave);
-      let g = lerp(95, 146, wave);
-      let b = lerp(108, 158, wave);
+      // Насыщенный глубокий бирюзово-кобальтовый океан для яркого контраста с краями моста
+      let r = lerp(10, 34, wave);
+      let g = lerp(78, 148, wave);
+      let b = lerp(124, 188, wave);
 
-      // Нежная бирюзовая подсветка на плавных гребнях зыби
-      const crest = smoothstep(clamp((midRipple * 0.55 + fineRipple * 0.45 - 0.54) / 0.28, 0, 1));
-      r += crest * 22;
-      g += crest * 44;
-      b += crest * 42;
+      // Чёткая бирюзовая подсветка на гребнях зыби
+      const crest = smoothstep(clamp((midRipple * 0.56 + fineRipple * 0.44 - 0.52) / 0.26, 0, 1));
+      r += crest * 26;
+      g += crest * 54;
+      b += crest * 48;
 
-      // Мягкие белые солнечные блики на мелкой ряби (без резких мультяшных линий)
-      const glintBase = clamp(midRipple * 0.45 + fineRipple * 0.4 + microSpark * 0.25, 0, 1);
-      const softSpec = Math.pow(smoothstep(clamp((glintBase - 0.68) / 0.26, 0, 1)), 2.2);
-      r += softSpec * 128;
-      g += softSpec * 138;
-      b += softSpec * 132;
+      // Искристые солнечные блики на волнах и мелкой ряби
+      const glintBase = clamp(midRipple * 0.42 + fineRipple * 0.38 + microSpark * 0.30, 0, 1);
+      const softSpec = Math.pow(smoothstep(clamp((glintBase - 0.64) / 0.26, 0, 1)), 2.4);
+      const crispSpark = Math.pow(smoothstep(clamp((microSpark * 0.62 + fineRipple * 0.38 - 0.76) / 0.18, 0, 1)), 3.0);
+      r += softSpec * 145 + crispSpark * 115;
+      g += softSpec * 158 + crispSpark * 120;
+      b += softSpec * 152 + crispSpark * 115;
 
       data[idx] = clamp(r, 0, 255);
       data[idx + 1] = clamp(g, 0, 255);
@@ -2569,7 +2589,7 @@ export function getWaterTexture() {
     isColor: true,
     wrapS: THREE.RepeatWrapping,
     wrapT: THREE.RepeatWrapping,
-    anisotropy: 4
+    anisotropy: 8
   });
   textureCache.set(key, tex);
   return tex;

@@ -2,14 +2,62 @@ import * as THREE from 'three';
 import { getUpgradeAuraTexture } from './textures.js';
 
 const MAX_PARTICLES = 180;
-const MAX_RINGS = 32;
+const MAX_SPARKS = 140;
+const MAX_RINGS = 36;
 const MAX_TEXTS = 28;
 const MAX_MUZZLE_FLASHES = 24;
 const MAX_SMOKE_PUFFS = 48;
-const MAX_EXPLOSION_SPHERES = 24;
+const MAX_EXPLOSION_SPHERES = 36;
 const MAX_UPGRADE_AURAS = 12;
 const MAX_SHAKE = 0.55;
 const BRIDGE_FLOOR_Y = 0.15;
+
+let _cachedMuzzleTexture = null;
+function getMuzzleFlareTexture() {
+  if (_cachedMuzzleTexture) return _cachedMuzzleTexture;
+  if (typeof document === 'undefined') return null;
+
+  const canvas = document.createElement('canvas');
+  canvas.width = 128;
+  canvas.height = 64;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    ctx.clearRect(0, 0, 128, 64);
+
+    // Crisp horizontal energy streak with hot center core
+    const grad = ctx.createRadialGradient(64, 32, 2, 64, 32, 62);
+    grad.addColorStop(0.0, 'rgba(255, 255, 255, 1.0)');
+    grad.addColorStop(0.28, 'rgba(255, 255, 255, 0.92)');
+    grad.addColorStop(0.62, 'rgba(255, 255, 255, 0.35)');
+    grad.addColorStop(1.0, 'rgba(255, 255, 255, 0.0)');
+
+    ctx.save();
+    ctx.translate(64, 32);
+    ctx.scale(1.0, 0.46);
+    ctx.translate(-64, -32);
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 128, 64);
+    ctx.restore();
+
+    // Razor-sharp inner diamond glint
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.98)';
+    ctx.beginPath();
+    ctx.moveTo(64, 14);
+    ctx.lineTo(116, 32);
+    ctx.lineTo(64, 50);
+    ctx.lineTo(12, 32);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.ClampToEdgeWrapping;
+  tex.wrapT = THREE.ClampToEdgeWrapping;
+  tex.needsUpdate = true;
+  _cachedMuzzleTexture = tex;
+  return tex;
+}
 
 let _cachedRayTexture = null;
 function getUpgradeRayTexture() {
@@ -60,6 +108,7 @@ export class EffectsManager {
     this.scene = scene;
 
     this._particles = [];
+    this._sparks = [];
     this._rings = [];
     this._texts = [];
     this._muzzleFlashes = [];
@@ -72,18 +121,20 @@ export class EffectsManager {
 
     // Shared geometries to avoid per-spawn GPU allocations
     this._boxGeo = new THREE.BoxGeometry(0.22, 0.22, 0.22);
-    this._ringGeo = new THREE.RingGeometry(0.68, 1.0, 28);
+    this._sparkGeo = new THREE.BoxGeometry(0.065, 0.065, 0.58);
+    this._ringGeo = new THREE.RingGeometry(0.64, 1.0, 32);
     this._ringGeo.rotateX(-Math.PI / 2);
     this._auraPlaneGeo = new THREE.PlaneGeometry(2.0, 2.0);
     this._auraPlaneGeo.rotateX(-Math.PI / 2);
     this._auraRayGeo = new THREE.PlaneGeometry(0.42, 2.6);
-    this._flashPlaneGeo = new THREE.PlaneGeometry(0.95, 0.34);
-    this._flashCoreGeo = new THREE.OctahedronGeometry(0.22, 0);
+    this._flashPlaneGeo = new THREE.PlaneGeometry(1.18, 0.42);
+    this._flashCoreGeo = new THREE.OctahedronGeometry(0.24, 0);
     this._smokeGeo = new THREE.IcosahedronGeometry(0.4, 1);
     this._explosionSphereGeo = new THREE.IcosahedronGeometry(0.62, 2);
 
-    // Cached materials for cube bursts (particles fade via scale, not opacity)
+    // Cached materials for cube bursts and additive sparks (fade via scale, not opacity)
     this._burstMatCache = new Map();
+    this._sparkMatCache = new Map();
   }
 
   _getBurstMaterial(color) {
@@ -95,6 +146,71 @@ export class EffectsManager {
       this._burstMatCache.set(key, mat);
     }
     return mat;
+  }
+
+  _getSparkMaterial(color, hdrBoost = 2.8) {
+    const c = new THREE.Color(color);
+    const key = `${c.getHex()}_${hdrBoost}`;
+    let mat = this._sparkMatCache.get(key);
+    if (!mat) {
+      mat = new THREE.MeshBasicMaterial({
+        color: c.multiplyScalar(hdrBoost),
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+        toneMapped: false,
+      });
+      this._sparkMatCache.set(key, mat);
+    }
+    return mat;
+  }
+
+  _spawnSparks(position, colors, count = 8, speed = 13, lifeMin = 0.22, lifeMax = 0.42, scaleMult = 1.0) {
+    if (!this.scene || !position || count <= 0) return;
+
+    const palette = Array.isArray(colors) && colors.length > 0 ? colors : [0xffd95a];
+    const px = position.x ?? 0;
+    const py = position.y ?? 0;
+    const pz = position.z ?? 0;
+
+    for (let i = 0; i < count; i++) {
+      if (this._sparks.length >= MAX_SPARKS) {
+        const oldest = this._sparks.shift();
+        this.scene.remove(oldest.mesh);
+      }
+
+      const color = palette[i % palette.length];
+      const mat = this._getSparkMaterial(color, 3.0);
+      const mesh = new THREE.Mesh(this._sparkGeo, mat);
+
+      mesh.position.set(
+        px + (Math.random() - 0.5) * 0.25,
+        Math.max(BRIDGE_FLOOR_Y + 0.04, py + 0.1 + Math.random() * 0.22),
+        pz + (Math.random() - 0.5) * 0.25
+      );
+
+      const angle = Math.random() * Math.PI * 2;
+      const horiz = (0.45 + Math.random() * 0.85) * speed;
+      const vx = Math.cos(angle) * horiz;
+      const vy = (0.42 + Math.random() * 0.88) * speed;
+      const vz = Math.sin(angle) * horiz;
+
+      const baseScale = (0.7 + Math.random() * 0.65) * scaleMult;
+      const lengthStretch = 0.9 + Math.random() * 0.85;
+      mesh.scale.set(baseScale, baseScale, baseScale * lengthStretch);
+      mesh.lookAt(mesh.position.x + vx, mesh.position.y + vy, mesh.position.z + vz);
+
+      this.scene.add(mesh);
+      this._sparks.push({
+        mesh,
+        vx,
+        vy,
+        vz,
+        age: 0,
+        life: lifeMin + Math.random() * (lifeMax - lifeMin),
+        baseScale,
+        lengthStretch,
+      });
+    }
   }
 
   spawnBurst(position, color = 0xffaa33, count = 12, speed = 7) {
@@ -150,6 +266,15 @@ export class EffectsManager {
         baseScale,
       });
     }
+
+    // Crisp additive hit/death sparks paired with burst debris
+    const c = new THREE.Color(color);
+    const isCrimson = c.r > 0.62 && c.g < 0.42 && c.b < 0.45;
+    const sparkPalette = isCrimson
+      ? [0xffd95a, 0xff2e4c, 0xfff3c4]
+      : [c.getHex(), 0xffe484, 0xffffff];
+    const sparkCount = Math.max(3, Math.min(10, Math.round(count * 0.55)));
+    this._spawnSparks(position, sparkPalette, sparkCount, speed * 1.65, 0.18, 0.34, 0.85);
   }
 
   spawnRing(position, color = 0x66e0ff, maxScale = 4.5) {
@@ -161,29 +286,31 @@ export class EffectsManager {
       oldest.material.dispose();
     }
 
+    const hdrColor = new THREE.Color(color).multiplyScalar(2.3);
     const material = new THREE.MeshBasicMaterial({
-      color: new THREE.Color(color),
+      color: hdrColor,
       transparent: true,
-      opacity: 0.95,
+      opacity: 0.98,
       side: THREE.DoubleSide,
       depthWrite: false,
       blending: THREE.AdditiveBlending,
+      toneMapped: false,
     });
 
     const mesh = new THREE.Mesh(this._ringGeo, material);
     mesh.position.set(
       position.x ?? 0,
-      (position.y ?? 0) + 0.08,
+      Math.max(BRIDGE_FLOOR_Y + 0.04, (position.y ?? 0) + 0.08),
       position.z ?? 0
     );
-    mesh.scale.setScalar(0.3);
+    mesh.scale.setScalar(0.32);
 
     this.scene.add(mesh);
     this._rings.push({
       mesh,
       material,
       age: 0,
-      life: 0.42,
+      life: 0.4,
       maxScale: Math.max(0.5, maxScale),
     });
   }
@@ -258,15 +385,30 @@ export class EffectsManager {
       const oldest = this._muzzleFlashes.shift();
       this.scene.remove(oldest.group);
       oldest.material.dispose();
+      if (oldest.coreMaterial) oldest.coreMaterial.dispose();
     }
 
-    // HDR-boosted color (> 1) + AdditiveBlending to trigger UnrealBloomPass cleanly
-    const hdrColor = new THREE.Color(color).multiplyScalar(2.6);
+    // HDR-boosted color + crisp flare texture + AdditiveBlending for razor-sharp gunfire streams
+    const baseColor = new THREE.Color(color);
+    const hdrColor = baseColor.clone().multiplyScalar(3.2);
+    const flareTex = getMuzzleFlareTexture();
     const material = new THREE.MeshBasicMaterial({
+      map: flareTex,
       color: hdrColor,
       transparent: true,
       opacity: 1,
       side: THREE.DoubleSide,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      toneMapped: false,
+    });
+
+    // White-hot inner core so blue / gold / crimson / purple gunfire feels punchy and energetic
+    const coreColor = baseColor.clone().lerp(new THREE.Color(0xffffff), 0.72).multiplyScalar(3.6);
+    const coreMaterial = new THREE.MeshBasicMaterial({
+      color: coreColor,
+      transparent: true,
+      opacity: 1,
       depthWrite: false,
       blending: THREE.AdditiveBlending,
       toneMapped: false,
@@ -278,7 +420,7 @@ export class EffectsManager {
     planeB.rotation.x = Math.PI / 2;
     const planeC = new THREE.Mesh(this._flashPlaneGeo, material);
     planeC.rotation.y = Math.PI / 2;
-    const core = new THREE.Mesh(this._flashCoreGeo, material);
+    const core = new THREE.Mesh(this._flashCoreGeo, coreMaterial);
 
     group.add(planeA, planeB, planeC, core);
     group.position.set(
@@ -292,15 +434,16 @@ export class EffectsManager {
       Math.random() * Math.PI
     );
 
-    const baseScale = 0.85 + Math.random() * 0.3;
+    const baseScale = 0.92 + Math.random() * 0.32;
     group.scale.setScalar(baseScale);
 
     this.scene.add(group);
     this._muzzleFlashes.push({
       group,
       material,
+      coreMaterial,
       age: 0,
-      life: 0.055,
+      life: 0.06,
       baseScale,
     });
   }
@@ -365,19 +508,22 @@ export class EffectsManager {
     });
   }
 
-  _spawnExplosionFlash(position, scale, isSnow) {
+  _spawnExplosionLayer(position, opts) {
     if (this._explosionSpheres.length >= MAX_EXPLOSION_SPHERES) {
       const oldest = this._explosionSpheres.shift();
       this.scene.remove(oldest.mesh);
       oldest.material.dispose();
     }
 
-    const flashColor = isSnow ? 0xb8f3ff : 0xffd27d;
-    const hdrColor = new THREE.Color(flashColor).multiplyScalar(2.8);
+    const startColor = new THREE.Color(opts.startColor).multiplyScalar(opts.hdrBoost ?? 2.8);
+    const endColor = opts.endColor
+      ? new THREE.Color(opts.endColor).multiplyScalar(opts.endHdrBoost ?? 1.8)
+      : null;
+
     const material = new THREE.MeshBasicMaterial({
-      color: hdrColor,
+      color: startColor.clone(),
       transparent: true,
-      opacity: 0.98,
+      opacity: opts.opacity ?? 0.98,
       depthWrite: false,
       blending: THREE.AdditiveBlending,
       toneMapped: false,
@@ -385,23 +531,61 @@ export class EffectsManager {
 
     const mesh = new THREE.Mesh(this._explosionSphereGeo, material);
     mesh.position.set(
-      position.x ?? 0,
-      Math.max(BRIDGE_FLOOR_Y + 0.15, (position.y ?? 0) + 0.18),
-      position.z ?? 0
+      (position.x ?? 0) + (opts.offsetX ?? 0),
+      Math.max(BRIDGE_FLOOR_Y + 0.12, (position.y ?? 0) + (opts.yOffset ?? 0.18)),
+      (position.z ?? 0) + (opts.offsetZ ?? 0)
     );
-
-    const startScale = 0.45 * scale;
-    const maxScale = 2.15 * scale;
-    mesh.scale.setScalar(startScale);
+    mesh.rotation.set(
+      Math.random() * Math.PI,
+      Math.random() * Math.PI,
+      Math.random() * Math.PI
+    );
+    mesh.scale.setScalar(opts.startScale);
 
     this.scene.add(mesh);
     this._explosionSpheres.push({
       mesh,
       material,
+      startColor,
+      endColor,
+      baseOpacity: opts.opacity ?? 0.98,
+      fadePow: opts.fadePow ?? 1.8,
+      vy: opts.vy ?? 0,
       age: 0,
-      life: 0.17,
-      startScale,
-      maxScale,
+      life: opts.life ?? 0.18,
+      startScale: opts.startScale,
+      maxScale: opts.maxScale,
+    });
+  }
+
+  _spawnExplosionFlash(position, scale, isSnow) {
+    // Layer 1: White-hot blinding inner flash core
+    this._spawnExplosionLayer(position, {
+      startColor: isSnow ? 0xffffff : 0xfffce8,
+      endColor: isSnow ? 0x9ef0ff : 0xffd166,
+      hdrBoost: 3.8,
+      endHdrBoost: 2.2,
+      startScale: 0.34 * scale,
+      maxScale: 1.55 * scale,
+      life: 0.11,
+      opacity: 1.0,
+      fadePow: 1.9,
+      yOffset: 0.22,
+    });
+
+    // Layer 2: Molten orange-red fireball shell (or icy plasma bloom for snow)
+    this._spawnExplosionLayer(position, {
+      startColor: isSnow ? 0x7ae8ff : 0xff7b1a,
+      endColor: isSnow ? 0x2563eb : 0xd61f08,
+      hdrBoost: 2.9,
+      endHdrBoost: 1.6,
+      startScale: 0.52 * scale,
+      maxScale: 2.48 * scale,
+      life: 0.24,
+      opacity: 0.94,
+      fadePow: 1.45,
+      yOffset: 0.26,
+      vy: 1.45 * scale,
     });
   }
 
@@ -413,23 +597,32 @@ export class EffectsManager {
     const py = position.y ?? 0;
     const pz = position.z ?? 0;
 
-    // 1. Short bright center flash sphere
+    // 1. Multi-layer white-hot core + molten orange-red fireball
     this._spawnExplosionFlash(position, s, isSnow);
 
-    // 2. Expanding shockwave ring
-    const ringColor = isSnow ? 0x7ee8ff : 0xff9433;
-    this.spawnRing(position, ringColor, 4.2 * s);
+    // 2. Dual expanding glowing ground shockwave rings (outer blast + hot inner pulse)
+    const outerRingColor = isSnow ? 0x5ce1ff : 0xff621a;
+    const innerRingColor = isSnow ? 0xe0fbff : 0xffe484;
+    this.spawnRing(position, outerRingColor, 4.9 * s);
+    this.spawnRing(position, innerRingColor, 3.0 * s);
 
-    // 3. Flying debris / ice shards
-    const burstColor = isSnow ? 0xd8f3ff : 0xff7b24;
-    const shardCount = Math.max(8, Math.min(28, Math.round(14 * s)));
-    this.spawnBurst(position, burstColor, shardCount, 8.2 * Math.sqrt(s));
+    // 3. High-velocity glowing ember sparks
+    const emberPalette = isSnow
+      ? [0xffffff, 0x9ef0ff, 0x38bdf8]
+      : [0xfff4b8, 0xffae2b, 0xff4512];
+    const emberCount = Math.max(10, Math.min(26, Math.round(15 * s)));
+    this._spawnSparks(position, emberPalette, emberCount, 14.5 * Math.sqrt(s), 0.24, 0.46, 0.95 * Math.sqrt(s));
 
-    // 4. 4-5 stylized smoke / snow-dust puffs
+    // 4. Flying debris / ice shards
+    const burstColor = isSnow ? 0xd8f3ff : 0xff6b1a;
+    const shardCount = Math.max(6, Math.min(22, Math.round(12 * s)));
+    this.spawnBurst(position, burstColor, shardCount, 8.4 * Math.sqrt(s));
+
+    // 5. 4-5 stylized smoke / snow-dust puffs
     const puffCount = 4 + (Math.random() < 0.5 ? 1 : 0);
     const puffPalette = isSnow
       ? [0xe0f2fe, 0xf8fafc, 0xbae6fd]
-      : [0x64748b, 0x94a3b8, 0x475569];
+      : [0x475569, 0x64748b, 0x334155];
 
     for (let i = 0; i < puffCount; i++) {
       const angle = (i / puffCount) * Math.PI * 2 + (Math.random() - 0.5) * 0.6;
@@ -590,6 +783,54 @@ export class EffectsManager {
       p.mesh.scale.setScalar(scale);
     }
 
+    // Update high-velocity glowing ember & hit sparks
+    const sparkGravity = 26;
+    for (let i = this._sparks.length - 1; i >= 0; i--) {
+      const sp = this._sparks[i];
+      sp.age += step;
+      if (sp.age >= sp.life) {
+        this.scene.remove(sp.mesh);
+        this._sparks.splice(i, 1);
+        continue;
+      }
+
+      sp.vy -= sparkGravity * step;
+      sp.vx *= Math.max(0, 1 - step * 1.4);
+      sp.vz *= Math.max(0, 1 - step * 1.4);
+
+      sp.mesh.position.x += sp.vx * step;
+      sp.mesh.position.y += sp.vy * step;
+      sp.mesh.position.z += sp.vz * step;
+
+      if (sp.mesh.position.y < BRIDGE_FLOOR_Y + 0.03) {
+        sp.mesh.position.y = BRIDGE_FLOOR_Y + 0.03;
+        if (Math.abs(sp.vy) > 1.2) {
+          sp.vy = Math.abs(sp.vy) * 0.48;
+          sp.vx *= 0.82;
+          sp.vz *= 0.82;
+        } else {
+          sp.vy = 0;
+          sp.vx *= 0.72;
+          sp.vz *= 0.72;
+        }
+      }
+
+      const speedSq = sp.vx * sp.vx + sp.vy * sp.vy + sp.vz * sp.vz;
+      if (speedSq > 0.04) {
+        sp.mesh.lookAt(
+          sp.mesh.position.x + sp.vx,
+          sp.mesh.position.y + sp.vy,
+          sp.mesh.position.z + sp.vz
+        );
+      }
+
+      const t = sp.age / sp.life;
+      const fade = Math.max(0.001, 1 - t * t);
+      const thick = sp.baseScale * fade;
+      const len = sp.baseScale * sp.lengthStretch * (0.45 + 0.85 * fade);
+      sp.mesh.scale.set(thick, thick, len);
+    }
+
     // Update rings
     for (let i = this._rings.length - 1; i >= 0; i--) {
       const r = this._rings[i];
@@ -629,21 +870,24 @@ export class EffectsManager {
       item.material.opacity = t < 0.45 ? 1 : Math.max(0, 1 - (t - 0.45) / 0.55);
     }
 
-    // Update muzzle flashes (55ms bright bloom pop)
+    // Update muzzle flashes (60ms bright bloom pop)
     for (let i = this._muzzleFlashes.length - 1; i >= 0; i--) {
       const f = this._muzzleFlashes[i];
       f.age += step;
       if (f.age >= f.life) {
         this.scene.remove(f.group);
         f.material.dispose();
+        if (f.coreMaterial) f.coreMaterial.dispose();
         this._muzzleFlashes.splice(i, 1);
         continue;
       }
 
       const t = f.age / f.life;
-      const scale = f.baseScale * (1.28 - t * 0.78);
+      const scale = f.baseScale * (1.38 - t * 0.92);
       f.group.scale.setScalar(scale);
-      f.material.opacity = Math.max(0, 1 - t * t);
+      const alpha = Math.max(0, 1 - t * t);
+      f.material.opacity = alpha;
+      if (f.coreMaterial) f.coreMaterial.opacity = alpha;
     }
 
     // Update volumetric smoke / snow-dust puffs
@@ -674,7 +918,7 @@ export class EffectsManager {
       s.material.opacity = 0.78 * Math.pow(1 - t, 1.35);
     }
 
-    // Update explosion core flash spheres
+    // Update explosion core & molten fireball spheres
     for (let i = this._explosionSpheres.length - 1; i >= 0; i--) {
       const e = this._explosionSpheres[i];
       e.age += step;
@@ -689,7 +933,13 @@ export class EffectsManager {
       const eased = 1 - Math.pow(1 - t, 3);
       const scale = e.startScale + (e.maxScale - e.startScale) * eased;
       e.mesh.scale.setScalar(scale);
-      e.material.opacity = Math.max(0, 0.98 * (1 - t * t));
+      if (e.vy) {
+        e.mesh.position.y += e.vy * step * (1 - t * 0.5);
+      }
+      if (e.startColor && e.endColor) {
+        e.material.color.copy(e.startColor).lerp(e.endColor, eased);
+      }
+      e.material.opacity = Math.max(0, (e.baseOpacity ?? 0.98) * Math.pow(1 - t, e.fadePow ?? 1.8));
     }
 
     // Update golden upgrade auras (0.65s spinning vortex + rising HDR rays)
@@ -774,6 +1024,11 @@ export class EffectsManager {
     }
     this._particles.length = 0;
 
+    for (let i = 0; i < this._sparks.length; i++) {
+      this.scene.remove(this._sparks[i].mesh);
+    }
+    this._sparks.length = 0;
+
     for (let i = 0; i < this._rings.length; i++) {
       this.scene.remove(this._rings[i].mesh);
       this._rings[i].material.dispose();
@@ -788,6 +1043,9 @@ export class EffectsManager {
     for (let i = 0; i < this._muzzleFlashes.length; i++) {
       this.scene.remove(this._muzzleFlashes[i].group);
       this._muzzleFlashes[i].material.dispose();
+      if (this._muzzleFlashes[i].coreMaterial) {
+        this._muzzleFlashes[i].coreMaterial.dispose();
+      }
     }
     this._muzzleFlashes.length = 0;
 

@@ -60,8 +60,8 @@ import { createBiomeDecorSystem } from './biomeDecor.js';
 const MAX_VISUAL_SOLDIERS = 48;
 const MAX_SQUAD_COUNT = 120;
 const MAX_BULLETS = 420;
-const MAX_ENEMIES = 360;
-const MAX_ENEMY_SHADOWS = 720;
+const MAX_ENEMIES = 650;
+const MAX_ENEMY_SHADOWS = 1000;
 const GATE_TICK_DAMAGE = 2.5;
 const DEFAULT_BRIDGE_SEG_LEN = 24;
 const HELI_DURATION = 12.0;
@@ -381,6 +381,7 @@ export class GameEngine {
     this._initBullets();
     this._initEnemyHordeInstanced();
     this._initSquadBadge();
+    this._initSquadAura();
     this._initSnow();
     this._bindEvents();
     this.resize();
@@ -396,7 +397,7 @@ export class GameEngine {
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.0;
+    this.renderer.toneMappingExposure = 1.12;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
 
     this.scene = new THREE.Scene();
@@ -456,9 +457,9 @@ export class GameEngine {
       const renderPass = new RenderPass(this.scene, this.camera);
       const bloomPass = new UnrealBloomPass(
         new THREE.Vector2(initW, initH),
-        0.18,
-        0.3,
-        1.02
+        0.36,
+        0.32,
+        0.78
       );
       const outputPass = new OutputPass();
 
@@ -574,6 +575,155 @@ export class GameEngine {
     this.squadBadge.renderOrder = 15;
     this.squadGroup.add(this.squadBadge);
     this._lastBadgeValue = -1;
+  }
+
+  _initSquadAura() {
+    this.squadAuraGroup = new THREE.Group();
+    this.squadAuraGroup.position.set(0, 0.08, 0);
+    this.squadAuraGroup.visible = false;
+    this.squadGroup.add(this.squadAuraGroup);
+
+    // 1. Soft radial glow disc beneath squad
+    const discCanvas = document.createElement('canvas');
+    discCanvas.width = 256;
+    discCanvas.height = 256;
+    const dCtx = discCanvas.getContext('2d');
+    const grad = dCtx.createRadialGradient(128, 128, 8, 128, 128, 126);
+    grad.addColorStop(0.0, 'rgba(255, 255, 255, 0.85)');
+    grad.addColorStop(0.32, 'rgba(255, 255, 255, 0.48)');
+    grad.addColorStop(0.68, 'rgba(255, 255, 255, 0.16)');
+    grad.addColorStop(1.0, 'rgba(255, 255, 255, 0.0)');
+    dCtx.fillStyle = grad;
+    dCtx.fillRect(0, 0, 256, 256);
+    this._squadAuraDiscTex = new THREE.CanvasTexture(discCanvas);
+    this._squadAuraDiscTex.needsUpdate = true;
+
+    const discGeo = new THREE.PlaneGeometry(2.1, 2.1);
+    discGeo.rotateX(-Math.PI / 2);
+    this._squadAuraDiscMat = new THREE.MeshBasicMaterial({
+      map: this._squadAuraDiscTex,
+      color: 0x38bdf8,
+      transparent: true,
+      opacity: 0.62,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      toneMapped: false
+    });
+    this._squadAuraDisc = new THREE.Mesh(discGeo, this._squadAuraDiscMat);
+    this._squadAuraDisc.renderOrder = 3;
+    this.squadAuraGroup.add(this._squadAuraDisc);
+
+    // 2. Procedural swirling energy/fire ring texture
+    const ringCanvas = document.createElement('canvas');
+    ringCanvas.width = 256;
+    ringCanvas.height = 256;
+    const rCtx = ringCanvas.getContext('2d');
+    rCtx.clearRect(0, 0, 256, 256);
+    rCtx.translate(128, 128);
+    for (let i = 0; i < 6; i++) {
+      const start = (i / 6) * Math.PI * 2;
+      const end = start + Math.PI * 0.24;
+      rCtx.beginPath();
+      rCtx.arc(0, 0, 102, start, end);
+      rCtx.strokeStyle = 'rgba(255, 255, 255, 0.95)';
+      rCtx.lineWidth = 14;
+      rCtx.lineCap = 'round';
+      rCtx.shadowColor = 'rgba(255, 255, 255, 0.9)';
+      rCtx.shadowBlur = 14;
+      rCtx.stroke();
+    }
+    // Subtle continuous inner halo
+    rCtx.beginPath();
+    rCtx.arc(0, 0, 102, 0, Math.PI * 2);
+    rCtx.strokeStyle = 'rgba(255, 255, 255, 0.36)';
+    rCtx.lineWidth = 6;
+    rCtx.shadowBlur = 8;
+    rCtx.stroke();
+
+    this._squadAuraRingTex = new THREE.CanvasTexture(ringCanvas);
+    this._squadAuraRingTex.needsUpdate = true;
+
+    const outerGeo = new THREE.PlaneGeometry(2.0, 2.0);
+    outerGeo.rotateX(-Math.PI / 2);
+    this._squadAuraOuterMat = new THREE.MeshBasicMaterial({
+      map: this._squadAuraRingTex,
+      color: 0x38bdf8,
+      transparent: true,
+      opacity: 0.88,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      toneMapped: false
+    });
+    this._squadAuraOuterRing = new THREE.Mesh(outerGeo, this._squadAuraOuterMat);
+    this._squadAuraOuterRing.position.y = 0.01;
+    this._squadAuraOuterRing.renderOrder = 4;
+    this.squadAuraGroup.add(this._squadAuraOuterRing);
+
+    const innerGeo = new THREE.PlaneGeometry(1.42, 1.42);
+    innerGeo.rotateX(-Math.PI / 2);
+    this._squadAuraInnerMat = new THREE.MeshBasicMaterial({
+      map: this._squadAuraRingTex,
+      color: 0x38bdf8,
+      transparent: true,
+      opacity: 0.72,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      toneMapped: false
+    });
+    this._squadAuraInnerRing = new THREE.Mesh(innerGeo, this._squadAuraInnerMat);
+    this._squadAuraInnerRing.position.y = 0.02;
+    this._squadAuraInnerRing.renderOrder = 5;
+    this.squadAuraGroup.add(this._squadAuraInnerRing);
+
+    this._squadAuraRadius = 1.5;
+    this._squadAuraColor = new THREE.Color(0x38bdf8);
+    this._squadAuraBoostColor = new THREE.Color(0x38bdf8);
+  }
+
+  _updateSquadAura(dt = 0) {
+    if (!this.squadAuraGroup) return;
+    const visible = this.state === 'playing' && this.squadCount > 0;
+    this.squadAuraGroup.visible = visible;
+    if (!visible) return;
+
+    const targetRadius = THREE.MathUtils.clamp(
+      1.4 + Math.sqrt(Math.max(1, this.squadCount)) * 0.24,
+      1.4,
+      3.2
+    );
+    const lerpAlpha = dt > 0 ? Math.min(1, dt * 8) : 1;
+    this._squadAuraRadius = THREE.MathUtils.lerp(this._squadAuraRadius, targetRadius, lerpAlpha);
+
+    const isOverdrive = this.overdriveTimer > 0;
+    const pulseSpeed = isOverdrive ? 8.5 : 4.6;
+    const pulseAmp = isOverdrive ? 0.085 : 0.05;
+    const pulse = 1 + Math.sin(this.elapsed * pulseSpeed) * pulseAmp;
+    const finalScale = this._squadAuraRadius * pulse;
+    this.squadAuraGroup.scale.set(finalScale, 1, finalScale);
+
+    // Counter-rotating energy rings
+    if (dt > 0) {
+      const spinMult = isOverdrive ? 1.85 : 1.0;
+      this._squadAuraOuterRing.rotation.y += dt * 1.15 * spinMult;
+      this._squadAuraInnerRing.rotation.y -= dt * 1.65 * spinMult;
+    }
+
+    // Dynamic tint from active hero rarity / primaryBulletHex
+    const tintHex = isOverdrive
+      ? 0xfacc15
+      : this._parseColorHex(this.challengeProfile?.primaryBulletHex, 0x38bdf8);
+    this._squadAuraColor.setHex(tintHex);
+    this._squadAuraBoostColor.copy(this._squadAuraColor).multiplyScalar(isOverdrive ? 1.55 : 1.25);
+
+    this._squadAuraDiscMat.color.copy(this._squadAuraColor);
+    this._squadAuraDiscMat.opacity = (isOverdrive ? 0.72 : 0.56) + Math.sin(this.elapsed * 3.8) * 0.08;
+    this._squadAuraOuterMat.color.copy(this._squadAuraBoostColor);
+    this._squadAuraOuterMat.opacity = (isOverdrive ? 0.96 : 0.84) + Math.sin(this.elapsed * 5.2) * 0.09;
+    this._squadAuraInnerMat.color.copy(this._squadAuraBoostColor);
+    this._squadAuraInnerMat.opacity = (isOverdrive ? 0.86 : 0.68) + Math.cos(this.elapsed * 6.0) * 0.08;
   }
 
   _updateSquadBadge(force = false) {
@@ -843,30 +993,34 @@ export class GameEngine {
 
     this.scene.background = skyColor;
 
-    // Динамическая плотность тумана от биома + погоды (fogBoost) + времени суток
-    let fogDensity = 0.0016;
+    // Лёгкий линейный туман с большим far: плотная красная орда впереди остаётся чёткой и насыщенной
+    let fogNear = 64;
+    let fogFar = 220;
     if (themeId === 'winter' || themeId === 'alpine' || themeId === 'glacier' || this.theme.isWinter) {
-      fogDensity = 0.0014;
-    } else if (themeId === 'city' || themeId === 'harbor' || themeId === 'industrial') {
-      fogDensity = 0.0019;
-    } else if (themeId === 'desert' || themeId === 'sunset' || themeId === 'canyon_red' || themeId === 'ruins') {
-      fogDensity = 0.002;
+      fogNear = 68;
+      fogFar = 230;
     } else if (themeId === 'volcano' || themeId === 'swamp' || themeId === 'jungle') {
-      fogDensity = 0.0023;
+      fogNear = 56;
+      fogFar = 195;
     } else if (themeId === 'cyber' || themeId === 'neon_tokyo' || themeId === 'citadel_omega') {
-      fogDensity = 0.0021;
+      fogNear = 60;
+      fogFar = 205;
     } else if (themeId === 'spaceport' || themeId === 'lunar') {
-      fogDensity = 0.0013;
+      fogNear = 74;
+      fogFar = 240;
     }
 
     const fogBoost = weatherPreset.fogBoost || 0;
-    fogDensity += fogBoost * 0.0115;
+    fogNear = Math.max(38, fogNear - fogBoost * 42);
+    fogFar = Math.max(145, fogFar - fogBoost * 95);
     if (timeOfDay === 'night' || timeOfDay === 'blood_moon') {
-      fogDensity *= 1.14;
+      fogNear *= 0.92;
+      fogFar *= 0.94;
     } else if (timeOfDay === 'dusk') {
-      fogDensity *= 1.08;
+      fogNear *= 0.96;
+      fogFar *= 0.97;
     }
-    this.scene.fog = new THREE.FogExp2(fogColor, fogDensity);
+    this.scene.fog = new THREE.Fog(fogColor, fogNear, fogFar);
 
     const skyTex = createSkyDomeTexture(this.theme, timeOfDay, weather);
     if (!this.skyDome) {
@@ -1707,6 +1861,21 @@ export class GameEngine {
 
     this.state = 'playing';
     this.paused = false;
+    this._updateSquadAura(0);
+
+    const cpMode = this.challengeProfile?.mode;
+    const cpHordeMult = Number.isFinite(this.challengeProfile?.hordeCountMult)
+      ? this.challengeProfile.hordeCountMult
+      : 1;
+    if (cpMode === 'overpower' && cpHordeMult >= 1.7) {
+      this.callbacks.onBanner?.(
+        `🔥 УСИЛЕННАЯ ОРДА ×${cpHordeMult.toFixed(1)} — ВРАГ БРОСИЛ РЕЗЕРВЫ!`,
+        '#f97316'
+      );
+    } else if (cpMode === 'assist') {
+      this.callbacks.onBanner?.('🛡️ ПОДДЕРЖКА ШТАБА — ПРОРВИСЬ НА СКИЛЛЕ!', '#38bdf8');
+    }
+
     this._emitHud(true);
     this._ensureLoop();
   }
@@ -1861,6 +2030,7 @@ export class GameEngine {
 
     this.state = 'playing';
     this.paused = false;
+    this._updateSquadAura(0);
     this.callbacks.onBanner?.('🌊 РЕЙД НА ЛЕВИАФАНА · 45с!', '#38bdf8');
     this._emitHud(true);
     this._ensureLoop();
@@ -2158,11 +2328,58 @@ export class GameEngine {
 
   _spawnLevelShots(shots) {
     const halfLane = BRIDGE_WIDTH / 4;
-    const cp = this.challengeProfile || { hpMult: 1, bossHpMult: 1, hordeCountMult: 1 };
-    const enemyHpMult = Math.max(1, Number.isFinite(cp.hpMult) ? cp.hpMult : 1);
-    const bossHpMult = Math.max(1, Number.isFinite(cp.bossHpMult) ? cp.bossHpMult : 1);
-    const hordeCountMult = Math.max(1, Number.isFinite(cp.hordeCountMult) ? cp.hordeCountMult : 1);
-    const hazardHpMult = Math.sqrt(enemyHpMult);
+    const cp = this.challengeProfile || { hpMult: 1, bossHpMult: 1, hordeCountMult: 1, enemySpeedMult: 1 };
+    const enemyHpMult = Math.max(0.35, Number.isFinite(cp.hpMult) ? cp.hpMult : 1);
+    const bossHpMult = Math.max(0.35, Number.isFinite(cp.bossHpMult) ? cp.bossHpMult : 1);
+    const hordeCountMult = Math.max(0.45, Number.isFinite(cp.hordeCountMult) ? cp.hordeCountMult : 1);
+
+    // Реальный DPS отряда и героев (оружие × totalDmgMult × скорострельность × отряд × крит × навыки Легенд/Мификов)
+    const activeWeapon = WEAPONS[this.weaponId] || WEAPONS.pistol;
+    const weaponDmg = activeWeapon.damage || 1;
+    const weaponPellets = activeWeapon.pellets || 1;
+    const effectiveFireRate = (activeWeapon.fireRate || 4) * (this.stats?.fireRateMult || 1);
+    const startSquad = Math.max(1, this.squadCount || this.stats?.startSquad || 3);
+    const effectiveSquad =
+      startSquad <= 35
+        ? startSquad
+        : Math.min(startSquad, 35 + Math.pow(startSquad - 35, 0.72) * 2.2);
+    const critChance = Math.max(0, Math.min(1, this.stats?.critChance || 0));
+    const critMult = 1 + critChance * Math.max(0, (this.stats?.critMultiplier || 2.0) - 1);
+    const heroDefs = Array.isArray(this.heroSquadDefs) ? this.heroSquadDefs : [];
+    let legendaryCount = 0;
+    let mythicCount = 0;
+    for (const h of heroDefs) {
+      const r = h?.baseRarity ?? 0;
+      if (r >= 4) mythicCount += 1;
+      else if (r === 3) legendaryCount += 1;
+    }
+    const heroSkillMult = 1 + legendaryCount * 0.22 + mythicCount * 0.45;
+    const realHeroDps = Math.max(
+      8,
+      weaponDmg *
+        weaponPellets *
+        this._getTotalDamageMult() *
+        effectiveFireRate *
+        effectiveSquad *
+        critMult *
+        heroSkillMult
+    );
+
+    const trackLength = Math.max(120, this.level?.length || 285);
+    const getProgressiveObjectHp = (rawBaseHp, shotZ, factor = 1.0) => {
+      const baseHp = Math.max(1, Math.round(rawBaseHp || 20));
+      const progress = Math.min(1, Math.max(0, Math.abs(shotZ || 0) / trackLength));
+      let durationMult;
+      if (progress < 0.22) {
+        durationMult = 0.45 + progress * 1.8;
+      } else if (progress < 0.58) {
+        durationMult = 1.2 + progress * 3.0;
+      } else {
+        durationMult = 2.6 + progress * 3.2;
+      }
+      const targetHp = Math.max(baseHp, Math.round(realHeroDps * durationMult * factor));
+      return Math.max(1, targetHp);
+    };
 
     for (const shot of shots) {
       if (shot.type === 'gate_cascade') {
@@ -2229,7 +2446,9 @@ export class GameEngine {
         });
       } else if (shot.type === 'obstacle_row') {
         for (const item of shot.items || []) {
-          const obsMesh = createObstacleMesh(item.kind, item.hp, item.reward);
+          const scaledHp = getProgressiveObjectHp(item.hp || 25, shot.z, 1.0);
+          const obsMesh = createObstacleMesh(item.kind, scaledHp, item.reward);
+          updateObstacleLabel(obsMesh, scaledHp);
           obsMesh.position.set(item.x, 0, shot.z);
           this.worldGroup.add(obsMesh);
 
@@ -2244,8 +2463,8 @@ export class GameEngine {
             kind: item.kind,
             x: item.x,
             z: shot.z,
-            hp: item.hp,
-            maxHp: item.hp,
+            hp: scaledHp,
+            maxHp: scaledHp,
             reward: item.reward,
             radius,
             mesh: obsMesh,
@@ -2265,8 +2484,9 @@ export class GameEngine {
           let scaledHp = 0;
 
           if (kind === 'explosive_barrel') {
-            scaledHp = Math.max(1, Math.round((item.hp || 40) * hazardHpMult));
+            scaledHp = getProgressiveObjectHp(item.hp || 40, shot.z, 0.65);
             mesh = createExplosiveBarrelMesh(scaledHp);
+            mesh.userData?.updateLabel?.(scaledHp);
             destructible = true;
             radius = 1.05;
           } else if (kind === 'road_crack') {
@@ -2274,13 +2494,15 @@ export class GameEngine {
           } else if (kind === 'barricade') {
             mesh = createBarricadeMesh(biomeId, item.width || 2.4);
           } else if (kind === 'enemy_turret') {
-            scaledHp = Math.max(1, Math.round((item.hp || 80) * hazardHpMult));
+            scaledHp = getProgressiveObjectHp(item.hp || 80, shot.z, 1.0);
             mesh = createEnemyTurretMesh(scaledHp);
+            mesh.userData?.updateLabel?.(scaledHp);
             destructible = true;
             radius = 1.25;
           } else if (kind === 'rolling_barrel') {
-            scaledHp = Math.max(1, Math.round((item.hp || 50) * hazardHpMult));
+            scaledHp = getProgressiveObjectHp(item.hp || 50, shot.z, 1.0);
             mesh = createRollingBarrelMesh(scaledHp);
+            mesh.userData?.updateLabel?.(scaledHp);
             destructible = true;
             radius = 1.05;
           } else if (kind === 'drone_pickup') {
@@ -2354,7 +2576,7 @@ export class GameEngine {
         });
 
         // Плотный строй врагов сразу за мини-боссом (raider / shield / runner / mixed)
-        const count = Math.min(72, Math.max(1, Math.round((shot.count || 70) * hordeCountMult)));
+        const count = Math.min(160, Math.max(1, Math.round((shot.count || 70) * hordeCountMult)));
         const spreadX = shot.spreadX ?? 2.0;
         const depth = shot.depth ?? 13.5;
         const clusterHp = Math.max(1, Math.round((shot.enemyHp || 5) * enemyHpMult));
@@ -2368,7 +2590,7 @@ export class GameEngine {
           shot.enemyType || 'raider'
         );
       } else if (shot.type === 'enemy_wave') {
-        const count = Math.min(72, Math.max(1, Math.round((shot.count || 40) * hordeCountMult)));
+        const count = Math.min(160, Math.max(1, Math.round((shot.count || 40) * hordeCountMult)));
         const spreadX = shot.spreadX ?? 3.4;
         const laneX = shot.laneX ?? 0;
         const depth = shot.depth ?? Math.max(8, count * 0.16);
@@ -2783,6 +3005,7 @@ export class GameEngine {
     this._syncSquadVisuals();
     this._animateSquad(dt, vx);
     this._updateSquadBadge();
+    this._updateSquadAura(dt);
 
     // 4. Auto-firing, Hero Skills & Helicopter support
     this._updateShooting(dt);
@@ -4592,7 +4815,8 @@ export class GameEngine {
     const squadRadius = Math.min(2.35, 0.78 + Math.sqrt(Math.max(1, this.squadCount)) * 0.19);
     const minX = -PLAYER_HALF_LIMIT - 0.5;
     const maxX = PLAYER_HALF_LIMIT + 0.5;
-    const levelSpeedMult = this.level?.enemySpeedMult || 1;
+    const adaptiveSpeedMult = this.challengeProfile?.enemySpeedMult || 1.0;
+    const levelSpeedMult = (this.level?.enemySpeedMult || 1) * adaptiveSpeedMult;
 
     for (let i = this.enemies.length - 1; i >= 0; i--) {
       const e = this.enemies[i];
@@ -4789,7 +5013,8 @@ export class GameEngine {
       const distZ = this.playerZ - mb.z;
       if (distZ > -2 && distZ < 44) {
         const slowMult = mb.gravitySlowTimer > 0 ? 0.55 : mb.frostSlowTimer > 0 ? 0.7 : 1.0;
-        const levelSpeedMult = (this.level?.enemySpeedMult || 1) * slowMult;
+        const adaptiveSpeedMult = this.challengeProfile?.enemySpeedMult || 1.0;
+        const levelSpeedMult = (this.level?.enemySpeedMult || 1) * adaptiveSpeedMult * slowMult;
         mb.z += 3.1 * levelSpeedMult * dt;
         const dx = this.playerX - mb.x;
         mb.x += THREE.MathUtils.clamp(dx, -1, 1) * 1.15 * levelSpeedMult * dt;
@@ -5361,7 +5586,8 @@ export class GameEngine {
 
     const distZ = this.playerZ - boss.z;
     if (distZ < 26) {
-      const levelSpeedMult = (this.level?.enemySpeedMult || 1) * frostMult;
+      const adaptiveSpeedMult = this.challengeProfile?.enemySpeedMult || 1.0;
+      const levelSpeedMult = (this.level?.enemySpeedMult || 1) * adaptiveSpeedMult * frostMult;
       const moveSpeed = (boss.baseSpeed || 2.6) * (boss.speedMult || 1.0) * levelSpeedMult;
       if (distZ > 1.8) {
         boss.z += moveSpeed * dt;
@@ -5944,6 +6170,14 @@ export class GameEngine {
     this._enemyBoltMat?.dispose();
     this._badgeTexture?.dispose();
     this.squadBadge?.material?.dispose();
+    this._squadAuraDiscTex?.dispose();
+    this._squadAuraRingTex?.dispose();
+    this._squadAuraDisc?.geometry?.dispose();
+    this._squadAuraDiscMat?.dispose();
+    this._squadAuraOuterRing?.geometry?.dispose();
+    this._squadAuraOuterMat?.dispose();
+    this._squadAuraInnerRing?.geometry?.dispose();
+    this._squadAuraInnerMat?.dispose();
     this.bulletsMesh?.geometry?.dispose();
     this.bulletMaterial?.dispose();
     this.enemyShadowInst?.geometry?.dispose();
