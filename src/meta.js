@@ -1,4 +1,4 @@
-import { getBossHardMultiplier } from './levels.js';
+import { getBossHardMultiplier, getLevelDifficultyScale } from './levels.js';
 
 export const LORE_CHAPTERS = [
   {
@@ -212,9 +212,9 @@ const PROGRESSION_EPOCHS = [
 export const PROGRESSION_TIERS = PROGRESSION_EPOCHS.map((epochName, idx) => {
   const startStage = idx * 5 + 1;
   const minLevels = (startStage - 1) * 10;
-  const damageBonus = Number(((startStage - 1) * 0.1).toFixed(2));
-  const extraSquad = Math.min(8, Math.floor((startStage - 1) / 3));
-  const overdriveBonus = Number(Math.min(0.6, Math.floor((startStage - 1) / 2) * 0.04).toFixed(2));
+  const damageBonus = Number(((startStage - 1) * 0.06).toFixed(2));
+  const extraSquad = Math.min(6, Math.floor((startStage - 1) / 4));
+  const overdriveBonus = Number(Math.min(0.5, Math.floor((startStage - 1) / 2) * 0.03).toFixed(2));
   const title = `Этап ${startStage} · ${epochName}`;
   return {
     id: idx + 1,
@@ -261,8 +261,9 @@ export const RUN_PERKS = [
 ];
 
 function computeDamageCurve(level) {
-  const safeLevel = Math.max(0, Math.floor(level));
-  return 1 + safeLevel * 0.18 + Math.pow(safeLevel, 1.45) * 0.04;
+  const safeLevel = Math.max(0, Math.floor(Number(level) || 0));
+  const val = 1 + safeLevel * 0.11 + Math.pow(safeLevel, 1.24) * 0.022;
+  return Number.isFinite(val) ? val : 1;
 }
 
 export const UPGRADE_DEFS = [
@@ -272,10 +273,10 @@ export const UPGRADE_DEFS = [
     icon: '👥',
     iconKey: 'squad',
     maxLevel: 10000,
-    baseCost: 85,
-    growth: 1.24,
+    baseCost: 105,
+    growth: 1.26,
     formatValue: (level) =>
-      level <= 25 ? `${3 + level} бойц.` : `28 бойц. (+${(level - 25) * 6}% сил.)`
+      level <= 18 ? `${3 + level} бойц.` : `21 бойц. (+${(level - 18) * 4}% сил.)`
   },
   {
     key: 'damageLevel',
@@ -283,8 +284,8 @@ export const UPGRADE_DEFS = [
     icon: '💥',
     iconKey: 'damage',
     maxLevel: 10000,
-    baseCost: 75,
-    growth: 1.19,
+    baseCost: 92,
+    growth: 1.23,
     formatValue: (level) => {
       const mult = computeDamageCurve(level);
       if (mult < 10) {
@@ -299,10 +300,10 @@ export const UPGRADE_DEFS = [
     icon: '⚡',
     iconKey: 'fireRate',
     maxLevel: 10000,
-    baseCost: 90,
-    growth: 1.21,
+    baseCost: 110,
+    growth: 1.24,
     formatValue: (level) =>
-      level <= 20 ? `+${level * 8}%` : `+160% (+${(level - 20) * 8}% проб.)`
+      level <= 20 ? `+${level * 6}%` : `+120% (+${(level - 20) * 5}% проб.)`
   },
   {
     key: 'critLevel',
@@ -310,11 +311,11 @@ export const UPGRADE_DEFS = [
     icon: '🎯',
     iconKey: 'crit',
     maxLevel: 10000,
-    baseCost: 100,
-    growth: 1.22,
+    baseCost: 120,
+    growth: 1.25,
     formatValue: (level) => {
-      const chancePct = Math.round(Math.min(65, level * 3.5));
-      const critMult = (2.0 + level * 0.08).toFixed(1);
+      const chancePct = Math.round(Math.min(60, level * 2.8));
+      const critMult = (2.0 + level * 0.06).toFixed(1);
       return `${chancePct}% (×${critMult})`;
     }
   },
@@ -324,12 +325,12 @@ export const UPGRADE_DEFS = [
     icon: '🛡️',
     iconKey: 'armor',
     maxLevel: 10000,
-    baseCost: 95,
-    growth: 1.22,
+    baseCost: 115,
+    growth: 1.25,
     formatValue: (level) =>
       level <= 20
-        ? `${Math.round(Math.min(65, level * 3.2))}%`
-        : `65% (+${(level - 20) * 5}% стойк.)`
+        ? `${Math.round(Math.min(60, level * 2.5))}%`
+        : `50% (+${(level - 20) * 4}% стойк.)`
   },
   {
     key: 'incomeLevel',
@@ -337,8 +338,8 @@ export const UPGRADE_DEFS = [
     icon: '🪙',
     iconKey: 'income',
     maxLevel: 10000,
-    baseCost: 110,
-    growth: 1.23,
+    baseCost: 135,
+    growth: 1.26,
     formatValue: (level) => `+${level * 12}%`
   }
 ];
@@ -355,10 +356,10 @@ export const OUTPOST_BUILDINGS = [
     pinX: 50,
     pinY: 22,
     maxLevel: 1000,
-    baseCoinCost: 90,
+    baseCoinCost: 110,
     baseBpCost: 2,
-    desc: '+8% к общему урону отряда за уровень',
-    formatBonus: (lvl) => `+${lvl * 8}% урон отряда`
+    desc: '+5% к общему урону отряда за уровень',
+    formatBonus: (lvl) => `+${lvl * 5}% урон отряда`
   },
   {
     id: 'barracks',
@@ -368,10 +369,10 @@ export const OUTPOST_BUILDINGS = [
     pinX: 21,
     pinY: 38,
     maxLevel: 1000,
-    baseCoinCost: 110,
+    baseCoinCost: 135,
     baseBpCost: 2,
-    desc: '+1 стартовый боец каждые 4 ур. (до +8) и +5% к мощи отряда/ур.',
-    formatBonus: (lvl) => `+${Math.min(8, Math.floor(lvl / 4))} бойц., +${lvl * 5}% мощь`
+    desc: '+1 стартовый боец каждые 4 ур. (до +6) и +3% к мощи отряда/ур.',
+    formatBonus: (lvl) => `+${Math.min(6, Math.floor(lvl / 4))} бойц., +${lvl * 3}% мощь`
   },
   {
     id: 'factory',
@@ -381,10 +382,10 @@ export const OUTPOST_BUILDINGS = [
     pinX: 77,
     pinY: 42,
     maxLevel: 1000,
-    baseCoinCost: 120,
+    baseCoinCost: 145,
     baseBpCost: 2,
-    desc: '+7% к урону оружия и +0.04× к крит-множителю за уровень',
-    formatBonus: (lvl) => `+${lvl * 7}% урон, +${(lvl * 0.04).toFixed(2)}× крит`
+    desc: '+4% к урону оружия и +0.03× к крит-множителю за уровень',
+    formatBonus: (lvl) => `+${lvl * 4}% урон, +${(lvl * 0.03).toFixed(2)}× крит`
   },
   {
     id: 'hangar',
@@ -394,10 +395,10 @@ export const OUTPOST_BUILDINGS = [
     pinX: 27,
     pinY: 60,
     maxLevel: 1000,
-    baseCoinCost: 130,
+    baseCoinCost: 155,
     baseBpCost: 3,
-    desc: '+18% к урону и длительности вертолётов и бипланов за уровень',
-    formatBonus: (lvl) => `+${lvl * 18}% авиация`
+    desc: '+14% к урону и длительности вертолётов и бипланов за уровень',
+    formatBonus: (lvl) => `+${lvl * 14}% авиация`
   },
   {
     id: 'reactor',
@@ -407,10 +408,10 @@ export const OUTPOST_BUILDINGS = [
     pinX: 79,
     pinY: 60,
     maxLevel: 1000,
-    baseCoinCost: 125,
+    baseCoinCost: 150,
     baseBpCost: 3,
-    desc: '+7% к скорости заряда Перегрузки и +0.25с длительности за уровень',
-    formatBonus: (lvl) => `+${lvl * 7}% заряд, +${(lvl * 0.25).toFixed(2)}с`
+    desc: '+6% к скорости заряда Перегрузки и +0.2с длительности за уровень',
+    formatBonus: (lvl) => `+${lvl * 6}% заряд, +${(lvl * 0.2).toFixed(2)}с`
   },
   {
     id: 'depot',
@@ -420,7 +421,7 @@ export const OUTPOST_BUILDINGS = [
     pinX: 64,
     pinY: 75,
     maxLevel: 1000,
-    baseCoinCost: 100,
+    baseCoinCost: 120,
     baseBpCost: 2,
     desc: '+20% к доходу AFK-Патруля и +20 мин к вместимости (до 24ч)',
     formatBonus: (lvl) => {
@@ -431,7 +432,7 @@ export const OUTPOST_BUILDINGS = [
 ];
 
 export const HERO_RARITIES = ['Обычный', 'Редкий', 'Эпический', 'Легендарный', 'Мифический'];
-export const HERO_RARITY_MULTS = [1.0, 1.35, 1.8, 2.4, 3.2];
+export const HERO_RARITY_MULTS = [1.0, 1.25, 1.55, 1.95, 2.45];
 export const HERO_RARITY_COLORS = ['#94a3b8', '#38bdf8', '#c084fc', '#f59e0b', '#fb7185'];
 const HERO_EVOLVE_BP_COSTS = [12, 28, 55, 95];
 
@@ -449,9 +450,9 @@ export const HERO_DEFS = [
     bulletColor: '#38bdf8',
     skillCooldown: 2.5,
     skillType: 'twin_plasma',
-    skill: '+12% урона отряда, сдвоенная очередь',
-    baseDamageBonus: 0.12,
-    perLevelDamage: 0.04,
+    skill: '+8% урона отряда, сдвоенная очередь',
+    baseDamageBonus: 0.08,
+    perLevelDamage: 0.025,
     maxLevel: 1000
   },
   {
@@ -468,8 +469,8 @@ export const HERO_DEFS = [
     skillCooldown: 2.6,
     skillType: 'fire_aoe',
     skill: 'Огненный залп по площади (AoE ×2.2)',
-    baseDamageBonus: 0.18,
-    perLevelDamage: 0.05,
+    baseDamageBonus: 0.12,
+    perLevelDamage: 0.03,
     maxLevel: 1000
   },
   {
@@ -486,8 +487,8 @@ export const HERO_DEFS = [
     skillCooldown: 2.4,
     skillType: 'railgun_pierce',
     skill: 'Пробивной выстрел сквозь щиты (×3.5 по боссам)',
-    baseDamageBonus: 0.24,
-    perLevelDamage: 0.06,
+    baseDamageBonus: 0.16,
+    perLevelDamage: 0.035,
     maxLevel: 1000
   },
   {
@@ -504,8 +505,8 @@ export const HERO_DEFS = [
     skillCooldown: 2.7,
     skillType: 'cryo_pulse',
     skill: 'Крио-импульс замедляет врагов и босса на 30%',
-    baseDamageBonus: 0.28,
-    perLevelDamage: 0.07,
+    baseDamageBonus: 0.19,
+    perLevelDamage: 0.04,
     maxLevel: 1000
   },
   {
@@ -522,8 +523,8 @@ export const HERO_DEFS = [
     skillCooldown: 2.1,
     skillType: 'rocket_barrage',
     skill: 'Залп 6 разрывных ракет по боссу (×5.0) каждые 2.1с',
-    baseDamageBonus: 0.55,
-    perLevelDamage: 0.10,
+    baseDamageBonus: 0.32,
+    perLevelDamage: 0.055,
     maxLevel: 1000
   },
   {
@@ -539,10 +540,10 @@ export const HERO_DEFS = [
     bulletColor: '#fde047',
     skillCooldown: 2.0,
     skillType: 'chain_lightning',
-    fireRateAura: 0.15,
-    skill: 'Цепная молния по 5 врагам (×3.8) + +15% скорострельности отряда',
-    baseDamageBonus: 0.65,
-    perLevelDamage: 0.11,
+    fireRateAura: 0.10,
+    skill: 'Цепная молния по 5 врагам (×3.8) + +10% скорострельности отряда',
+    baseDamageBonus: 0.38,
+    perLevelDamage: 0.06,
     maxLevel: 1000
   },
   {
@@ -559,8 +560,8 @@ export const HERO_DEFS = [
     skillCooldown: 2.4,
     skillType: 'orbital_beam',
     skill: 'Орбитальный луч аннигиляции через весь мост (×8.0 по боссам)',
-    baseDamageBonus: 1.10,
-    perLevelDamage: 0.16,
+    baseDamageBonus: 0.60,
+    perLevelDamage: 0.085,
     maxLevel: 1000
   },
   {
@@ -576,10 +577,10 @@ export const HERO_DEFS = [
     bulletColor: '#2dd4bf',
     skillCooldown: 2.5,
     skillType: 'gravity_vortex',
-    armorAura: 0.12,
-    skill: 'Грави-вихрь (×6.5 AoE) + замедление босса 45% + +12% брони',
-    baseDamageBonus: 1.35,
-    perLevelDamage: 0.18,
+    armorAura: 0.10,
+    skill: 'Грави-вихрь (×6.5 AoE) + замедление босса 45% + +10% брони',
+    baseDamageBonus: 0.72,
+    perLevelDamage: 0.095,
     maxLevel: 1000
   }
 ];
@@ -700,9 +701,9 @@ function buildStageDescriptor(stage) {
   const epochLabel = prestige > 0 ? `${epochBase} ★${prestige}` : epochBase;
   const title = `Этап ${safeStage} · ${epochLabel}`;
   const minLevels = (safeStage - 1) * 10;
-  const damageBonus = Number(((safeStage - 1) * 0.1).toFixed(2));
-  const extraSquad = Math.min(8, Math.floor((safeStage - 1) / 3));
-  const overdriveBonus = Number(Math.min(0.6, Math.floor((safeStage - 1) / 2) * 0.04).toFixed(2));
+  const damageBonus = Number(((safeStage - 1) * 0.06).toFixed(2));
+  const extraSquad = Math.min(6, Math.floor((safeStage - 1) / 4));
+  const overdriveBonus = Number(Math.min(0.5, Math.floor((safeStage - 1) / 2) * 0.03).toFixed(2));
 
   return {
     id: safeStage,
@@ -1202,9 +1203,9 @@ function computeOutpostCoinCost(def, level) {
   if (level >= def.maxLevel) return 0;
   let rawCost;
   if (level <= 20) {
-    rawCost = def.baseCoinCost * Math.pow(1.22, level);
+    rawCost = def.baseCoinCost * Math.pow(1.24, level);
   } else {
-    const costAt20 = def.baseCoinCost * Math.pow(1.22, 20);
+    const costAt20 = def.baseCoinCost * Math.pow(1.24, 20);
     rawCost = costAt20 * Math.pow((level + 5) / 25, 2.5);
   }
   return !Number.isFinite(rawCost) || rawCost >= Number.MAX_SAFE_INTEGER
@@ -1290,9 +1291,9 @@ function computeHeroUpgradeCoinCost(level) {
   const safeLevel = Math.max(1, Math.floor(level));
   let rawCost;
   if (safeLevel <= 20) {
-    rawCost = 110 * Math.pow(1.21, safeLevel - 1);
+    rawCost = 130 * Math.pow(1.23, safeLevel - 1);
   } else {
-    const costAt20 = 110 * Math.pow(1.21, 19);
+    const costAt20 = 130 * Math.pow(1.23, 19);
     rawCost = costAt20 * Math.pow((safeLevel + 4) / 24, 2.4);
   }
   return !Number.isFinite(rawCost) || rawCost >= Number.MAX_SAFE_INTEGER
@@ -1483,19 +1484,19 @@ export function getSquadMixInfo(save) {
   let baseSynergy = 0;
   let baseLabel = 'Соло-лидер';
   if (squadIds.length === 2) {
-    baseSynergy = 0.18;
-    baseLabel = 'Синергия дуэта (+18%)';
+    baseSynergy = 0.12;
+    baseLabel = 'Синергия дуэта (+12%)';
   } else if (squadIds.length >= 3) {
-    baseSynergy = 0.4;
-    baseLabel = 'Тройной микс (+40%)';
+    baseSynergy = 0.25;
+    baseLabel = 'Тройной микс (+25%)';
   }
 
-  const rarityExtra = hasMythic ? 0.25 : hasLegendary ? 0.15 : 0;
+  const rarityExtra = hasMythic ? 0.15 : hasLegendary ? 0.1 : 0;
   const synergyBonus = Number((baseSynergy + rarityExtra).toFixed(3));
   const synergyLabel = hasMythic
-    ? `${baseLabel} · Мифик (+25%)`
+    ? `${baseLabel} · Мифик (+15%)`
     : hasLegendary
-      ? `${baseLabel} · Легенда (+15%)`
+      ? `${baseLabel} · Легенда (+10%)`
       : baseLabel;
 
   return {
@@ -1671,18 +1672,18 @@ export function getFullPlayerStats(save) {
   const reactorLvl = safeSave.outpost.reactor || 0;
   const depotLvl = safeSave.outpost.depot || 0;
 
-  const hqDamageBonus = Number((hqLvl * 0.08).toFixed(3));
-  const barracksExtraSquad = Math.min(8, Math.floor(barracksLvl / 4));
-  const barracksPowerBonus = Number((barracksLvl * 0.05).toFixed(3));
-  const factoryDamageBonus = Number((factoryLvl * 0.07).toFixed(3));
-  const factoryCritMultBonus = Number((factoryLvl * 0.04).toFixed(2));
-  const hangarBonus = Number((hangarLvl * 0.18).toFixed(3));
-  const reactorBonus = Number((reactorLvl * 0.07).toFixed(3));
-  const reactorDurationBonus = Number((reactorLvl * 0.25).toFixed(2));
+  const hqDamageBonus = Number((hqLvl * 0.05).toFixed(3));
+  const barracksExtraSquad = Math.min(6, Math.floor(barracksLvl / 4));
+  const barracksPowerBonus = Number((barracksLvl * 0.03).toFixed(3));
+  const factoryDamageBonus = Number((factoryLvl * 0.04).toFixed(3));
+  const factoryCritMultBonus = Number((factoryLvl * 0.03).toFixed(2));
+  const hangarBonus = Number((hangarLvl * 0.14).toFixed(3));
+  const reactorBonus = Number((reactorLvl * 0.06).toFixed(3));
+  const reactorDurationBonus = Number((reactorLvl * 0.2).toFixed(2));
   const depotIncomeBonus = Number((depotLvl * 0.2).toFixed(3));
   const outpostDamageMult = 1 + hqDamageBonus + barracksPowerBonus + factoryDamageBonus;
 
-  // Бонусы микс-отряда героев (Лидер 100%, фланги по 70%, + синергия и ауры)
+  // Бонусы микс-отряда героев (Лидер 100%, фланги по 55%, + синергия и ауры)
   const mix = getSquadMixInfo(safeSave);
   const heroSquadIds = mix.squadIds;
   const activeHero = heroSquadIds[0] || safeSave.activeHero;
@@ -1703,7 +1704,7 @@ export function getFullPlayerStats(save) {
     const lvl = Math.max(1, st.level || 1);
     const rar = Math.max(baseRarity, st.rarity || 0);
     const singleMult = computeHeroDamageMult(def, lvl, rar);
-    const weight = slotIdx === 0 ? 1.0 : 0.7;
+    const weight = slotIdx === 0 ? 1.0 : 0.55;
     combinedHeroBonus += (singleMult - 1) * weight;
     if (def.fireRateAura) squadFireRateAura += def.fireRateAura;
     if (def.armorAura) squadArmorAura += def.armorAura;
@@ -1726,12 +1727,12 @@ export function getFullPlayerStats(save) {
 
   const overdriveChargeBonus = Number((tier.current.overdriveBonus + reactorBonus).toFixed(3));
 
-  const startSquad = 3 + Math.min(safeSave.startSquadLevel, 25) + tierExtraSquad + barracksExtraSquad;
-  const eliteSquadBonus = 1 + Math.max(0, safeSave.startSquadLevel - 25) * 0.06;
+  const startSquad = 3 + Math.min(safeSave.startSquadLevel, 18) + tierExtraSquad + barracksExtraSquad;
+  const eliteSquadBonus = 1 + Math.max(0, safeSave.startSquadLevel - 18) * 0.04;
   const baseDamageMult = computeDamageCurve(safeSave.damageLevel);
-  const baseFireRateMult = 1 + Math.min(safeSave.fireRateLevel, 20) * 0.08;
+  const baseFireRateMult = 1 + Math.min(safeSave.fireRateLevel, 20) * 0.06;
   const fireRateMult = Number((baseFireRateMult * (1 + squadFireRateAura)).toFixed(3));
-  const fireRatePowerBonus = 1 + Math.max(0, safeSave.fireRateLevel - 20) * 0.08;
+  const fireRatePowerBonus = 1 + Math.max(0, safeSave.fireRateLevel - 20) * 0.05;
   const metaFactor =
     1 +
     rankDamageBonus +
@@ -1739,13 +1740,14 @@ export function getFullPlayerStats(save) {
     (outpostDamageMult - 1) +
     (eliteSquadBonus - 1) +
     (fireRatePowerBonus - 1);
-  const damageMult = Number(
-    (baseDamageMult * metaFactor * heroDamageMult).toFixed(3)
-  );
-  const critChance = Number(Math.min(0.65, safeSave.critLevel * 0.035).toFixed(3));
-  const critMultiplier = Number((2.0 + safeSave.critLevel * 0.08 + factoryCritMultBonus).toFixed(2));
+  const rawDamageMult = baseDamageMult * metaFactor * heroDamageMult;
+  const damageMult = Number.isFinite(rawDamageMult)
+    ? Number(Math.min(1e15, rawDamageMult).toFixed(3))
+    : 1e15;
+  const critChance = Number(Math.min(0.6, safeSave.critLevel * 0.028).toFixed(3));
+  const critMultiplier = Number((2.0 + safeSave.critLevel * 0.06 + factoryCritMultBonus).toFixed(2));
   const armorChance = Number(
-    Math.min(0.8, Math.min(0.65, safeSave.armorLevel * 0.032) + squadArmorAura).toFixed(3)
+    Math.min(0.75, Math.min(0.5, safeSave.armorLevel * 0.025) + squadArmorAura).toFixed(3)
   );
   const coinMult = Number((1 + safeSave.incomeLevel * 0.12).toFixed(3));
 
@@ -1806,39 +1808,24 @@ export function getPlayerPower(save) {
   const metaBonus = rank.rankIndex * 35 + tier.tierIndex * 45 + safeSave.incomeLevel * 12;
 
   const total = combatCore + metaBonus;
-  if (!Number.isFinite(total)) return Number.MAX_SAFE_INTEGER;
-  return Math.round(total);
+  if (!Number.isFinite(total) || total >= Number.MAX_SAFE_INTEGER) return Number.MAX_SAFE_INTEGER;
+  return Math.max(0, Math.round(total));
 }
 
 export function getTotalPower(save) {
   return getPlayerPower(save);
 }
 
-const EARLY_RECOMMENDED_POWER = [
-  320,
-  620,
-  1150,
-  1950,
-  3100,
-  4600,
-  6500,
-  8900,
-  11800,
-  15200
-];
-
 export function getRecommendedPower(levelId) {
   const safeLevel = Math.max(1, toNonNegInt(levelId, 1));
-  const basePower =
-    safeLevel <= EARLY_RECOMMENDED_POWER.length
-      ? EARLY_RECOMMENDED_POWER[safeLevel - 1]
-      : 15200 * Math.pow(safeLevel / 10, 2.25);
-
-  const bossHardMult = getBossHardMultiplier(safeLevel);
-  const hardScale = safeLevel >= 6 ? Math.pow(bossHardMult, 0.85) : 1.0;
-  const raw = basePower * hardScale;
+  const rawScale = Number(getLevelDifficultyScale(safeLevel));
+  const diffScale = Number.isFinite(rawScale) && rawScale > 0 ? rawScale : 1.0;
+  const rawBossMult = Number(getBossHardMultiplier(safeLevel));
+  const bossHardMult = Number.isFinite(rawBossMult) && rawBossMult > 0 ? rawBossMult : 1.0;
+  const bossFactor = Math.pow(bossHardMult, 0.55);
+  const raw = 320 * diffScale * bossFactor;
   if (!Number.isFinite(raw) || raw >= Number.MAX_SAFE_INTEGER) return Number.MAX_SAFE_INTEGER;
-  return Math.round(raw);
+  return Math.max(1, Math.round(raw));
 }
 
 export function getNextRecommendedAction(save, levelId) {
@@ -1976,7 +1963,8 @@ export function getNextRecommendedAction(save, levelId) {
 export function getLevelDifficultyInfo(levelId, save) {
   const playerPower = getPlayerPower(save);
   const recommendedPower = getRecommendedPower(levelId);
-  const ratio = Number((playerPower / Math.max(1, recommendedPower)).toFixed(3));
+  const rawRatio = playerPower / Math.max(1, recommendedPower);
+  const ratio = Number.isFinite(rawRatio) ? Number(rawRatio.toFixed(3)) : 1;
 
   if (ratio >= 1.05) {
     return {

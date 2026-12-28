@@ -40,8 +40,10 @@ import {
 import { EffectsManager } from './effects.js';
 
 const MAX_VISUAL_SOLDIERS = 48;
+const MAX_SQUAD_COUNT = 120;
 const MAX_BULLETS = 420;
-const MAX_ENEMIES = 240;
+const MAX_ENEMIES = 360;
+const MAX_ENEMY_SHADOWS = 720;
 const GATE_TICK_DAMAGE = 2.5;
 const DEFAULT_BRIDGE_SEG_LEN = 24;
 const HELI_DURATION = 12.0;
@@ -492,7 +494,7 @@ export class GameEngine {
       opacity: 0.4,
       depthWrite: false
     });
-    this.enemyShadowInst = new THREE.InstancedMesh(shadowGeo, shadowMat, MAX_ENEMIES);
+    this.enemyShadowInst = new THREE.InstancedMesh(shadowGeo, shadowMat, MAX_ENEMY_SHADOWS);
     this.enemyShadowInst.frustumCulled = false;
     this.enemyShadowInst.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.enemyShadowInst.count = 0;
@@ -1587,7 +1589,7 @@ export class GameEngine {
     this.targetX = 0;
     this.playerZ = 0;
     this._squadLean = 0;
-    this.squadCount = this.stats.startSquad;
+    this.squadCount = Math.min(MAX_SQUAD_COUNT, this.stats.startSquad);
     this.hasMoto = false;
     this.hasHeli = false;
     this.coinsEarned = 0;
@@ -1695,7 +1697,7 @@ export class GameEngine {
     this.targetX = 0;
     this.playerZ = 0;
     this._squadLean = 0;
-    this.squadCount = this.stats.startSquad;
+    this.squadCount = Math.min(MAX_SQUAD_COUNT, this.stats.startSquad);
     this.hasMoto = false;
     this.hasHeli = false;
     this.coinsEarned = 0;
@@ -1880,8 +1882,14 @@ export class GameEngine {
 
   _grantMoto() {
     if (this.hasMoto) {
-      this.squadCount += 6;
-      this.effects.spawnFloatingText({ x: this.playerX, y: 2.6, z: this.playerZ }, '+6', '#38bdf8');
+      const prevCount = this.squadCount;
+      this.squadCount = Math.min(MAX_SQUAD_COUNT, this.squadCount + 6);
+      const gained = this.squadCount - prevCount;
+      this.effects.spawnFloatingText(
+        { x: this.playerX, y: 2.6, z: this.playerZ },
+        gained > 0 ? `+${gained}` : 'МАКС!',
+        '#38bdf8'
+      );
       return;
     }
     this.hasMoto = true;
@@ -3261,8 +3269,12 @@ export class GameEngine {
     if (this.fireTimer > interval) this.fireTimer = 0;
 
     const activeShooters = Math.min(this.squadCount, 12);
+    const effectiveShooters =
+      this.squadCount <= 35
+        ? this.squadCount
+        : Math.min(this.squadCount, 35 + Math.pow(this.squadCount - 35, 0.72) * 2.2);
     const damagePerBullet =
-      w.damage * (this.squadCount / Math.max(1, activeShooters)) * totalDmgMult;
+      w.damage * (effectiveShooters / Math.max(1, activeShooters)) * totalDmgMult;
     const pellets = w.pellets || 1;
     const bulletSize = ((w.size || 0.16) / 0.16) * (isOverdrive ? 1.15 : 1);
     const flashColor = isOverdrive ? 0xfacc15 : w.color;
@@ -3557,9 +3569,11 @@ export class GameEngine {
         const prevCount = this.squadCount;
 
         if (chosen.op === 'mul') {
-          this.squadCount = Math.max(0, Math.round(this.squadCount * chosen.value));
+          this.squadCount = Math.min(MAX_SQUAD_COUNT, Math.max(0, Math.round(this.squadCount * chosen.value)));
+        } else if (chosen.op === 'div') {
+          this.squadCount = Math.max(1, Math.floor(this.squadCount / Math.max(2, chosen.value)));
         } else {
-          this.squadCount = Math.max(0, this.squadCount + chosen.value);
+          this.squadCount = Math.min(MAX_SQUAD_COUNT, Math.max(0, this.squadCount + chosen.value));
         }
 
         const isGood = this.squadCount >= prevCount;
@@ -3573,9 +3587,11 @@ export class GameEngine {
         const label =
           chosen.op === 'mul'
             ? `×${chosen.value}`
-            : chosen.value >= 0
-              ? `+${chosen.value}`
-              : `${chosen.value}`;
+            : chosen.op === 'div'
+              ? `÷${chosen.value}`
+              : chosen.value >= 0
+                ? `+${chosen.value}`
+                : `${chosen.value}`;
 
         const fxPos = { x: this.playerX, y: 1.8, z: this.playerZ - 0.4 };
         this.effects.spawnFloatingText(fxPos, label, isGood ? '#38bdf8' : '#f87171');
@@ -3629,9 +3645,11 @@ export class GameEngine {
           gate.active = false;
           const prevCount = this.squadCount;
           if (gate.op === 'mul') {
-            this.squadCount = Math.max(0, Math.round(this.squadCount * gate.value));
+            this.squadCount = Math.min(MAX_SQUAD_COUNT, Math.max(0, Math.round(this.squadCount * gate.value)));
+          } else if (gate.op === 'div') {
+            this.squadCount = Math.max(1, Math.floor(this.squadCount / Math.max(2, gate.value)));
           } else {
-            this.squadCount = Math.max(0, this.squadCount + gate.value);
+            this.squadCount = Math.min(MAX_SQUAD_COUNT, Math.max(0, this.squadCount + gate.value));
           }
 
           const isGood = this.squadCount >= prevCount;
@@ -3657,9 +3675,11 @@ export class GameEngine {
           const label =
             gate.op === 'mul'
               ? `×${gate.value}`
-              : gate.value >= 0
-                ? `+${gate.value}`
-                : `${gate.value}`;
+              : gate.op === 'div'
+                ? `÷${gate.value}`
+                : gate.value >= 0
+                  ? `+${gate.value}`
+                  : `${gate.value}`;
           this.effects.spawnFloatingText(
             { x: this.playerX, y: 1.9, z: this.playerZ - 0.3 },
             label,
@@ -3767,8 +3787,10 @@ export class GameEngine {
     const r = obs.reward;
     if (r.type === 'squad') {
       const add = r.value || 6;
-      this.squadCount += add;
-      this.effects.spawnFloatingText(pos, `+${add}`, '#38bdf8');
+      const prevCount = this.squadCount;
+      this.squadCount = Math.min(MAX_SQUAD_COUNT, this.squadCount + add);
+      const gained = this.squadCount - prevCount;
+      this.effects.spawnFloatingText(pos, gained > 0 ? `+${gained}` : 'МАКС!', '#38bdf8');
       if (typeof this.effects.spawnUpgradeAura === 'function') {
         this.effects.spawnUpgradeAura({ x: this.playerX, y: 0.15, z: this.playerZ }, 2.6);
       }
@@ -3928,8 +3950,12 @@ export class GameEngine {
         e.alive = false;
         this.enemies.splice(i, 1);
         if (!this._tryArmorBlock({ x: e.x, y: 1.7, z: e.z })) {
-          this.squadCount = Math.max(0, this.squadCount - 1);
-          this.effects.addShake(0.08);
+          const contactLoss = e.type === 'shield' || e.type === 'lava' || e.type === 'hazmat' ? 2 : 1;
+          this.squadCount = Math.max(0, this.squadCount - contactLoss);
+          if (contactLoss > 1) {
+            this.effects.spawnFloatingText({ x: e.x, y: 1.65, z: e.z }, `-${contactLoss}`, '#f87171');
+          }
+          this.effects.addShake(contactLoss > 1 ? 0.12 : 0.08);
           this.sound?.playHit?.();
         }
         this.effects.spawnBurst({ x: e.x, y: 0.85, z: e.z }, 0xef4444, 7, 5.8);
@@ -3962,7 +3988,7 @@ export class GameEngine {
     const zMin = this.playerZ - 100;
     const zMax = this.playerZ + 16;
 
-    for (let i = 0; i < this.enemies.length && shadowIdx < MAX_ENEMIES; i++) {
+    for (let i = 0; i < this.enemies.length && shadowIdx < MAX_ENEMY_SHADOWS; i++) {
       const e = this.enemies[i];
       if (!e.alive || e.z < zMin || e.z > zMax) continue;
 
@@ -4115,12 +4141,18 @@ export class GameEngine {
 
       if (Math.abs(mb.z - this.playerZ) < 1.8 && Math.abs(mb.x - this.playerX) < mb.radius + 0.8) {
         mb.contactTimer += dt;
-        if (mb.contactTimer >= 0.22) {
+        if (mb.contactTimer >= 0.28) {
           mb.contactTimer = 0;
           if (!this._tryArmorBlock({ x: this.playerX, y: 1.8, z: this.playerZ - 0.5 })) {
-            this.squadCount = Math.max(0, this.squadCount - 1);
-            this.effects.spawnBurst({ x: this.playerX, y: 1.0, z: this.playerZ - 0.5 }, 0xef4444, 8, 6);
-            this.effects.addShake(0.14);
+            const mbLoss = Math.min(8, 5 + Math.floor(((this.level?.id || 1) - 1) / 10));
+            this.squadCount = Math.max(0, this.squadCount - mbLoss);
+            this.effects.spawnFloatingText(
+              { x: this.playerX, y: 2.0, z: this.playerZ - 0.5 },
+              `-${mbLoss}`,
+              '#ef4444'
+            );
+            this.effects.spawnBurst({ x: this.playerX, y: 1.0, z: this.playerZ - 0.5 }, 0xef4444, 12, 7.2);
+            this.effects.addShake(0.24);
             this.sound?.playHit?.();
 
             if (this.squadCount <= 0) {
@@ -4666,12 +4698,20 @@ export class GameEngine {
 
     if (Math.abs(boss.z - this.playerZ) < 2.25) {
       this.bossContactTimer += dt;
-      if (this.bossContactTimer >= 0.14) {
+      if (this.bossContactTimer >= 0.30) {
         this.bossContactTimer = 0;
         if (!this._tryArmorBlock({ x: this.playerX, y: 1.8, z: this.playerZ - 0.5 })) {
-          this.squadCount = Math.max(0, this.squadCount - 1);
-          this.effects.spawnBurst({ x: this.playerX, y: 1.0, z: this.playerZ - 0.5 }, 0xef4444, 8, 6);
-          this.effects.addShake(0.14);
+          const baseBossLoss = Math.min(12, 8 + Math.floor(((this.level?.id || 1) - 1) / 8));
+          const phaseBonus = boss.phasesTriggered >= 2 ? 2 : boss.phaseTriggered ? 1 : 0;
+          const bossLoss = Math.min(14, baseBossLoss + phaseBonus);
+          this.squadCount = Math.max(0, this.squadCount - bossLoss);
+          this.effects.spawnFloatingText(
+            { x: this.playerX, y: 2.2, z: this.playerZ - 0.5 },
+            `-${bossLoss}`,
+            '#ef4444'
+          );
+          this.effects.spawnBurst({ x: this.playerX, y: 1.0, z: this.playerZ - 0.5 }, 0xef4444, 16, 8.2);
+          this.effects.addShake(0.32);
           this.sound?.playHit?.();
 
           if (this.squadCount <= 0) {

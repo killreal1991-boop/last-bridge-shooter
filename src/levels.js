@@ -252,46 +252,56 @@ export function getEnvironmentForLevel(levelId, themeId) {
   };
 }
 
-const SCALE_AT_LEVEL_10 = 1 + 9 * 0.52 + Math.pow(9, 1.72) * 0.22; // ~15.31
+const SCALE_AT_LEVEL_10 = 1 + 9 * 0.78 + Math.pow(9, 1.92) * 0.36; // ~32.47
 
 /**
  * Единая кривая сложности на 10 000 уровней (без переполнения Infinity/NaN).
- * - Уровень 1: 1.0 (комфортно проходится без апгрейдов)
- * - Уровни 2..10: плавный ранний разгон, чтобы апгрейды ощущались приятно
- * - Уровни 11..10000: мягкий степенной рост L^2.20, синхронизированный с апгрейдами
+ * - Уровень 1: 1.0 (бодрый старт без апгрейдов)
+ * - Уровни 2..10: ощутимый разгон, чтобы апгрейды и тактика ворот реально решали
+ * - Уровни 11..10000: мощный степенной рост L^2.55 (ограничен 1e24)
  */
 export function getLevelDifficultyScale(levelId) {
   const L = Math.max(1, Math.floor(levelId || 1));
   if (L === 1) return 1.0;
   let scale;
   if (L <= 10) {
-    scale = 1 + (L - 1) * 0.52 + Math.pow(L - 1, 1.72) * 0.22;
+    scale = 1 + (L - 1) * 0.78 + Math.pow(L - 1, 1.92) * 0.36;
   } else {
-    scale = SCALE_AT_LEVEL_10 * Math.pow(L / 10, 2.2);
+    scale = SCALE_AT_LEVEL_10 * Math.pow(L / 10, 2.55);
   }
-  return Math.min(1e24, scale);
+  return Number.isFinite(scale) ? Math.min(1e24, scale) : 1e24;
 }
 
 /**
- * Плавный множитель HP боссов и мини-боссов (без резких «стен»):
- * - L1..L5:      1.00 (Стандарт)
- * - L6..L30:     1.15 -> 2.40 (Ветеран)
- * - L31..L100:   2.40 -> 5.50 (Элита)
- * - L101..10000: 5.50 -> 45.00 (Легенда / Мифик)
+ * Жёсткий множитель HP боссов и мини-боссов:
+ * - L1..L2:      1.00 (Стандарт)
+ * - L3..L5:      1.25 -> 1.75 (Стандарт+)
+ * - L6..L14:     2.10 -> 4.80 (Ветеран)
+ * - L15..L39:    5.50 -> 16.00 (Хардкор)
+ * - L40..L100:   16.50 -> 42.00 (Элита)
+ * - L101..10000: 42.00 -> 320.00 (Легенда / Мифик)
  */
 export function getBossHardMultiplier(levelId) {
   const L = Math.max(1, Math.floor(levelId || 1));
-  if (L <= 5) return 1.0;
-  if (L <= 30) {
-    const t = (L - 6) / 24;
-    return Number((1.15 + t * 1.25).toFixed(2));
+  if (L <= 2) return 1.0;
+  if (L <= 5) {
+    const t = (L - 3) / 2;
+    return Number((1.25 + t * 0.5).toFixed(2));
+  }
+  if (L <= 14) {
+    const t = (L - 6) / 8;
+    return Number((2.1 + t * 2.7).toFixed(2));
+  }
+  if (L <= 39) {
+    const t = (L - 15) / 24;
+    return Number((5.5 + t * 10.5).toFixed(2));
   }
   if (L <= 100) {
-    const t = (L - 30) / 70;
-    return Number((2.4 + t * 3.1).toFixed(2));
+    const t = (L - 40) / 60;
+    return Number((16.5 + t * 25.5).toFixed(2));
   }
   const t = Math.min(1, (L - 100) / 9900);
-  return Number((5.5 + Math.pow(t, 0.72) * 39.5).toFixed(2));
+  return Number((42.0 + Math.pow(t, 0.72) * 278.0).toFixed(2));
 }
 
 export function getLevelHardTier(levelId) {
@@ -300,7 +310,7 @@ export function getLevelHardTier(levelId) {
   if (L <= 5) {
     return { tier: 'normal', label: 'Стандарт', bossMult };
   }
-  if (L <= 30) {
+  if (L <= 39) {
     return { tier: 'veteran', label: 'Ветеран', bossMult };
   }
   if (L <= 100) {
@@ -311,24 +321,44 @@ export function getLevelHardTier(levelId) {
 
 function getWaveHardHpMultiplier(levelId) {
   const L = Math.max(1, Math.floor(levelId || 1));
-  if (L >= 101) return 1.22;
-  if (L >= 31) return 1.12;
-  return 1.0;
+  if (L <= 3) return 1.0;
+  if (L <= 9) {
+    const t = (L - 4) / 5;
+    return Number((1.25 + t * 0.5).toFixed(2));
+  }
+  if (L <= 24) {
+    const t = (L - 10) / 14;
+    return Number((1.9 + t * 1.1).toFixed(2));
+  }
+  if (L <= 59) {
+    const t = (L - 25) / 34;
+    return Number((3.2 + t * 2.0).toFixed(2));
+  }
+  const t = Math.min(1, Math.log1p(L - 60) / Math.log1p(9940));
+  return Number(Math.min(12.0, 5.5 + t * 6.5).toFixed(2));
 }
 
 function getEnemySpeedMult(levelId) {
   const L = Math.max(1, Math.floor(levelId || 1));
-  if (L === 1) return 0.72;
-  if (L === 2) return 0.77;
-  if (L === 3) return 0.82;
-  if (L === 4) return 0.87;
-  if (L === 5) return 0.91;
-  if (L <= 30) {
-    const t = (L - 6) / 24;
-    return Number((0.94 + t * 0.16).toFixed(4));
+  if (L === 1) return 0.82;
+  if (L === 2) return 0.88;
+  if (L === 3) return 0.94;
+  if (L === 4) return 1.0;
+  if (L === 5) return 1.05;
+  if (L <= 15) {
+    const t = (L - 6) / 9;
+    return Number((1.08 + t * 0.16).toFixed(4));
   }
-  const t = Math.min(1, Math.log1p(L - 30) / Math.log1p(9970));
-  return Number(Math.min(1.26, 1.1 + t * 0.16).toFixed(4));
+  if (L <= 40) {
+    const t = (L - 16) / 24;
+    return Number((1.26 + t * 0.18).toFixed(4));
+  }
+  if (L <= 100) {
+    const t = (L - 41) / 59;
+    return Number((1.45 + t * 0.15).toFixed(4));
+  }
+  const t = Math.min(1, Math.log1p(L - 100) / Math.log1p(9900));
+  return Number(Math.min(1.72, 1.6 + t * 0.12).toFixed(4));
 }
 
 function getProceduralRewardCoins(levelId) {
@@ -519,68 +549,87 @@ export const LEVELS = [
     id: 1,
     name: 'Морская дамба',
     theme: 'highway',
-    length: 315,
+    length: 300,
     rewardCoins: 95,
-    enemySpeedMult: 0.72,
+    enemySpeedMult: 0.82,
     shots: [
-      // Стартовый шоу-шот: каскад +1 справа и золотой контейнер с вертолётом слева
+      // Стартовый шоу-шот: короткий каскад +1 справа, засада слева и контейнер с вертолётом
       {
         type: 'gate_cascade',
         side: 'right',
         zStart: -15,
-        count: 10,
-        stepZ: 2.2,
+        count: 6,
+        stepZ: 2.0,
         value: 1
       },
       {
+        type: 'enemy_wave',
+        z: -18,
+        enemyType: 'raider',
+        count: 28,
+        hp: 6,
+        laneX: -1.7,
+        spreadX: 1.5,
+        depth: 8
+      },
+      {
         type: 'obstacle_row',
-        z: -24,
+        z: -28,
         items: [
           { kind: 'container', x: -2.25, hp: 62, reward: { type: 'helicopter' } }
         ]
       },
-      // Плавная разминка: обычные рейдеры (без резкого раша раннеров)
       {
         type: 'enemy_wave',
-        z: -42,
+        z: -44,
         enemyType: 'raider',
-        count: 42,
-        hp: 6,
-        laneX: 1.4,
-        spreadX: 2.1,
+        count: 48,
+        hp: 7,
+        laneX: 1.2,
+        spreadX: 2.2,
         depth: 10
       },
       {
         type: 'miniboss_horde',
-        z: -64,
+        z: -66,
         laneX: -2.05,
-        bossHp: 210,
+        bossHp: 220,
         bossName: 'ШТУРМОВИК',
         bossType: 'titan',
         bossSubtitle: 'Штурмовой титан',
         enemyType: 'raider',
-        count: 64,
-        enemyHp: 7,
+        count: 58,
+        enemyHp: 8,
         spreadX: 1.95,
-        depth: 13
+        depth: 12
       },
       {
         type: 'gate_pair',
-        z: -94,
+        z: -88,
         left: { op: 'mul', value: 2, shootable: false },
-        right: { op: 'add', value: -5, shootable: true, step: 2, max: 18 }
+        right: { op: 'add', value: -12, shootable: true, step: 2, max: 14 }
+      },
+      {
+        type: 'enemy_wave',
+        z: -104,
+        enemyType: 'raider',
+        count: 52,
+        hp: 8,
+        laneX: 0.8,
+        spreadX: 2.6,
+        depth: 11
       },
       {
         type: 'gate_cascade',
         side: 'left',
-        zStart: -112,
-        count: 8,
-        stepZ: 2.2,
+        zStart: -122,
+        count: 6,
+        stepZ: 2.0,
         value: 1
       },
       {
         type: 'obstacle_row',
-        z: -122,
+        z: -130,
         items: [
           { kind: 'container', x: 2.25, hp: 82, reward: { type: 'weapon', weapon: 'minigun' } }
         ]
@@ -589,70 +638,74 @@ export const LEVELS = [
         type: 'enemy_wave',
         z: -146,
         enemyType: 'raider',
-        count: 62,
-        hp: 8,
+        count: 60,
+        hp: 9,
         laneX: 0,
         spreadX: 3.55,
         depth: 12
       },
       {
         type: 'obstacle_row',
-        z: -174,
+        z: -168,
         items: [
           { kind: 'container', x: -2.25, hp: 96, reward: { type: 'moto' } },
-          { kind: 'barrel', x: 2.25, hp: 56, reward: { type: 'squad', value: 12 } }
+          { kind: 'barrel', x: 2.25, hp: 56, reward: { type: 'squad', value: 8 } }
         ]
       },
       {
-        type: 'gate_cascade',
-        side: 'right',
-        zStart: -194,
-        count: 10,
-        stepZ: 2.2,
-        value: 2
+        type: 'enemy_wave',
+        z: -186,
+        enemyType: 'mixed',
+        count: 56,
+        hp: 9,
+        laneX: -0.7,
+        spreadX: 3.1,
+        depth: 11
       },
       {
         type: 'miniboss_horde',
-        z: -206,
+        z: -208,
         laneX: -2.0,
-        bossHp: 270,
+        bossHp: 285,
         bossName: 'БЕРСЕРК',
         bossType: 'titan',
         bossSubtitle: 'Штурмовой титан',
         enemyType: 'mixed',
-        count: 72,
-        enemyHp: 9,
+        count: 64,
+        enemyHp: 10,
         spreadX: 2.0,
-        depth: 14
-      },
-      {
-        type: 'gate_pair',
-        z: -236,
-        left: { op: 'add', value: 14, shootable: true, step: 1, max: 30 },
-        right: { op: 'mul', value: 2, shootable: false }
-      },
-      {
-        type: 'enemy_wave',
-        z: -256,
-        enemyType: 'mixed',
-        count: 68,
-        hp: 10,
-        laneX: 0,
-        spreadX: 3.6,
         depth: 13
       },
       {
-        type: 'gate_cascade',
-        side: 'left',
-        zStart: -278,
-        count: 8,
-        stepZ: 2.2,
-        value: 2
+        type: 'gate_pair',
+        z: -230,
+        left: { op: 'add', value: -14, shootable: true, step: 2, max: 14 },
+        right: { op: 'add', value: -10, shootable: false }
+      },
+      {
+        type: 'enemy_wave',
+        z: -248,
+        enemyType: 'mixed',
+        count: 62,
+        hp: 10,
+        laneX: 0,
+        spreadX: 3.6,
+        depth: 12
+      },
+      {
+        type: 'enemy_wave',
+        z: -270,
+        enemyType: 'raider',
+        count: 54,
+        hp: 10,
+        laneX: 0,
+        spreadX: 3.4,
+        depth: 11
       },
       {
         type: 'boss',
-        z: -305,
-        hp: 480,
+        z: -290,
+        hp: 520,
         name: 'МОРСКОЙ ТИТАН',
         bossType: 'titan',
         bossSubtitle: 'Штурмовой титан',
@@ -664,32 +717,41 @@ export const LEVELS = [
     id: 2,
     name: 'Штормовой пролёт',
     theme: 'highway',
-    length: 335,
+    length: 316,
     rewardCoins: 120,
-    enemySpeedMult: 0.77,
+    enemySpeedMult: 0.88,
     shots: [
       {
         type: 'gate_cascade',
         side: 'left',
         zStart: -15,
-        count: 10,
-        stepZ: 2.2,
+        count: 6,
+        stepZ: 2.0,
         value: 1
       },
       {
+        type: 'enemy_wave',
+        z: -18,
+        enemyType: 'raider',
+        count: 32,
+        hp: 14,
+        laneX: 1.7,
+        spreadX: 1.5,
+        depth: 8
+      },
+      {
         type: 'obstacle_row',
-        z: -24,
+        z: -28,
         items: [
           { kind: 'container', x: 2.25, hp: 140, reward: { type: 'helicopter' } }
         ]
       },
-      // Плавное начало на ледяном мосту
       {
         type: 'enemy_wave',
         z: -44,
         enemyType: 'raider',
-        count: 54,
-        hp: 15,
+        count: 52,
+        hp: 16,
         laneX: -1.35,
         spreadX: 2.2,
         depth: 11
@@ -698,73 +760,92 @@ export const LEVELS = [
         type: 'miniboss_horde',
         z: -66,
         laneX: 2.05,
-        bossHp: 500,
+        bossHp: 520,
         bossName: 'МОРОЗНЫЙ ГИГАНТ',
         bossType: 'ice',
         bossSubtitle: 'Крио-колосс',
         enemyType: 'raider',
-        count: 72,
+        count: 64,
         enemyHp: 17,
         spreadX: 1.95,
-        depth: 13
+        depth: 12
       },
       {
         type: 'obstacle_row',
-        z: -98,
+        z: -88,
         items: [
           { kind: 'barrel', x: -2.2, hp: 112, reward: { type: 'biplane' } },
           { kind: 'tire_stack', x: 2.2, hp: 100, reward: { type: 'weapon', weapon: 'shotgun' } }
         ]
       },
-      // Знакомство со стеной щитоносцев (меньше бойцов, выше броня)
       {
         type: 'enemy_wave',
-        z: -124,
+        z: -108,
         enemyType: 'shield',
-        count: 34,
-        hp: 22,
+        count: 36,
+        hp: 23,
         laneX: 0,
         spreadX: 3.3,
         depth: 10
       },
       {
+        type: 'enemy_wave',
+        z: -128,
+        enemyType: 'raider',
+        count: 54,
+        hp: 18,
+        laneX: -1.1,
+        spreadX: 2.5,
+        depth: 11
+      },
+      {
         type: 'gate_cascade',
         side: 'right',
-        zStart: -146,
-        count: 10,
-        stepZ: 2.2,
-        value: 2
+        zStart: -144,
+        count: 7,
+        stepZ: 2.0,
+        value: 1
       },
       {
         type: 'obstacle_row',
-        z: -156,
+        z: -154,
         items: [
           { kind: 'container', x: -2.25, hp: 215, reward: { type: 'weapon', weapon: 'minigun' } }
         ]
       },
       {
         type: 'miniboss_horde',
-        z: -180,
+        z: -174,
         laneX: -2.0,
-        bossHp: 610,
+        bossHp: 640,
         bossName: 'ЛЕДЯНОЙ ГРОМИЛА',
         bossType: 'ice',
         bossSubtitle: 'Крио-колосс',
         enemyType: 'shield',
         count: 42,
-        enemyHp: 22,
+        enemyHp: 23,
         spreadX: 2.1,
         depth: 12
       },
       {
         type: 'gate_pair',
-        z: -212,
+        z: -198,
         left: { op: 'mul', value: 2, shootable: false },
-        right: { op: 'add', value: -9, shootable: true, step: 2, max: 26 }
+        right: { op: 'add', value: -15, shootable: true, step: 2, max: 16 }
+      },
+      {
+        type: 'enemy_wave',
+        z: -214,
+        enemyType: 'raider',
+        count: 58,
+        hp: 19,
+        laneX: 0.9,
+        spreadX: 2.8,
+        depth: 11
       },
       {
         type: 'obstacle_row',
-        z: -236,
+        z: -234,
         items: [
           { kind: 'tire_stack', x: -2.2, hp: 156, reward: { type: 'moto' } },
           { kind: 'container', x: 2.25, hp: 240, reward: { type: 'biplane' } }
@@ -772,33 +853,35 @@ export const LEVELS = [
       },
       {
         type: 'enemy_wave',
-        z: -260,
+        z: -254,
         enemyType: 'mixed',
-        count: 84,
+        count: 68,
         hp: 20,
         laneX: 0,
         spreadX: 3.6,
-        depth: 14
-      },
-      {
-        type: 'gate_cascade',
-        side: 'left',
-        zStart: -282,
-        count: 8,
-        stepZ: 2.2,
-        value: 2
+        depth: 13
       },
       {
         type: 'obstacle_row',
-        z: -302,
+        z: -274,
         items: [
-          { kind: 'barrel', x: 2.2, hp: 145, reward: { type: 'squad', value: 14 } }
+          { kind: 'barrel', x: 2.2, hp: 145, reward: { type: 'squad', value: 9 } }
         ]
       },
       {
+        type: 'enemy_wave',
+        z: -286,
+        enemyType: 'mixed',
+        count: 60,
+        hp: 21,
+        laneX: -0.6,
+        spreadX: 3.2,
+        depth: 11
+      },
+      {
         type: 'boss',
-        z: -325,
-        hp: 1160,
+        z: -306,
+        hp: 1250,
         name: 'ЛЕДЯНОЙ КОЛОСС',
         bossType: 'ice',
         bossSubtitle: 'Крио-колосс',
@@ -810,21 +893,31 @@ export const LEVELS = [
     id: 3,
     name: 'Огненный виадук',
     theme: 'highway',
-    length: 355,
+    length: 332,
     rewardCoins: 145,
-    enemySpeedMult: 0.82,
+    enemySpeedMult: 0.94,
     shots: [
       {
         type: 'gate_cascade',
         side: 'right',
         zStart: -15,
-        count: 10,
-        stepZ: 2.2,
-        value: 2
+        count: 6,
+        stepZ: 2.0,
+        value: 1
+      },
+      {
+        type: 'enemy_wave',
+        z: -18,
+        enemyType: 'runner',
+        count: 34,
+        hp: 22,
+        laneX: -1.7,
+        spreadX: 1.5,
+        depth: 8
       },
       {
         type: 'obstacle_row',
-        z: -24,
+        z: -28,
         items: [
           { kind: 'container', x: -2.25, hp: 260, reward: { type: 'helicopter' } }
         ]
@@ -833,72 +926,102 @@ export const LEVELS = [
         type: 'enemy_wave',
         z: -44,
         enemyType: 'runner',
-        count: 62,
+        count: 56,
         hp: 26,
         laneX: 1.4,
         spreadX: 2.3,
-        depth: 12
+        depth: 11
       },
       {
         type: 'miniboss_horde',
-        z: -68,
+        z: -66,
         laneX: -2.0,
         bossHp: 880,
         bossName: 'ОГНЕННЫЙ ТАРАН',
         bossType: 'mech',
         bossSubtitle: 'Огненный мех',
         enemyType: 'raider',
-        count: 82,
+        count: 66,
         enemyHp: 30,
         spreadX: 2.0,
-        depth: 14
+        depth: 13
       },
       {
         type: 'obstacle_row',
-        z: -102,
+        z: -88,
         items: [
           { kind: 'tire_stack', x: -2.2, hp: 205, reward: { type: 'weapon', weapon: 'minigun' } },
           { kind: 'tire_stack', x: 2.2, hp: 250, reward: { type: 'moto' } }
         ]
       },
       {
+        type: 'enemy_wave',
+        z: -106,
+        enemyType: 'raider',
+        count: 58,
+        hp: 31,
+        laneX: 0.9,
+        spreadX: 2.7,
+        depth: 11
+      },
+      {
         type: 'gate_cascade',
         side: 'left',
         zStart: -124,
-        count: 12,
-        stepZ: 2.2,
-        value: 2
+        count: 7,
+        stepZ: 2.0,
+        value: 1
       },
       {
         type: 'obstacle_row',
-        z: -136,
+        z: -134,
         items: [
           { kind: 'container', x: 2.25, hp: 350, reward: { type: 'biplane' } }
         ]
       },
       {
         type: 'miniboss_horde',
-        z: -162,
+        z: -156,
         laneX: 2.0,
         bossHp: 1060,
         bossName: 'ПИРО-СТРАЖ',
         bossType: 'mech',
         bossSubtitle: 'Огненный мех',
         enemyType: 'mixed',
-        count: 90,
+        count: 70,
         enemyHp: 33,
         spreadX: 2.1,
-        depth: 15
+        depth: 13
+      },
+      {
+        type: 'enemy_wave',
+        z: -178,
+        enemyType: 'runner',
+        count: 58,
+        hp: 28,
+        laneX: -1.0,
+        spreadX: 2.6,
+        depth: 11
       },
       {
         type: 'gate_pair',
-        z: -200,
-        left: { op: 'add', value: -14, shootable: true, step: 3, max: 32 },
+        z: -198,
+        left: { op: 'add', value: -18, shootable: true, step: 3, max: 18 },
         right: { op: 'mul', value: 2, shootable: false }
       },
       {
+        type: 'enemy_wave',
+        z: -214,
+        enemyType: 'raider',
+        count: 60,
+        hp: 34,
+        laneX: 0,
+        spreadX: 3.3,
+        depth: 11
+      },
+      {
         type: 'obstacle_row',
-        z: -228,
+        z: -234,
         items: [
           { kind: 'container', x: -2.25, hp: 430, reward: { type: 'weapon', weapon: 'laser' } },
           { kind: 'container', x: 2.25, hp: 380, reward: { type: 'helicopter' } }
@@ -908,8 +1031,8 @@ export const LEVELS = [
         type: 'enemy_wave',
         z: -254,
         enemyType: 'shield',
-        count: 40,
-        hp: 38,
+        count: 42,
+        hp: 40,
         laneX: -0.6,
         spreadX: 3.1,
         depth: 11
@@ -918,34 +1041,26 @@ export const LEVELS = [
         type: 'enemy_wave',
         z: -276,
         enemyType: 'mixed',
-        count: 96,
+        count: 72,
         hp: 36,
         laneX: 0,
         spreadX: 3.65,
-        depth: 15
-      },
-      {
-        type: 'gate_cascade',
-        side: 'right',
-        zStart: -296,
-        count: 10,
-        stepZ: 2.2,
-        value: 2
-      },
-      {
-        type: 'enemy_wave',
-        z: -320,
-        enemyType: 'raider',
-        count: 72,
-        hp: 34,
-        laneX: 0,
-        spreadX: 3.5,
         depth: 13
       },
       {
+        type: 'enemy_wave',
+        z: -298,
+        enemyType: 'raider',
+        count: 66,
+        hp: 36,
+        laneX: 0,
+        spreadX: 3.5,
+        depth: 12
+      },
+      {
         type: 'boss',
-        z: -345,
-        hp: 2120,
+        z: -322,
+        hp: 2200,
         name: 'ПИРО-ДЖАГГЕРНАУТ',
         bossType: 'mech',
         bossSubtitle: 'Огненный мех',
@@ -957,106 +1072,135 @@ export const LEVELS = [
     id: 4,
     name: 'Штаб Синдиката',
     theme: 'highway',
-    length: 375,
+    length: 344,
     rewardCoins: 150,
-    enemySpeedMult: 0.87,
+    enemySpeedMult: 1.0,
     shots: [
       {
         type: 'gate_cascade',
         side: 'left',
         zStart: -15,
-        count: 12,
-        stepZ: 2.2,
-        value: 2
+        count: 6,
+        stepZ: 2.0,
+        value: 1
+      },
+      {
+        type: 'enemy_wave',
+        z: -18,
+        enemyType: 'raider',
+        count: 38,
+        hp: 42,
+        laneX: 1.7,
+        spreadX: 1.5,
+        depth: 8
       },
       {
         type: 'obstacle_row',
-        z: -25,
+        z: -28,
         items: [
           { kind: 'container', x: 2.25, hp: 395, reward: { type: 'helicopter' } }
         ]
       },
-      // Элитная стена щитоносцев на подступах к штабу
       {
         type: 'enemy_wave',
-        z: -48,
+        z: -46,
         enemyType: 'shield',
-        count: 38,
-        hp: 55,
+        count: 40,
+        hp: 56,
         laneX: -1.2,
         spreadX: 2.4,
         depth: 11
       },
       {
         type: 'miniboss_horde',
-        z: -74,
+        z: -68,
         laneX: 2.0,
-        bossHp: 1360,
+        bossHp: 1380,
         bossName: 'КАПИТАН ЩИТА',
         bossType: 'general',
         bossSubtitle: 'Командир Синдиката',
         enemyType: 'shield',
-        count: 46,
+        count: 48,
         enemyHp: 58,
         spreadX: 2.15,
-        depth: 13
+        depth: 12
       },
       {
         type: 'obstacle_row',
-        z: -110,
+        z: -92,
         items: [
           { kind: 'barrel', x: -2.25, hp: 335, reward: { type: 'weapon', weapon: 'minigun' } },
           { kind: 'container', x: 2.25, hp: 525, reward: { type: 'moto' } }
         ]
       },
       {
+        type: 'enemy_wave',
+        z: -112,
+        enemyType: 'runner',
+        count: 62,
+        hp: 40,
+        laneX: 0.7,
+        spreadX: 2.9,
+        depth: 11
+      },
+      {
         type: 'gate_cascade',
         side: 'right',
-        zStart: -134,
-        count: 12,
-        stepZ: 2.2,
-        value: 2
+        zStart: -130,
+        count: 7,
+        stepZ: 2.0,
+        value: 1
       },
       {
         type: 'obstacle_row',
-        z: -146,
+        z: -140,
         items: [
           { kind: 'container', x: -2.25, hp: 565, reward: { type: 'biplane' } }
         ]
       },
       {
         type: 'enemy_wave',
-        z: -170,
+        z: -158,
         enemyType: 'runner',
-        count: 72,
-        hp: 38,
+        count: 66,
+        hp: 42,
         laneX: 0,
         spreadX: 3.4,
-        depth: 13
+        depth: 12
       },
       {
         type: 'miniboss_horde',
-        z: -196,
+        z: -182,
         laneX: -2.0,
-        bossHp: 1610,
+        bossHp: 1650,
         bossName: 'ПОЛКОВНИК СИНДИКАТА',
         bossType: 'general',
         bossSubtitle: 'Командир Синдиката',
         enemyType: 'mixed',
-        count: 96,
-        enemyHp: 47,
+        count: 74,
+        enemyHp: 49,
         spreadX: 2.2,
-        depth: 15
+        depth: 13
       },
       {
         type: 'gate_pair',
-        z: -232,
+        z: -206,
         left: { op: 'mul', value: 2, shootable: false },
-        right: { op: 'add', value: -16, shootable: true, step: 3, max: 36 }
+        right: { op: 'add', value: -20, shootable: true, step: 3, max: 18 }
+      },
+      {
+        type: 'enemy_wave',
+        z: -224,
+        enemyType: 'raider',
+        count: 64,
+        hp: 48,
+        laneX: 1.0,
+        spreadX: 2.8,
+        depth: 11
       },
       {
         type: 'obstacle_row',
-        z: -258,
+        z: -246,
         items: [
           { kind: 'container', x: -2.25, hp: 665, reward: { type: 'weapon', weapon: 'laser' } },
           { kind: 'container', x: 2.25, hp: 590, reward: { type: 'helicopter' } }
@@ -1064,34 +1208,36 @@ export const LEVELS = [
       },
       {
         type: 'enemy_wave',
-        z: -288,
+        z: -268,
         enemyType: 'mixed',
-        count: 102,
-        hp: 51,
+        count: 78,
+        hp: 52,
         laneX: 0,
         spreadX: 3.65,
-        depth: 15
-      },
-      {
-        type: 'gate_cascade',
-        side: 'left',
-        zStart: -310,
-        count: 10,
-        stepZ: 2.2,
-        value: 2
+        depth: 13
       },
       {
         type: 'obstacle_row',
-        z: -336,
+        z: -290,
         items: [
-          { kind: 'barrel', x: -2.25, hp: 380, reward: { type: 'squad', value: 18 } },
+          { kind: 'barrel', x: -2.25, hp: 380, reward: { type: 'squad', value: 10 } },
           { kind: 'container', x: 2.25, hp: 560, reward: { type: 'moto' } }
         ]
       },
       {
+        type: 'enemy_wave',
+        z: -310,
+        enemyType: 'mixed',
+        count: 72,
+        hp: 54,
+        laneX: 0,
+        spreadX: 3.5,
+        depth: 12
+      },
+      {
         type: 'boss',
-        z: -365,
-        hp: 3330,
+        z: -334,
+        hp: 3600,
         name: 'ГЕНЕРАЛ АЛОГО ШТОРМА',
         bossType: 'general',
         bossSubtitle: 'Командир Синдиката',
@@ -1103,105 +1249,135 @@ export const LEVELS = [
     id: 5,
     name: 'Северный форпост',
     theme: 'highway',
-    length: 395,
+    length: 346,
     rewardCoins: 185,
-    enemySpeedMult: 0.91,
+    enemySpeedMult: 1.05,
     shots: [
       {
         type: 'gate_cascade',
         side: 'right',
         zStart: -15,
-        count: 12,
-        stepZ: 2.2,
-        value: 2
+        count: 6,
+        stepZ: 2.0,
+        value: 1
+      },
+      {
+        type: 'enemy_wave',
+        z: -18,
+        enemyType: 'runner',
+        count: 42,
+        hp: 54,
+        laneX: -1.7,
+        spreadX: 1.5,
+        depth: 8
       },
       {
         type: 'obstacle_row',
-        z: -25,
+        z: -28,
         items: [
           { kind: 'container', x: -2.25, hp: 550, reward: { type: 'helicopter' } }
         ]
       },
       {
         type: 'enemy_wave',
-        z: -48,
+        z: -46,
         enemyType: 'runner',
-        count: 74,
-        hp: 58,
+        count: 64,
+        hp: 60,
         laneX: 1.3,
         spreadX: 2.35,
-        depth: 13
+        depth: 12
       },
       {
         type: 'miniboss_horde',
-        z: -74,
+        z: -70,
         laneX: -2.0,
-        bossHp: 2000,
+        bossHp: 2100,
         bossName: 'ПОЛЯРНЫЙ БУР',
         bossType: 'ice',
         bossSubtitle: 'Крио-колосс',
         enemyType: 'mixed',
-        count: 96,
+        count: 76,
         enemyHp: 68,
         spreadX: 2.15,
-        depth: 15
+        depth: 13
       },
       {
         type: 'obstacle_row',
-        z: -112,
+        z: -94,
         items: [
           { kind: 'barrel', x: -2.2, hp: 475, reward: { type: 'weapon', weapon: 'minigun' } },
           { kind: 'tire_stack', x: 2.2, hp: 495, reward: { type: 'biplane' } }
         ]
       },
       {
+        type: 'enemy_wave',
+        z: -114,
+        enemyType: 'raider',
+        count: 66,
+        hp: 68,
+        laneX: -0.9,
+        spreadX: 2.9,
+        depth: 11
+      },
+      {
         type: 'gate_cascade',
         side: 'left',
-        zStart: -136,
-        count: 12,
-        stepZ: 2.2,
-        value: 2
+        zStart: -132,
+        count: 7,
+        stepZ: 2.0,
+        value: 1
       },
       {
         type: 'obstacle_row',
-        z: -148,
+        z: -142,
         items: [
           { kind: 'container', x: 2.25, hp: 740, reward: { type: 'moto' } }
         ]
       },
       {
         type: 'enemy_wave',
-        z: -174,
+        z: -162,
         enemyType: 'shield',
-        count: 44,
-        hp: 82,
+        count: 46,
+        hp: 84,
         laneX: 0,
         spreadX: 3.4,
         depth: 12
       },
       {
         type: 'miniboss_horde',
-        z: -204,
+        z: -186,
         laneX: 2.0,
-        bossHp: 2370,
+        bossHp: 2450,
         bossName: 'ЛЕДЯНОЙ РАЗРУШИТЕЛЬ',
         bossType: 'ice',
         bossSubtitle: 'Крио-колосс',
         enemyType: 'shield',
         count: 52,
-        enemyHp: 83,
+        enemyHp: 85,
         spreadX: 2.2,
-        depth: 14
+        depth: 13
       },
       {
         type: 'gate_pair',
-        z: -242,
-        left: { op: 'add', value: -20, shootable: true, step: 4, max: 42 },
+        z: -210,
+        left: { op: 'add', value: -22, shootable: true, step: 3, max: 20 },
         right: { op: 'mul', value: 2, shootable: false }
       },
       {
+        type: 'enemy_wave',
+        z: -228,
+        enemyType: 'runner',
+        count: 68,
+        hp: 64,
+        laneX: -0.8,
+        spreadX: 3.0,
+        depth: 11
+      },
+      {
         type: 'obstacle_row',
-        z: -270,
+        z: -250,
         items: [
           { kind: 'tire_stack', x: -2.25, hp: 620, reward: { type: 'biplane' } },
           { kind: 'container', x: 2.25, hp: 950, reward: { type: 'weapon', weapon: 'laser' } }
@@ -1209,36 +1385,34 @@ export const LEVELS = [
       },
       {
         type: 'enemy_wave',
-        z: -302,
+        z: -272,
         enemyType: 'mixed',
-        count: 108,
-        hp: 74,
+        count: 82,
+        hp: 76,
         laneX: 0,
         spreadX: 3.65,
-        depth: 16
-      },
-      {
-        type: 'gate_cascade',
-        side: 'right',
-        zStart: -328,
-        count: 10,
-        stepZ: 2.2,
-        value: 2
-      },
-      {
-        type: 'enemy_wave',
-        z: -356,
-        enemyType: 'raider',
-        count: 82,
-        hp: 70,
-        laneX: 0,
-        spreadX: 3.5,
         depth: 14
       },
       {
+        type: 'gate_pair',
+        z: -296,
+        left: { op: 'add', value: -18, shootable: true, step: 2, max: 14 },
+        right: { op: 'add', value: -16, shootable: false }
+      },
+      {
+        type: 'enemy_wave',
+        z: -314,
+        enemyType: 'raider',
+        count: 78,
+        hp: 74,
+        laneX: 0,
+        spreadX: 3.5,
+        depth: 13
+      },
+      {
         type: 'boss',
-        z: -385,
-        hp: 5000,
+        z: -336,
+        hp: 5400,
         name: 'КРИО-ЛЕВИАФАН',
         bossType: 'ice',
         bossSubtitle: 'Крио-колосс',
@@ -1250,152 +1424,182 @@ export const LEVELS = [
     id: 6,
     name: 'Багровая цитадель',
     theme: 'highway',
-    length: 415,
+    length: 376,
     rewardCoins: 225,
-    enemySpeedMult: 0.94,
+    enemySpeedMult: 1.08,
     shots: [
       {
         type: 'gate_cascade',
         side: 'left',
         zStart: -15,
-        count: 12,
-        stepZ: 2.2,
-        value: 2
+        count: 6,
+        stepZ: 2.0,
+        value: 1
+      },
+      {
+        type: 'enemy_wave',
+        z: -18,
+        enemyType: 'runner',
+        count: 46,
+        hp: 78,
+        laneX: 1.7,
+        spreadX: 1.5,
+        depth: 8
       },
       {
         type: 'obstacle_row',
-        z: -26,
+        z: -28,
         items: [
           { kind: 'container', x: 2.25, hp: 715, reward: { type: 'helicopter' } }
         ]
       },
       {
         type: 'enemy_wave',
-        z: -50,
+        z: -48,
         enemyType: 'runner',
-        count: 78,
-        hp: 83,
+        count: 72,
+        hp: 84,
         laneX: -1.2,
         spreadX: 2.4,
-        depth: 13
+        depth: 12
       },
       {
         type: 'miniboss_horde',
-        z: -78,
+        z: -72,
         laneX: 2.0,
-        bossHp: 2750,
+        bossHp: 3100,
         bossName: 'ШТУРМ-МЕХ М1',
         bossType: 'mech',
         bossSubtitle: 'Огненный мех',
         enemyType: 'mixed',
-        count: 100,
-        enemyHp: 95,
+        count: 84,
+        enemyHp: 96,
         spreadX: 2.2,
-        depth: 15
+        depth: 14
       },
-      // Трёхполосный ряд препятствий: выбор между пулемётом, отрядом и байком
       {
         type: 'obstacle_row',
-        z: -116,
+        z: -96,
         items: [
           { kind: 'tire_stack', x: -2.4, hp: 595, reward: { type: 'weapon', weapon: 'minigun' } },
-          { kind: 'barrel', x: 0, hp: 540, reward: { type: 'squad', value: 18 } },
+          { kind: 'barrel', x: 0, hp: 540, reward: { type: 'squad', value: 11 } },
           { kind: 'tire_stack', x: 2.4, hp: 700, reward: { type: 'moto' } }
         ]
       },
       {
+        type: 'enemy_wave',
+        z: -116,
+        enemyType: 'raider',
+        count: 74,
+        hp: 94,
+        laneX: 0.9,
+        spreadX: 2.9,
+        depth: 12
+      },
+      {
         type: 'gate_cascade',
         side: 'right',
-        zStart: -140,
-        count: 12,
-        stepZ: 2.2,
-        value: 2
+        zStart: -136,
+        count: 7,
+        stepZ: 2.0,
+        value: 1
       },
       {
         type: 'obstacle_row',
-        z: -152,
+        z: -146,
         items: [
           { kind: 'container', x: -2.25, hp: 975, reward: { type: 'biplane' } }
         ]
       },
       {
         type: 'enemy_wave',
-        z: -178,
+        z: -166,
         enemyType: 'shield',
-        count: 46,
-        hp: 115,
+        count: 50,
+        hp: 118,
         laneX: 0,
         spreadX: 3.45,
         depth: 12
       },
       {
         type: 'miniboss_horde',
-        z: -210,
+        z: -190,
         laneX: -2.0,
-        bossHp: 3260,
+        bossHp: 3650,
         bossName: 'БАГРОВЫЙ ЦЕНТУРИОН',
         bossType: 'general',
         bossSubtitle: 'Командир Синдиката',
         enemyType: 'mixed',
-        count: 104,
-        enemyHp: 102,
+        count: 88,
+        enemyHp: 104,
         spreadX: 2.25,
-        depth: 15
+        depth: 14
       },
       {
         type: 'gate_pair',
-        z: -248,
+        z: -214,
         left: { op: 'mul', value: 2, shootable: false },
-        right: { op: 'add', value: -24, shootable: true, step: 4, max: 48 }
+        right: { op: 'add', value: -24, shootable: true, step: 3, max: 20 }
       },
-      // Трёхполосный арсенал перед финальным штурмом
+      {
+        type: 'enemy_wave',
+        z: -232,
+        enemyType: 'runner',
+        count: 76,
+        hp: 90,
+        laneX: 0.8,
+        spreadX: 3.1,
+        depth: 12
+      },
       {
         type: 'obstacle_row',
-        z: -278,
+        z: -254,
         items: [
           { kind: 'tire_stack', x: -2.4, hp: 820, reward: { type: 'helicopter' } },
-          { kind: 'barrel', x: 0, hp: 665, reward: { type: 'squad', value: 22 } },
+          { kind: 'barrel', x: 0, hp: 665, reward: { type: 'squad', value: 12 } },
           { kind: 'tire_stack', x: 2.4, hp: 1100, reward: { type: 'weapon', weapon: 'laser' } }
         ]
       },
       {
         type: 'enemy_wave',
-        z: -312,
+        z: -276,
         enemyType: 'mixed',
-        count: 110,
-        hp: 109,
+        count: 90,
+        hp: 110,
         laneX: 0,
         spreadX: 3.65,
-        depth: 16
-      },
-      {
-        type: 'gate_cascade',
-        side: 'left',
-        zStart: -338,
-        count: 10,
-        stepZ: 2.2,
-        value: 2
+        depth: 14
       },
       {
         type: 'gate_pair',
-        z: -366,
-        left: { op: 'add', value: 18, shootable: true, step: 2, max: 38 },
-        right: { op: 'mul', value: 2, shootable: false }
+        z: -300,
+        left: { op: 'add', value: -22, shootable: true, step: 3, max: 18 },
+        right: { op: 'add', value: -18, shootable: false }
       },
       {
         type: 'enemy_wave',
-        z: -384,
+        z: -318,
         enemyType: 'raider',
+        count: 82,
+        hp: 102,
+        laneX: 0,
+        spreadX: 3.6,
+        depth: 13
+      },
+      {
+        type: 'enemy_wave',
+        z: -342,
+        enemyType: 'mixed',
         count: 86,
-        hp: 98,
+        hp: 108,
         laneX: 0,
         spreadX: 3.6,
         depth: 13
       },
       {
         type: 'boss',
-        z: -405,
-        hp: 7180,
+        z: -366,
+        hp: 8800,
         name: 'ОГНЕННЫЙ ТИТАН-М2',
         bossType: 'mech',
         bossSubtitle: 'Огненный мех',
@@ -1421,113 +1625,109 @@ function getEndlessBossInfo(levelId, theme) {
   };
 }
 
+function safeHp(val) {
+  if (!Number.isFinite(val)) return 1e30;
+  return Math.max(1, Math.min(1e30, Math.round(val)));
+}
+
+function getProceduralBaseWaveCount(levelId) {
+  const L = Math.max(1, Math.floor(levelId || 1));
+  if (L <= 5) return 56;
+  if (L <= 15) {
+    const t = (L - 6) / 9;
+    return 76 + t * 34; // L6: 76 -> L15: 110
+  }
+  if (L <= 40) {
+    const t = (L - 15) / 25;
+    return 110 + t * 48; // L15: 110 -> L40: 158
+  }
+  if (L <= 100) {
+    const t = (L - 40) / 60;
+    return 158 + t * 40; // L40: 158 -> L100: 198
+  }
+  const t = Math.min(1, Math.log1p(L - 100) / Math.log1p(9900));
+  return 198 + t * 18; // L100+: 198 -> 216 (capped at 220 in getEndlessWaveStats)
+}
+
 function getEndlessWaveStats(enemyType, baseHp, baseCount) {
+  const MAX_WAVE_COUNT = 220;
   if (enemyType === 'shield') {
     return {
-      count: Math.max(32, Math.round(baseCount * 0.48)),
-      hp: Math.max(1, Math.round(baseHp * 1.35))
+      count: Math.min(135, Math.max(40, Math.round(baseCount * 0.56))),
+      hp: safeHp(baseHp * 1.38)
     };
   }
   if (enemyType === 'runner') {
     return {
-      count: Math.min(90, Math.round(baseCount * 0.85)),
-      hp: Math.max(4, Math.round(baseHp * 0.72))
+      count: Math.min(210, Math.round(baseCount * 0.94)),
+      hp: safeHp(Math.max(4, baseHp * 0.78))
     };
   }
   if (enemyType === 'cyber') {
     return {
-      count: Math.min(96, Math.round(baseCount * 0.92)),
-      hp: Math.max(1, Math.round(baseHp * 1.1))
+      count: Math.min(MAX_WAVE_COUNT, Math.round(baseCount * 0.98)),
+      hp: safeHp(baseHp * 1.12)
     };
   }
   if (enemyType === 'desert') {
     return {
-      count: Math.min(100, Math.round(baseCount * 0.96)),
-      hp: Math.max(1, Math.round(baseHp * 0.95))
+      count: Math.min(MAX_WAVE_COUNT, Math.round(baseCount * 1.02)),
+      hp: safeHp(baseHp * 0.98)
     };
   }
   if (enemyType === 'lava') {
     return {
-      count: Math.min(92, Math.round(baseCount * 0.88)),
-      hp: Math.max(1, Math.round(baseHp * 1.18))
+      count: Math.min(212, Math.round(baseCount * 0.94)),
+      hp: safeHp(baseHp * 1.2)
     };
   }
   if (enemyType === 'hazmat') {
     return {
-      count: Math.min(94, Math.round(baseCount * 0.9)),
-      hp: Math.max(1, Math.round(baseHp * 1.08))
+      count: Math.min(215, Math.round(baseCount * 0.96)),
+      hp: safeHp(baseHp * 1.1)
     };
   }
   if (enemyType === 'astro') {
     return {
-      count: Math.min(92, Math.round(baseCount * 0.88)),
-      hp: Math.max(1, Math.round(baseHp * 1.14))
+      count: Math.min(215, Math.round(baseCount * 0.95)),
+      hp: safeHp(baseHp * 1.16)
     };
   }
   if (enemyType === 'arctic') {
     return {
-      count: Math.min(96, Math.round(baseCount * 0.92)),
-      hp: Math.max(1, Math.round(baseHp * 1.12))
+      count: Math.min(MAX_WAVE_COUNT, Math.round(baseCount * 0.98)),
+      hp: safeHp(baseHp * 1.14)
     };
   }
   if (enemyType === 'mixed') {
     return {
-      count: Math.min(110, Math.round(baseCount * 1.05)),
-      hp: Math.max(1, Math.round(baseHp * 1.05))
+      count: Math.min(MAX_WAVE_COUNT, Math.round(baseCount * 1.08)),
+      hp: safeHp(baseHp * 1.06)
     };
   }
   return {
-    count: Math.min(105, Math.round(baseCount)),
-    hp: Math.max(1, Math.round(baseHp))
+    count: Math.min(MAX_WAVE_COUNT, Math.round(baseCount)),
+    hp: safeHp(baseHp)
   };
 }
 
-const EARLY_SOFTENING = {
-  1: { hp: 0.70, count: 0.72 },
-  2: { hp: 0.68, count: 0.78 },
-  3: { hp: 0.74, count: 0.84 },
-  4: { hp: 0.82, count: 0.90 },
-  5: { hp: 0.90, count: 0.95 }
-};
-
 function applyHardScalingToShots(shots, levelId) {
-  const early = EARLY_SOFTENING[levelId];
-  if (early) {
-    for (const shot of shots) {
-      if (shot.type === 'boss' && Number.isFinite(shot.hp)) {
-        shot.hp = Math.max(1, Math.round(shot.hp * early.hp));
-      } else if (shot.type === 'miniboss_horde') {
-        if (Number.isFinite(shot.bossHp)) shot.bossHp = Math.max(1, Math.round(shot.bossHp * early.hp));
-        if (Number.isFinite(shot.enemyHp)) shot.enemyHp = Math.max(1, Math.round(shot.enemyHp * early.hp));
-        if (Number.isFinite(shot.count)) shot.count = Math.max(12, Math.round(shot.count * early.count));
-      } else if (shot.type === 'enemy_wave') {
-        if (Number.isFinite(shot.hp)) shot.hp = Math.max(1, Math.round(shot.hp * early.hp));
-        if (Number.isFinite(shot.count)) shot.count = Math.max(12, Math.round(shot.count * early.count));
-      } else if (shot.type === 'obstacle_row' && Array.isArray(shot.items)) {
-        for (const item of shot.items) {
-          if (Number.isFinite(item.hp)) item.hp = Math.max(10, Math.round(item.hp * early.hp));
-        }
-      }
-    }
-    return;
-  }
-
   const bossMult = getBossHardMultiplier(levelId);
   const waveMult = getWaveHardHpMultiplier(levelId);
   if (bossMult === 1.0 && waveMult === 1.0) return;
 
   for (const shot of shots) {
     if (shot.type === 'boss' && Number.isFinite(shot.hp)) {
-      shot.hp = Math.max(1, Math.round(shot.hp * bossMult));
+      shot.hp = safeHp(shot.hp * bossMult);
     } else if (shot.type === 'miniboss_horde') {
       if (Number.isFinite(shot.bossHp)) {
-        shot.bossHp = Math.max(1, Math.round(shot.bossHp * bossMult));
+        shot.bossHp = safeHp(shot.bossHp * bossMult);
       }
       if (waveMult > 1.0 && Number.isFinite(shot.enemyHp)) {
-        shot.enemyHp = Math.max(1, Math.round(shot.enemyHp * waveMult));
+        shot.enemyHp = safeHp(shot.enemyHp * waveMult);
       }
     } else if (shot.type === 'enemy_wave' && waveMult > 1.0 && Number.isFinite(shot.hp)) {
-      shot.hp = Math.max(1, Math.round(shot.hp * waveMult));
+      shot.hp = safeHp(shot.hp * waveMult);
     }
   }
 }
@@ -1594,59 +1794,74 @@ export function getLevelConfig(levelNumber) {
   const secondSide = firstCascadeRight ? 'left' : 'right';
   const secondOppX = firstCascadeRight ? 2.25 : -2.25;
 
-  // Базовое HP врагов и боссов привязано к getLevelDifficultyScale(id)
+  // Базовое HP и размер волн растут вместе с уровнем
   const baseEnemyHp = 10.0 * scale;
-  const w1 = getEndlessWaveStats(wave1Type, baseEnemyHp * 0.85, 76);
-  const mb1Stats = getEndlessWaveStats(mb1Type, baseEnemyHp * 0.95, 90);
-  const w2 = getEndlessWaveStats(wave2Type, baseEnemyHp * 1.02, 86);
-  const mb2Stats = getEndlessWaveStats(mb2Type, baseEnemyHp * 1.1, 96);
-  const climaxStats = getEndlessWaveStats(climaxType, baseEnemyHp * 1.18, 104);
+  const levelWaveCount = getProceduralBaseWaveCount(id);
+  const openerAmbush = getEndlessWaveStats(wave1Type, baseEnemyHp * 0.76, levelWaveCount * 0.62);
+  const w1 = getEndlessWaveStats(wave1Type, baseEnemyHp * 0.88, levelWaveCount * 0.9);
+  const mb1Stats = getEndlessWaveStats(mb1Type, baseEnemyHp * 0.98, levelWaveCount * 0.98);
+  const midAmbush = getEndlessWaveStats(wave2Type, baseEnemyHp * 0.94, levelWaveCount * 0.84);
+  const w2 = getEndlessWaveStats(wave2Type, baseEnemyHp * 1.04, levelWaveCount * 0.98);
+  const mb2Stats = getEndlessWaveStats(mb2Type, baseEnemyHp * 1.12, levelWaveCount * 1.04);
+  const climaxAmbush = getEndlessWaveStats(pickEnemy(2), baseEnemyHp * 1.12, levelWaveCount * 0.96);
+  const climaxStats = getEndlessWaveStats(climaxType, baseEnemyHp * 1.2, levelWaveCount * 1.12);
 
-  const gateNegative = -Math.min(75, Math.round(24 + (id - 6) * 1.2));
-  const gateMax = Math.min(115, Math.round(52 + (id - 6) * 1.1));
-  const gateStep = id >= 20 ? 5 : 4;
+  const gateNegative = -Math.min(48, Math.round(24 + (id - 6) * 0.45));
+  const gateMax = Math.min(30, Math.round(18 + Math.min(12, (id - 6) * 0.2)));
+  const gateStep = id >= 20 ? 3 : 2;
 
-  // Плавное увеличение длительности раунда: ~425 на L7 -> ~580 к L50 -> ~680 кап
-  const gapBoost = Math.min(3, Math.floor((id - 7) / 14));
-  const extraSegments =
-    id < 12 ? 1 : id < 24 ? 2 : id < 45 ? 3 : id < 95 ? 4 : 5;
+  // Плавная длина трассы без растягивания пустот: ~420 на L7 -> ~525 на L20 -> ~600 на L40 -> 680 кап
   const MAX_TRACK_LENGTH = 680;
-  const CLIMAX_SPAN = 114; // от решающей пары ворот до босса + 10м запас
+  const targetLength = Math.min(
+    MAX_TRACK_LENGTH,
+    405 + Math.round(Math.min(1, Math.log1p(id - 6) / Math.log1p(94)) * 275)
+  );
+  const CLIMAX_SPAN = 92; // от решающей пары ворот до босса + 10м запас
 
   const shots = [
-    // 1. Стартовый каскад + контейнер с вертолётом
+    // 1. Стартовый короткий каскад (+6) + мгновенная засада на соседней полосе + вертолёт
     {
       type: 'gate_cascade',
       side: firstSide,
       zStart: -15,
-      count: 12,
-      stepZ: 2.2,
-      value: 2
+      count: 6,
+      stepZ: 2.0,
+      value: 1
+    },
+    {
+      type: 'enemy_wave',
+      z: -18,
+      enemyType: wave1Type,
+      count: openerAmbush.count,
+      hp: openerAmbush.hp,
+      laneX: oppX * 0.72,
+      spreadX: 1.55,
+      depth: 8
     },
     {
       type: 'obstacle_row',
-      z: -25,
+      z: -28,
       items: [
-        { kind: 'container', x: oppX, hp: Math.round(74 * scale), reward: { type: 'helicopter' } }
+        { kind: 'container', x: oppX, hp: safeHp(74 * scale), reward: { type: 'helicopter' } }
       ]
     },
     // 2. Первая тематическая волна биома
     {
       type: 'enemy_wave',
-      z: -48,
+      z: -46,
       enemyType: wave1Type,
       count: w1.count,
       hp: w1.hp,
-      laneX: -oppX * 0.55,
+      laneX: -oppX * 0.52,
       spreadX: 2.4,
-      depth: 13
+      depth: 12
     },
     // 3. Первый мини-босс с ордой
     {
       type: 'miniboss_horde',
-      z: -78,
-      laneX: oppX * 0.9,
-      bossHp: Math.round(275 * scale),
+      z: -68,
+      laneX: oppX * 0.88,
+      bossHp: safeHp(285 * scale),
       bossName: `АВАНГАРД #${id}`,
       bossType: miniBoss1Archetype,
       bossSubtitle: (BOSS_ARCHETYPE_META[miniBoss1Archetype] || BOSS_ARCHETYPE_META.titan).subtitle,
@@ -1654,44 +1869,56 @@ export function getLevelConfig(levelNumber) {
       count: mb1Stats.count,
       enemyHp: mb1Stats.hp,
       spreadX: 2.15,
-      depth: 15
+      depth: 13
     }
   ];
 
-  let z = -114;
+  let z = -90;
 
-  // 4. Базовый средний блок (арсенал + каскад + волна + второй мини-босс)
+  // 4. Плотный средний блок (арсенал + засада + 2-й и последний каскад + волна + второй мини-босс)
   shots.push({
     type: 'obstacle_row',
     z,
     items: [
-      { kind: altObstacle, x: -2.25, hp: Math.round(61 * scale), reward: { type: 'weapon', weapon: 'minigun' } },
-      { kind: altObstacle, x: 2.25, hp: Math.round(72 * scale), reward: id % 2 === 0 ? { type: 'moto' } : { type: 'biplane' } }
+      { kind: altObstacle, x: -2.25, hp: safeHp(62 * scale), reward: { type: 'weapon', weapon: 'minigun' } },
+      { kind: altObstacle, x: 2.25, hp: safeHp(74 * scale), reward: id % 2 === 0 ? { type: 'moto' } : { type: 'biplane' } }
     ]
   });
-  z -= 24 + gapBoost;
+  z -= 18;
+
+  shots.push({
+    type: 'enemy_wave',
+    z,
+    enemyType: wave2Type,
+    count: midAmbush.count,
+    hp: midAmbush.hp,
+    laneX: -secondOppX * 0.45,
+    spreadX: 2.6,
+    depth: 10
+  });
+  z -= 16;
 
   shots.push({
     type: 'gate_cascade',
     side: secondSide,
     zStart: z,
-    count: 12,
-    stepZ: 2.2,
-    value: 2
+    count: 7,
+    stepZ: 2.0,
+    value: 1
   });
   shots.push({
     type: 'obstacle_row',
-    z: z - 12,
+    z: z - 10,
     items: [
       {
         kind: 'container',
         x: secondOppX,
-        hp: Math.round(98 * scale),
+        hp: safeHp(98 * scale),
         reward: id % 2 === 0 ? { type: 'biplane' } : { type: 'moto' }
       }
     ]
   });
-  z -= 38 + gapBoost;
+  z -= 24;
 
   shots.push({
     type: 'enemy_wave',
@@ -1703,13 +1930,13 @@ export function getLevelConfig(levelNumber) {
     spreadX: 3.45,
     depth: 13
   });
-  z -= 32 + gapBoost;
+  z -= 24;
 
   shots.push({
     type: 'miniboss_horde',
     z,
-    laneX: secondOppX * 0.9,
-    bossHp: Math.round(325 * scale),
+    laneX: secondOppX * 0.88,
+    bossHp: safeHp(335 * scale),
     bossName: `КОМАНДИР #${id}`,
     bossType: miniBoss2Archetype,
     bossSubtitle: (BOSS_ARCHETYPE_META[miniBoss2Archetype] || BOSS_ARCHETYPE_META.titan).subtitle,
@@ -1717,25 +1944,33 @@ export function getLevelConfig(levelNumber) {
     count: mb2Stats.count,
     enemyHp: mb2Stats.hp,
     spreadX: 2.2,
-    depth: 15
+    depth: 14
   });
-  z -= 36 + gapBoost;
+  z -= 24;
 
-  // 5. Динамические дополнительные боевые сегменты (плавно удлиняют забег до 680м)
-  for (let seg = 0; seg < extraSegments; seg += 1) {
-    const segKind = seg % 3;
-    const segSpan = segKind === 2 ? 70 + gapBoost * 2 : 52 + gapBoost;
-    if (Math.abs(z) + segSpan + CLIMAX_SPAN > MAX_TRACK_LENGTH) {
-      break;
-    }
-
+  // 5. Плотные боевые сегменты до целевой длины (0 пустых перегонов, 0 лишних x2 и каскадов)
+  let seg = 0;
+  while (Math.abs(z) + 56 + CLIMAX_SPAN <= targetLength) {
+    const segKind = (id + seg) % 4;
     const segEnemyType = pickEnemy(seg + 2);
-    const segStats = getEndlessWaveStats(segEnemyType, baseEnemyHp * (1.04 + seg * 0.04), 88 + seg * 3);
-    const segSide = (id + seg) % 2 === 0 ? 'left' : 'right';
-    const segOppX = segSide === 'left' ? 2.25 : -2.25;
+    const segEnemyType2 = pickEnemy(seg + 3);
+    const segStats = getEndlessWaveStats(
+      segEnemyType,
+      baseEnemyHp * (1.04 + Math.min(0.24, seg * 0.035)),
+      levelWaveCount * (0.96 + Math.min(0.14, seg * 0.02))
+    );
+    const segFlankStats = getEndlessWaveStats(
+      segEnemyType2,
+      baseEnemyHp * (1.0 + Math.min(0.2, seg * 0.03)),
+      levelWaveCount * 0.86
+    );
+    const segOppX = (id + seg) % 2 === 0 ? 2.25 : -2.25;
+    const trapPenalty = -Math.min(26, 15 + Math.floor(id / 20));
+    const shootableStart = -Math.min(30, 20 + Math.floor(id / 25));
+    const shootableMax = Math.min(18, 14 + Math.floor(id / 50));
 
     if (segKind === 0) {
-      // Волна + призовой ряд
+      // Волна + арсенал + фланговая засада
       shots.push({
         type: 'enemy_wave',
         z,
@@ -1744,36 +1979,43 @@ export function getLevelConfig(levelNumber) {
         hp: segStats.hp,
         laneX: (seg % 2 === 0 ? 1 : -1) * 0.85,
         spreadX: 2.9,
-        depth: 13
+        depth: 12
       });
-      z -= 28 + gapBoost;
+      z -= 22;
       shots.push({
         type: 'obstacle_row',
         z,
         items: [
-          { kind: altObstacle, x: -2.25, hp: Math.round(78 * scale), reward: { type: 'squad', value: 16 + Math.min(20, Math.floor(id / 10)) } },
-          { kind: 'container', x: 2.25, hp: Math.round(92 * scale), reward: seg % 2 === 0 ? { type: 'moto' } : { type: 'helicopter' } }
+          { kind: altObstacle, x: -2.25, hp: safeHp(78 * scale), reward: { type: 'squad', value: 8 + Math.min(8, Math.floor(id / 25)) } },
+          { kind: 'container', x: 2.25, hp: safeHp(92 * scale), reward: seg % 2 === 0 ? { type: 'moto' } : { type: 'helicopter' } }
         ]
       });
-      z -= 26;
+      z -= 18;
+      shots.push({
+        type: 'enemy_wave',
+        z,
+        enemyType: segEnemyType2,
+        count: segFlankStats.count,
+        hp: segFlankStats.hp,
+        laneX: (seg % 2 === 0 ? -1 : 1) * 0.9,
+        spreadX: 2.8,
+        depth: 11
+      });
+      z -= 22;
     } else if (segKind === 1) {
-      // Каскад ворот + плотная волна
+      // Тактическая ловушка ворот (нельзя стрелять -15..-26 vs простреливаемые -20 -> +14) + мгновенная засада + оружейный контейнер
+      const trapLeft = (id + seg) % 2 === 0;
       shots.push({
-        type: 'gate_cascade',
-        side: segSide,
-        zStart: z,
-        count: 10,
-        stepZ: 2.2,
-        value: 2
+        type: 'gate_pair',
+        z,
+        left: trapLeft
+          ? { op: 'add', value: trapPenalty, shootable: false }
+          : { op: 'add', value: shootableStart, shootable: true, step: 3, max: shootableMax },
+        right: trapLeft
+          ? { op: 'add', value: shootableStart, shootable: true, step: 3, max: shootableMax }
+          : { op: 'add', value: trapPenalty, shootable: false }
       });
-      shots.push({
-        type: 'obstacle_row',
-        z: z - 11,
-        items: [
-          { kind: altObstacle, x: segOppX, hp: Math.round(84 * scale), reward: { type: 'weapon', weapon: seg % 2 === 0 ? 'shotgun' : 'minigun' } }
-        ]
-      });
-      z -= 30 + gapBoost;
+      z -= 16;
       shots.push({
         type: 'enemy_wave',
         z,
@@ -1782,17 +2024,26 @@ export function getLevelConfig(levelNumber) {
         hp: segStats.hp,
         laneX: 0,
         spreadX: 3.5,
-        depth: 14
+        depth: 13
       });
-      z -= 28;
-    } else {
-      // Элитный мини-босс + тактические ворота
+      z -= 22;
+      shots.push({
+        type: 'obstacle_row',
+        z,
+        items: [
+          { kind: altObstacle, x: segOppX, hp: safeHp(84 * scale), reward: { type: 'weapon', weapon: seg % 2 === 0 ? 'shotgun' : 'minigun' } },
+          { kind: 'barrel', x: -segOppX, hp: safeHp(68 * scale), reward: { type: 'squad', value: 7 } }
+        ]
+      });
+      z -= 20;
+    } else if (segKind === 2) {
+      // Элитный мини-босс + двойная простреливаемая пара ворот + добивающая волна
       const extraMbType = pickMiniBoss(seg + 2);
       shots.push({
         type: 'miniboss_horde',
         z,
         laneX: segOppX * 0.85,
-        bossHp: Math.round(350 * scale),
+        bossHp: safeHp(360 * scale),
         bossName: `ЭЛИТА #${id}`,
         bossType: extraMbType,
         bossSubtitle: (BOSS_ARCHETYPE_META[extraMbType] || BOSS_ARCHETYPE_META.titan).subtitle,
@@ -1800,48 +2051,112 @@ export function getLevelConfig(levelNumber) {
         count: segStats.count,
         enemyHp: segStats.hp,
         spreadX: 2.25,
-        depth: 14
+        depth: 13
       });
-      z -= 36 + gapBoost;
+      z -= 24;
       shots.push({
         type: 'gate_pair',
         z,
-        left: seg % 2 === 0
-          ? { op: 'add', value: 16, shootable: true, step: 2, max: 42 }
-          : { op: 'mul', value: 2, shootable: false },
-        right: seg % 2 === 0
-          ? { op: 'mul', value: 2, shootable: false }
-          : { op: 'add', value: 16, shootable: true, step: 2, max: 42 }
+        left: { op: 'add', value: shootableStart - 2, shootable: true, step: 3, max: shootableMax + 2 },
+        right: { op: 'add', value: shootableStart + 4, shootable: true, step: 2, max: shootableMax - 2 }
       });
-      z -= 30 + gapBoost;
+      z -= 16;
+      shots.push({
+        type: 'enemy_wave',
+        z,
+        enemyType: segEnemyType2,
+        count: segFlankStats.count,
+        hp: segFlankStats.hp,
+        laneX: 0,
+        spreadX: 3.4,
+        depth: 12
+      });
+      z -= 22;
+    } else {
+      // Двойной блиц-штурм волн + бронированный контейнер
+      shots.push({
+        type: 'enemy_wave',
+        z,
+        enemyType: segEnemyType,
+        count: segStats.count,
+        hp: segStats.hp,
+        laneX: -0.95,
+        spreadX: 2.7,
+        depth: 11
+      });
+      z -= 20;
+      shots.push({
+        type: 'enemy_wave',
+        z,
+        enemyType: segEnemyType2,
+        count: segFlankStats.count,
+        hp: segFlankStats.hp,
+        laneX: 0.95,
+        spreadX: 2.7,
+        depth: 11
+      });
+      z -= 20;
+      shots.push({
+        type: 'obstacle_row',
+        z,
+        items: [
+          { kind: 'container', x: -2.25, hp: safeHp(96 * scale), reward: seg % 2 === 0 ? { type: 'biplane' } : { type: 'helicopter' } },
+          { kind: altObstacle, x: 2.25, hp: safeHp(82 * scale), reward: { type: 'weapon', weapon: 'minigun' } }
+        ]
+      });
+      z -= 20;
     }
+    seg += 1;
   }
 
-  // 6. Решающая пара ворот
-  shots.push({
-    type: 'gate_pair',
-    z,
-    left: id % 2 === 0
-      ? { op: 'mul', value: 2, shootable: false }
-      : { op: 'add', value: gateNegative, shootable: true, step: gateStep, max: gateMax },
-    right: id % 2 === 0
-      ? { op: 'add', value: gateNegative, shootable: true, step: gateStep, max: gateMax }
-      : { op: 'mul', value: 2, shootable: false }
-  });
-  z -= 28;
+  // 6. Решающая пара ворот (макс. ОДИН x2 на уровень; на нечётных L11+ вместо x2 две жёсткие простреливаемые)
+  const useSingleMul2 = id < 10 || id % 2 === 0;
+  if (useSingleMul2) {
+    shots.push({
+      type: 'gate_pair',
+      z,
+      left: id % 2 === 0
+        ? { op: 'mul', value: 2, shootable: false }
+        : { op: 'add', value: gateNegative, shootable: true, step: gateStep, max: gateMax },
+      right: id % 2 === 0
+        ? { op: 'add', value: gateNegative, shootable: true, step: gateStep, max: gateMax }
+        : { op: 'mul', value: 2, shootable: false }
+    });
+  } else {
+    shots.push({
+      type: 'gate_pair',
+      z,
+      left: { op: 'add', value: -25, shootable: true, step: 3, max: 22 },
+      right: { op: 'add', value: -18, shootable: true, step: 2, max: 18 }
+    });
+  }
+  z -= 18;
 
-  // 7. Предфинальный арсенал (лазер + вертолёт)
+  // 7. Засада сразу за решающими воротами
+  shots.push({
+    type: 'enemy_wave',
+    z,
+    enemyType: pickEnemy(2),
+    count: climaxAmbush.count,
+    hp: climaxAmbush.hp,
+    laneX: (id % 2 === 0 ? 1 : -1) * 0.75,
+    spreadX: 3.1,
+    depth: 12
+  });
+  z -= 20;
+
+  // 8. Предфинальный арсенал (лазер + вертолёт)
   shots.push({
     type: 'obstacle_row',
     z,
     items: [
-      { kind: 'container', x: -2.25, hp: Math.round(110 * scale), reward: { type: 'weapon', weapon: 'laser' } },
-      { kind: 'container', x: 2.25, hp: Math.round(86 * scale), reward: { type: 'helicopter' } }
+      { kind: 'container', x: -2.25, hp: safeHp(110 * scale), reward: { type: 'weapon', weapon: 'laser' } },
+      { kind: 'container', x: 2.25, hp: safeHp(86 * scale), reward: { type: 'helicopter' } }
     ]
   });
-  z -= 30;
+  z -= 20;
 
-  // 8. Кульминационная волна перед боссом
+  // 9. Кульминационная волна перед боссом
   shots.push({
     type: 'enemy_wave',
     z,
@@ -1850,20 +2165,9 @@ export function getLevelConfig(levelNumber) {
     hp: climaxStats.hp,
     laneX: 0,
     spreadX: 3.65,
-    depth: 16
+    depth: 15
   });
-  z -= 26;
-
-  // 9. Финальный каскад подкрепления
-  shots.push({
-    type: 'gate_cascade',
-    side: firstSide,
-    zStart: z,
-    count: 10,
-    stepZ: 2.2,
-    value: 2
-  });
-  z -= 26;
+  z -= 22;
 
   // 10. Финальный босс уровня (всегда на length - 10)
   const bossZ = Math.max(-(MAX_TRACK_LENGTH - 10), z);
@@ -1872,7 +2176,7 @@ export function getLevelConfig(levelNumber) {
   shots.push({
     type: 'boss',
     z: bossZ,
-    hp: Math.round(720 * scale),
+    hp: safeHp(740 * scale),
     name: bossName,
     bossType,
     bossSubtitle,
