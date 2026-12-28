@@ -17,6 +17,8 @@ import {
 import { getLevelConfig } from './levels.js';
 import {
   HERO_DEFS,
+  computeLiveMiniBossHp,
+  computeLiveWaveDirective,
   formatBigNumber,
   getAdaptiveChallengeProfile,
   getFullPlayerStats,
@@ -354,6 +356,9 @@ export class GameEngine {
     this.obstacles = [];
     this.hazards = [];
     this.enemyBolts = [];
+    this.pendingWaves = [];
+    this.pendingMiniBosses = [];
+    this._lastDirectorBannerTime = -10;
     this.roadSlowFactor = 1.0;
     this._biomeDecorKey = '';
     this._enemyBoltGeo = null;
@@ -1383,6 +1388,9 @@ export class GameEngine {
     this.cascadeGates.length = 0;
     this.obstacles.length = 0;
     this.enemies.length = 0;
+    this.pendingWaves.length = 0;
+    this.pendingMiniBosses.length = 0;
+    this._lastDirectorBannerTime = -10;
     this.miniBosses.length = 0;
     this.boss = null;
     this.biplanes.length = 0;
@@ -1827,6 +1835,9 @@ export class GameEngine {
     this.bossContactTimer = 0;
     this.cascadeCombo = 0;
     this.cascadeComboTimer = 0;
+    this.pendingWaves = [];
+    this.pendingMiniBosses = [];
+    this._lastDirectorBannerTime = -10;
     this.overdriveCharge = 0;
     this.overdriveTimer = 0;
     this._overdriveAuraTimer = 0;
@@ -1963,6 +1974,9 @@ export class GameEngine {
     this.bossContactTimer = 0;
     this.cascadeCombo = 0;
     this.cascadeComboTimer = 0;
+    this.pendingWaves = [];
+    this.pendingMiniBosses = [];
+    this._lastDirectorBannerTime = -10;
     this.overdriveCharge = 0;
     this.overdriveTimer = 0;
     this._overdriveAuraTimer = 0;
@@ -2247,7 +2261,7 @@ export class GameEngine {
     this.sound?.playBiplane?.();
   }
 
-  _spawnEnemyCluster(count, zFront, laneX, spreadX, depth, hp, enemyType = 'raider') {
+  _spawnEnemyCluster(count, zFront, laneX, spreadX, depth, hp, enemyType = 'raider', speedScale = 1) {
     const clampedCount = Math.max(1, Math.round(count));
     const minX = -PLAYER_HALF_LIMIT - 0.55;
     const maxX = PLAYER_HALF_LIMIT + 0.55;
@@ -2287,7 +2301,7 @@ export class GameEngine {
 
       this.enemies.push({
         type,
-        speedMult: typeCfg.speedMult,
+        speedMult: typeCfg.speedMult * speedScale,
         hitRadiusX: typeCfg.hitRadiusX,
         x: ex,
         z: ez,
@@ -2324,6 +2338,137 @@ export class GameEngine {
       return 'neon_samurai';
     }
     return 'titan';
+  }
+
+  _computeLiveCombatDps() {
+    const activeWeapon = WEAPONS[this.weaponId] || WEAPONS.pistol;
+    const weaponDmg = activeWeapon.damage || 1;
+    const pellets = activeWeapon.pellets || 1;
+    const fireRate = (activeWeapon.fireRate || 4) * (this.stats?.fireRateMult || 1);
+    const sq = Math.max(1, this.squadCount || 1);
+    const effSq = sq <= 35 ? sq : Math.min(sq, 35 + Math.pow(sq - 35, 0.72) * 2.2);
+    const critChance = Math.max(0, Math.min(1, this.stats?.critChance || 0));
+    const critMult = 1 + critChance * Math.max(0, (this.stats?.critMultiplier || 2.0) - 1);
+    let legendaryCount = this.challengeProfile?.legendaryCount;
+    let mythicCount = this.challengeProfile?.mythicCount;
+    if (legendaryCount === undefined || mythicCount === undefined) {
+      const heroDefs = Array.isArray(this.heroSquadDefs) ? this.heroSquadDefs : [];
+      legendaryCount = 0;
+      mythicCount = 0;
+      for (const h of heroDefs) {
+        const r = h?.baseRarity ?? 0;
+        if (r >= 4) mythicCount += 1;
+        else if (r === 3) legendaryCount += 1;
+      }
+    }
+    const heroSkillMult = 1 + (legendaryCount || 0) * 0.22 + (mythicCount || 0) * 0.45;
+    const totalDmgMult = this._getTotalDamageMult();
+    const squadDps =
+      weaponDmg * pellets * totalDmgMult * fireRate * effSq * critMult * heroSkillMult;
+    const droneCount =
+      this.drones?.getActiveCount?.() ||
+      this.drones?.getCount?.() ||
+      this.stats?.droneCount ||
+      0;
+    const droneDps = droneCount * (12 * totalDmgMult * (this.stats?.droneDamageMult || 1));
+    const hasHeli = Boolean(
+      this.hasHeli || this.helicopter || this.helicopterTimer > 0 || this.heliMesh?.visible
+    );
+    const heliDps = hasHeli
+      ? 55 * totalDmgMult * (1 + (this.stats?.hangarBonus || 0) * 0.15)
+      : 0;
+    return {
+      realDps: Math.max(8, squadDps + droneDps + heliDps),
+      droneCount,
+      hasHeli
+    };
+  }
+
+  _processPendingWaves() {
+    const hasWaves = this.pendingWaves && this.pendingWaves.length > 0;
+    const hasMiniBosses = this.pendingMiniBosses && this.pendingMiniBosses.length > 0;
+    if (!hasWaves && !hasMiniBosses) return;
+    const trackLength = Math.max(120, this.level?.length || 285);
+    const levelId = this.level?.id || 1;
+    if (hasWaves) {
+      for (let i = 0; i < this.pendingWaves.length; i++) {
+        const w = this.pendingWaves[i];
+        if (w.spawned) continue;
+        if (this.playerZ - w.z <= 40) {
+          w.spawned = true;
+          const { realDps, droneCount, hasHeli } = this._computeLiveCombatDps();
+          const progress = Math.min(1, Math.max(0, Math.abs(w.z) / trackLength));
+          const dir = computeLiveWaveDirective({
+            squadCount: this.squadCount,
+            elapsedSec: this.elapsed,
+            realDps,
+            hasHeli,
+            droneCount,
+            baseCount: w.count,
+            baseHp: w.hp,
+            challengeProfile: this.challengeProfile,
+            levelId,
+            progress,
+            isMiniBossHorde: Boolean(w.isMiniBossHorde)
+          });
+          const speedScale = dir.intensity === 'ramp' ? 0.8 : 1;
+          this._spawnEnemyCluster(
+            dir.count,
+            w.z,
+            w.laneX,
+            Math.min(w.spreadX ?? 3.4, dir.spreadX),
+            dir.depth,
+            dir.hp,
+            w.enemyType,
+            speedScale
+          );
+          if (dir.intensity === 'red_ocean' && this.elapsed - this._lastDirectorBannerTime >= 9) {
+            this._lastDirectorBannerTime = this.elapsed;
+            this.callbacks.onBanner?.('🔥 НАТИСК ОРДЫ!', '#f97316');
+          }
+        }
+      }
+    }
+    if (hasMiniBosses) {
+      for (let i = 0; i < this.pendingMiniBosses.length; i++) {
+        const mb = this.pendingMiniBosses[i];
+        if (mb.spawned) continue;
+        if (this.playerZ - mb.z <= 42) {
+          mb.spawned = true;
+          const { realDps } = this._computeLiveCombatDps();
+          const progress = Math.min(1, Math.max(0, Math.abs(mb.z) / trackLength));
+          const bossHp = computeLiveMiniBossHp({
+            realDps,
+            elapsedSec: this.elapsed,
+            progress,
+            rawBossHp: mb.rawBossHp,
+            challengeProfile: this.challengeProfile,
+            squadCount: this.squadCount
+          });
+          const mbMesh = createBossMesh(mb.bossName, bossHp, this.theme, mb.bossType, mb.bossSubtitle);
+          mbMesh.position.set(mb.laneX, 0, mb.z);
+          mbMesh.scale.setScalar(0.78);
+          updateBossBar(mbMesh, bossHp, bossHp, mb.bossName, mb.bossSubtitle);
+          this.worldGroup.add(mbMesh);
+          this.miniBosses.push({
+            mesh: mbMesh,
+            name: mb.bossName,
+            bossType: mb.bossType,
+            bossSubtitle: mb.bossSubtitle,
+            x: mb.laneX,
+            z: mb.z,
+            hp: bossHp,
+            maxHp: bossHp,
+            radius: 1.55,
+            baseScale: 0.78,
+            punchScale: 1,
+            flashTimer: 0,
+            contactTimer: 0,
+            alive: true
+          });
+        }
+      }
+    }
   }
 
   _spawnLevelShots(shots) {
@@ -2370,12 +2515,12 @@ export class GameEngine {
       const baseHp = Math.max(1, Math.round(rawBaseHp || 20));
       const progress = Math.min(1, Math.max(0, Math.abs(shotZ || 0) / trackLength));
       let durationMult;
-      if (progress < 0.22) {
-        durationMult = 0.45 + progress * 1.8;
+      if (progress < 0.25) {
+        durationMult = 0.28 + progress * 1.1;
       } else if (progress < 0.58) {
-        durationMult = 1.2 + progress * 3.0;
+        durationMult = 1.05 + progress * 2.4;
       } else {
-        durationMult = 2.6 + progress * 3.2;
+        durationMult = 2.2 + progress * 2.8;
       }
       const targetHp = Math.max(baseHp, Math.round(realHeroDps * durationMult * factor));
       return Math.max(1, targetHp);
@@ -2547,66 +2692,48 @@ export class GameEngine {
               : shot.side === 'left'
                 ? -halfLane * 0.9
                 : 0;
-        const rawBossHp = shot.bossHp ?? shot.hp ?? 200;
-        const bossHp = Math.max(1, Math.round(rawBossHp * enemyHpMult * 1.1));
-        const bossName = shot.bossName || shot.name || 'МИНИ-БОСС';
-        const bossType = shot.bossType || this._getDefaultBossType();
-        const bossSubtitle = shot.bossSubtitle || '';
-        const mbMesh = createBossMesh(bossName, bossHp, this.theme, bossType, bossSubtitle);
-        mbMesh.position.set(laneX, 0, shot.z);
-        mbMesh.scale.setScalar(0.78);
-        updateBossBar(mbMesh, bossHp, bossHp, bossName, bossSubtitle);
-        this.worldGroup.add(mbMesh);
-
-        this.miniBosses.push({
-          mesh: mbMesh,
-          name: bossName,
-          bossType,
-          bossSubtitle,
-          x: laneX,
+        // Мини-босса спавнит живой AI-Режиссёр за 42м до игрока с расчётом HP по реальному DPS
+        this.pendingMiniBosses.push({
           z: shot.z,
-          hp: bossHp,
-          maxHp: bossHp,
-          radius: 1.55,
-          baseScale: 0.78,
-          punchScale: 1,
-          flashTimer: 0,
-          contactTimer: 0,
-          alive: true
+          laneX,
+          rawBossHp: shot.bossHp ?? shot.hp ?? 200,
+          bossName: shot.bossName || shot.name || 'МИНИ-БОСС',
+          bossType: shot.bossType || this._getDefaultBossType(),
+          bossSubtitle: shot.bossSubtitle || '',
+          spawned: false
         });
 
-        // Плотный строй врагов сразу за мини-боссом (raider / shield / runner / mixed)
-        const count = Math.min(160, Math.max(1, Math.round((shot.count || 70) * hordeCountMult)));
-        const spreadX = shot.spreadX ?? 2.0;
-        const depth = shot.depth ?? 13.5;
-        const clusterHp = Math.max(1, Math.round((shot.enemyHp || 5) * enemyHpMult));
-        this._spawnEnemyCluster(
-          count,
-          shot.z - 2.1,
+        // Свиту мини-босса спавнит живой AI-Режиссёр за 40м до игрока с учётом текущего отряда
+        this.pendingWaves.push({
+          z: shot.z - 2.1,
+          count: shot.count || 70,
+          hp: shot.enemyHp || 5,
+          spreadX: shot.spreadX ?? 2.0,
           laneX,
-          spreadX,
-          depth,
-          clusterHp,
-          shot.enemyType || 'raider'
-        );
+          depth: shot.depth ?? 13.5,
+          enemyType: shot.enemyType || 'raider',
+          isMiniBossHorde: true,
+          spawned: false
+        });
       } else if (shot.type === 'enemy_wave') {
-        const count = Math.min(160, Math.max(1, Math.round((shot.count || 40) * hordeCountMult)));
-        const spreadX = shot.spreadX ?? 3.4;
-        const laneX = shot.laneX ?? 0;
-        const depth = shot.depth ?? Math.max(8, count * 0.16);
-        const waveHp = Math.max(1, Math.round((shot.hp || 5) * enemyHpMult));
-        this._spawnEnemyCluster(
-          count,
-          shot.z,
-          laneX,
-          spreadX,
-          depth,
-          waveHp,
-          shot.enemyType || 'raider'
-        );
+        this.pendingWaves.push({
+          z: shot.z,
+          count: shot.count || 40,
+          hp: shot.hp || 5,
+          spreadX: shot.spreadX ?? 3.4,
+          laneX: shot.laneX ?? 0,
+          depth: shot.depth,
+          enemyType: shot.enemyType || 'raider',
+          spawned: false
+        });
       } else if (shot.type === 'boss') {
         const bossName = shot.name || 'БОСС';
-        const bossHp = Math.max(1, Math.round((shot.hp || 380) * bossHpMult));
+        const minBossHp = Math.round(realHeroDps * 3.8);
+        const maxBossHp = Math.round(realHeroDps * 11.5);
+        const bossHp = Math.max(
+          1,
+          Math.round(Math.min(maxBossHp, Math.max(minBossHp, (shot.hp || 380) * bossHpMult)))
+        );
         const bossType = shot.bossType || this._getDefaultBossType();
         const bossSubtitle = shot.bossSubtitle || '';
         const maxPhases = Math.max(1, shot.bossPhases || 1);
@@ -3033,6 +3160,7 @@ export class GameEngine {
     if (this.state !== 'playing') return;
     this._updateEnemyBolts(dt);
     if (this.state !== 'playing') return;
+    this._processPendingWaves();
     this._updateEnemies(dt);
     if (this.state !== 'playing') return;
     this._updateMiniBosses(dt);
@@ -3895,7 +4023,7 @@ export class GameEngine {
       b.z += b.vz * dt;
       b.life -= dt;
 
-      if (b.life <= 0 || b.z < this.playerZ - 27) {
+      if (b.life <= 0 || b.z < this.playerZ - 36) {
         b.active = false;
         continue;
       }
@@ -4836,7 +4964,7 @@ export class GameEngine {
       }
 
       const distZ = this.playerZ - e.z;
-      if (distZ > -2 && distZ < 52) {
+      if (distZ > -2 && distZ < 38) {
         const slowMult = e.gravitySlowTimer > 0 ? 0.55 : e.frostSlowTimer > 0 ? 0.7 : 1.0;
         const speedMult = (e.speedMult || 1.0) * levelSpeedMult * slowMult;
         e.z += 5.0 * speedMult * dt;

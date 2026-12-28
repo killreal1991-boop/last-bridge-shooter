@@ -1980,40 +1980,43 @@ export function getAdaptiveChallengeProfile(save, levelId) {
   let hordeCountMult = 1.0;
   let enemySpeedMult = 1.0;
 
-  if (ratio > 1.12 || dpsRatio > 1.6 || legendaryCount > 0 || mythicCount > 0) {
+  if (ratio > 1.15 || dpsRatio > 1.8 || legendaryCount > 0 || mythicCount > 0) {
     // Mode C — Overpower / Legendary / Mythic Resistance
     mode = 'overpower';
-    const excessPower = Math.max(1, ratio / 1.10);
-    const excessDps = Math.max(1, dpsRatio / 1.4);
-    const surge = Math.max(excessPower, Math.pow(excessDps, 0.78));
-    const heroFactor = 1 + legendaryCount * 0.45 + mythicCount * 0.95;
+    const excessPower = Math.max(1, ratio / 1.14);
+    const excessDps = Math.max(1, dpsRatio / 1.65);
+    const surge = Math.max(excessPower, Math.pow(excessDps, 0.58));
+    const heroFactor = 1 + legendaryCount * 0.20 + mythicCount * 0.42;
 
-    hpMult = Math.min(45, Math.pow(surge, 0.92) * heroFactor);
+    hpMult = Math.min(4.8, Math.max(1.15, Math.pow(surge, 0.52) * heroFactor));
     bossHpMult = Math.min(
-      65,
-      Math.pow(surge, 1.0) * (1 + legendaryCount * 0.55 + mythicCount * 1.25)
+      8.5,
+      Math.max(
+        1.25,
+        Math.pow(surge, 0.62) * (1 + legendaryCount * 0.28 + mythicCount * 0.58)
+      )
     );
     hordeCountMult = Math.min(
-      3.0,
+      2.35,
       Math.max(
-        1.5,
-        1.25 +
-          Math.log2(Math.max(1.2, surge)) * 0.48 +
-          legendaryCount * 0.25 +
-          mythicCount * 0.45
+        1.20,
+        1.15 +
+          Math.log2(Math.max(1.1, surge)) * 0.34 +
+          legendaryCount * 0.14 +
+          mythicCount * 0.24
       )
     );
     enemySpeedMult = Math.min(
-      1.12,
-      1.02 + Math.min(0.10, Math.log2(Math.max(1, surge)) * 0.03)
+      1.07,
+      1.0 + Math.min(0.07, Math.log2(Math.max(1, surge)) * 0.02)
     );
   } else if (ratio < 0.96 && legendaryCount === 0 && mythicCount === 0) {
     // Mode A — Underleveled Assist
     mode = 'assist';
-    hpMult = Math.max(0.58, Math.min(0.95, 0.52 + ratio * 0.45));
-    bossHpMult = Math.max(0.55, Math.min(0.94, 0.48 + ratio * 0.48));
-    hordeCountMult = Math.max(0.82, Math.min(0.98, 0.78 + ratio * 0.20));
-    enemySpeedMult = 0.94;
+    hpMult = Math.max(0.62, Math.min(0.95, 0.56 + ratio * 0.40));
+    bossHpMult = Math.max(0.60, Math.min(0.94, 0.52 + ratio * 0.42));
+    hordeCountMult = Math.max(0.80, Math.min(0.96, 0.76 + ratio * 0.20));
+    enemySpeedMult = 0.93;
   } else {
     // Mode B — Normal
     mode = 'normal';
@@ -2050,6 +2053,151 @@ export function getAdaptiveChallengeProfile(save, levelId) {
     primaryBulletCss,
     heliTier
   };
+}
+
+export function computeLiveWaveDirective(params = {}) {
+  const {
+    squadCount = 5,
+    elapsedSec = 0,
+    realDps = 20,
+    hasHeli = false,
+    droneCount = 0,
+    baseCount = 30,
+    baseHp = 5,
+    challengeProfile = null,
+    levelId = 1,
+    progress = 0,
+    isMiniBossHorde = false
+  } = params || {};
+
+  const cp = challengeProfile || { mode: 'normal', hpMult: 1, hordeCountMult: 1 };
+  const safeSquad = Math.max(1, Number(squadCount) || 1);
+  const safeDps = Math.max(6, Number(realDps) || 6);
+  const safeElapsed = Math.max(0, Number(elapsedSec) || 0);
+  const hasExplicitProgress = params != null && params.progress !== undefined && params.progress !== null;
+  const safeProgress = Math.max(0, Math.min(1, Number(progress) || 0));
+  const safeBaseCount = Math.max(1, Number(baseCount) || 30);
+  const safeBaseHp = Math.max(1, Number(baseHp) || 5);
+  const safeDrones = Math.max(0, Number(droneCount) || 0);
+  const safeLevelId = Math.max(1, Number(levelId) || 1);
+  const hordeMult = Math.max(0.75, Math.min(2.4, Number(cp.hordeCountMult) || 1));
+  const mode = cp.mode || 'normal';
+
+  let intensity = 'active';
+  let count = 20;
+  let killTimeTarget = 1.58;
+  let spreadX = 3.0;
+
+  if (safeElapsed < 9 || (hasExplicitProgress && safeProgress < 0.16)) {
+    // Фаза 1 — Старт / Разгон
+    intensity = 'ramp';
+    const maxBySquad = Math.max(6, Math.min(26, Math.round(safeSquad * 1.6 + 5)));
+    count = Math.max(
+      6,
+      Math.min(maxBySquad, Math.round(safeBaseCount * 0.48 * Math.min(1.15, hordeMult)))
+    );
+    killTimeTarget = mode === 'assist' ? 0.55 : mode === 'overpower' ? 0.78 : 0.66;
+    spreadX = 2.2;
+  } else if (safeSquad <= 5) {
+    // Фаза 2 — Камбэк
+    intensity = 'comeback';
+    count = Math.max(5, Math.min(14, Math.round(safeSquad * 2.2 + 3)));
+    killTimeTarget = mode === 'assist' ? 0.62 : 0.78;
+    spreadX = 1.9;
+  } else if (
+    safeElapsed >= 12 &&
+    (safeSquad >= 24 || (safeSquad >= 16 && (hasHeli || safeDrones >= 1)))
+  ) {
+    // Фаза 3 — Красный Океан
+    intensity = 'red_ocean';
+    const airBoost = (hasHeli ? 1.24 : 1.0) * (1 + Math.min(4, safeDrones) * 0.08);
+    const rawCount = Math.round(
+      Math.max(safeBaseCount, 48) * hordeMult * airBoost * (0.95 + Math.min(0.45, safeSquad / 110))
+    );
+    count = Math.max(60, Math.min(160, rawCount));
+    killTimeTarget = mode === 'assist' ? 1.85 : mode === 'overpower' ? 2.32 : 2.02;
+    spreadX = 3.4;
+  } else {
+    // Фаза 4 — Активный бой
+    intensity = 'active';
+    count = Math.max(
+      16,
+      Math.min(85, Math.round(safeBaseCount * hordeMult * (0.85 + Math.min(0.35, safeSquad / 60))))
+    );
+    killTimeTarget = mode === 'assist' ? 1.60 : mode === 'overpower' ? 2.05 : 1.78;
+    spreadX = 3.0;
+  }
+
+  if (isMiniBossHorde) {
+    count = Math.min(count, 95);
+    killTimeTarget *= 0.68;
+  }
+
+  const lateScale =
+    intensity === 'ramp' || intensity === 'comeback'
+      ? 1.0
+      : 1 + Math.min(0.24, Math.log10(Math.max(1, safeLevelId)) * 0.06);
+  killTimeTarget *= lateScale;
+
+  const targetWaveEhp = safeDps * killTimeTarget;
+  const floorEhp = Math.max(1, safeBaseCount * safeBaseHp * (mode === 'assist' ? 0.75 : 0.9));
+  const finalEhp =
+    intensity === 'ramp' || intensity === 'comeback'
+      ? Math.min(targetWaveEhp, safeDps * 0.95)
+      : Math.max(targetWaveEhp, Math.min(floorEhp, safeDps * 2.55));
+
+  const hp = Math.max(1, Math.round(finalEhp / Math.max(1, count)));
+  const depth = Math.max(7.5, Math.min(16.5, count * 0.13 + 3.5));
+
+  return {
+    count,
+    hp,
+    spreadX,
+    depth: Number(depth.toFixed(2)),
+    intensity,
+    killTimeTarget: Number(killTimeTarget.toFixed(2))
+  };
+}
+
+export function computeLiveMiniBossHp({
+  realDps = 20,
+  elapsedSec = 0,
+  progress = 0,
+  rawBossHp = 200,
+  challengeProfile = null,
+  squadCount = 5
+} = {}) {
+  const safeDps = Math.max(8, Number(realDps) || 8);
+  const cp = challengeProfile || { mode: 'normal', hpMult: 1 };
+  const mode = cp.mode || 'normal';
+  const safeElapsed = Math.max(0, Number(elapsedSec) || 0);
+  const safeProgress = Math.max(0, Math.min(1, Number(progress) || 0));
+  const safeRawBossHp = Math.max(1, Number(rawBossHp) || 200);
+  const safeSquad = Math.max(1, Number(squadCount) || 1);
+
+  const isEarly = safeElapsed < 10 || safeProgress < 0.22 || safeSquad <= 6;
+  const minSec = isEarly ? 0.85 : mode === 'assist' ? 1.65 : 1.95;
+  const maxSec = isEarly
+    ? mode === 'assist'
+      ? 1.25
+      : mode === 'overpower'
+        ? 1.65
+        : 1.45
+    : mode === 'assist'
+      ? 2.6
+      : mode === 'overpower'
+        ? 3.5
+        : 3.0;
+
+  const scaled = Math.max(
+    1,
+    Math.round(safeRawBossHp * Math.max(0.5, Number(cp.hpMult) || 1) * 1.05)
+  );
+  const hp = Math.max(
+    1,
+    Math.round(Math.min(safeDps * maxSec, Math.max(safeDps * minSec, scaled)))
+  );
+  return hp;
 }
 
 export function getNextRecommendedAction(save, levelId) {
