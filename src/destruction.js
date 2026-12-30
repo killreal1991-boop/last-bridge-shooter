@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 
 const GRAVITY = -24;
-const FLOOR_Y = 0.08;
+const FLOOR_Y = 0.11;
 const GROUND_FRICTION = 0.72;
 const MAX_STEP_DT = 0.05;
 
@@ -15,21 +15,21 @@ const PRESETS = {
       { key: 'metal', weight: 0.15 },
     ],
     colors: {
-      wood: [0xc8935a, 0xa8713c, 0xd9aa6c, 0x8c592b, 0xdfb882],
-      metal: [0x4b5563, 0x374151, 0x6b7280],
+      wood: [0xb4621e, 0x8a4312, 0xd98a2b, 0x6b300a, 0xe8a849],
+      metal: [0x94a3b8, 0x64748b, 0xcbd5e1],
     },
-    speedXZ: [2.4, 6.6],
-    speedY: [4.6, 9.6],
+    speedXZ: [2.6, 7.0],
+    speedY: [4.8, 10.0],
     spin: [5.5, 13.5],
-    scale: [0.75, 1.3],
-    spread: 0.42,
+    scale: [0.98, 1.72],
+    spread: 0.48,
     shape: {
       wood: () => [
-        0.75 + Math.random() * 0.75,
-        0.75 + Math.random() * 0.5,
-        0.65 + Math.random() * 0.6,
+        0.78 + Math.random() * 0.78,
+        0.78 + Math.random() * 0.52,
+        0.68 + Math.random() * 0.62,
       ],
-      metal: () => [0.55, 0.45, 0.55],
+      metal: () => [0.6, 0.48, 0.6],
     },
   },
 
@@ -40,21 +40,21 @@ const PRESETS = {
       { key: 'concrete', weight: 0.22 },
     ],
     colors: {
-      metal: [0xdc2626, 0xb91c1c, 0xef4444, 0x292524, 0xf97316],
-      concrete: [0x1c1917, 0x292524, 0x44403c],
+      metal: [0xff1e1e, 0xdc1414, 0xff3b30, 0x18181b, 0xff6a00, 0xe2e8f0],
+      concrete: [0x18181b, 0x27272a, 0x3f3f46],
     },
-    speedXZ: [4.2, 9.8],
-    speedY: [7.6, 14.5],
+    speedXZ: [4.5, 10.2],
+    speedY: [7.8, 14.8],
     spin: [7.0, 16.5],
-    scale: [0.75, 1.35],
-    spread: 0.36,
+    scale: [0.98, 1.78],
+    spread: 0.42,
     shape: {
       metal: () => [
-        1.15 + Math.random() * 0.7,
-        0.28 + Math.random() * 0.22,
-        0.95 + Math.random() * 0.6,
+        1.18 + Math.random() * 0.72,
+        0.3 + Math.random() * 0.24,
+        0.98 + Math.random() * 0.62,
       ],
-      concrete: () => [0.85, 0.75, 0.85],
+      concrete: () => [0.88, 0.78, 0.88],
     },
   },
 
@@ -65,24 +65,24 @@ const PRESETS = {
       { key: 'metal', weight: 0.26 },
     ],
     colors: {
-      concrete: [0x9ca3af, 0x7c828d, 0x6b7280, 0xb0b5bd, 0xd4a017],
-      metal: [0x4b5563, 0x52525b, 0x78350f],
+      concrete: [0x4b5563, 0x374151, 0x27272a, 0xcbd5e1, 0xf59e0b],
+      metal: [0x94a3b8, 0x475569, 0xd97706],
     },
-    speedXZ: [2.2, 6.4],
-    speedY: [3.8, 8.6],
+    speedXZ: [2.4, 6.8],
+    speedY: [4.0, 9.0],
     spin: [3.8, 9.5],
-    scale: [0.85, 1.55],
-    spread: 0.55,
+    scale: [1.12, 2.02],
+    spread: 0.62,
     shape: {
       concrete: () => [
-        0.8 + Math.random() * 0.5,
-        0.65 + Math.random() * 0.45,
-        0.8 + Math.random() * 0.5,
+        0.82 + Math.random() * 0.52,
+        0.68 + Math.random() * 0.46,
+        0.82 + Math.random() * 0.52,
       ],
       metal: () => [
-        1.7 + Math.random() * 0.9,
-        0.24 + Math.random() * 0.14,
-        0.24 + Math.random() * 0.14,
+        1.75 + Math.random() * 0.9,
+        0.26 + Math.random() * 0.15,
+        0.26 + Math.random() * 0.15,
       ],
     },
   },
@@ -94,24 +94,24 @@ const PRESETS = {
       { key: 'concrete', weight: 0.34 },
     ],
     colors: {
-      metal: [0x334155, 0x475569, 0x1e293b, 0x64748b, 0xea580c],
-      concrete: [0x6b7280, 0x52525b, 0x3f3f46],
+      metal: [0x94a3b8, 0x64748b, 0x1e293b, 0xcbd5e1, 0xff5e00, 0xff8c1a],
+      concrete: [0x374151, 0x27272a, 0x6b7280],
     },
-    speedXZ: [4.8, 10.6],
-    speedY: [5.5, 11.6],
+    speedXZ: [5.0, 11.0],
+    speedY: [5.8, 12.0],
     spin: [6.0, 14.5],
-    scale: [0.8, 1.45],
-    spread: 0.48,
+    scale: [1.05, 1.9],
+    spread: 0.55,
     shape: {
       metal: () => [
-        1.1 + Math.random() * 0.75,
-        0.35 + Math.random() * 0.35,
-        0.85 + Math.random() * 0.65,
+        1.15 + Math.random() * 0.78,
+        0.36 + Math.random() * 0.36,
+        0.88 + Math.random() * 0.68,
       ],
       concrete: () => [
-        0.85 + Math.random() * 0.45,
-        0.75 + Math.random() * 0.4,
-        0.85 + Math.random() * 0.45,
+        0.88 + Math.random() * 0.46,
+        0.78 + Math.random() * 0.42,
+        0.88 + Math.random() * 0.46,
       ],
     },
   },
@@ -123,24 +123,24 @@ const PRESETS = {
       { key: 'concrete', weight: 0.28 },
     ],
     colors: {
-      metal: [0x1f2937, 0x374151, 0x4b5563, 0xf97316, 0xef4444, 0xfbbf24],
-      concrete: [0x27272a, 0x3f3f46, 0x991b1b, 0x52525b],
+      metal: [0x18181b, 0x94a3b8, 0xcbd5e1, 0xff5500, 0xff2200, 0xffb703],
+      concrete: [0x1f2937, 0x374151, 0xb91c1c, 0x64748b],
     },
-    speedXZ: [5.0, 12.2],
-    speedY: [6.8, 14.2],
+    speedXZ: [5.2, 12.6],
+    speedY: [7.0, 14.6],
     spin: [5.5, 15.0],
-    scale: [0.95, 1.85],
-    spread: 0.85,
+    scale: [1.25, 2.4],
+    spread: 0.95,
     shape: {
       metal: () => [
-        1.25 + Math.random() * 0.85,
-        0.32 + Math.random() * 0.28,
-        1.05 + Math.random() * 0.75,
+        1.28 + Math.random() * 0.88,
+        0.34 + Math.random() * 0.28,
+        1.08 + Math.random() * 0.78,
       ],
       concrete: () => [
-        0.95 + Math.random() * 0.55,
-        0.8 + Math.random() * 0.45,
-        0.95 + Math.random() * 0.55,
+        0.98 + Math.random() * 0.56,
+        0.82 + Math.random() * 0.46,
+        0.98 + Math.random() * 0.56,
       ],
     },
   },
@@ -152,21 +152,21 @@ const PRESETS = {
       { key: 'concrete', weight: 0.18 },
     ],
     colors: {
-      metal: [0x4b5320, 0x3f4a3c, 0x374151, 0x64748b, 0x1f2937, 0xd97706],
-      concrete: [0x292524, 0x44403c, 0x57534e],
+      metal: [0x3f5219, 0x1f2937, 0x94a3b8, 0xcbd5e1, 0xff6a00, 0xd97706],
+      concrete: [0x1c1917, 0x292524, 0x57534e],
     },
-    speedXZ: [3.8, 9.0],
-    speedY: [5.0, 11.0],
+    speedXZ: [4.0, 9.4],
+    speedY: [5.2, 11.4],
     spin: [5.0, 12.5],
-    scale: [0.9, 1.6],
-    spread: 0.65,
+    scale: [1.18, 2.08],
+    spread: 0.72,
     shape: {
       metal: () => [
-        1.35 + Math.random() * 0.8,
-        0.26 + Math.random() * 0.22,
-        1.1 + Math.random() * 0.65,
+        1.38 + Math.random() * 0.82,
+        0.28 + Math.random() * 0.22,
+        1.12 + Math.random() * 0.68,
       ],
-      concrete: () => [0.9, 0.75, 0.9],
+      concrete: () => [0.92, 0.78, 0.92],
     },
   },
 
@@ -177,21 +177,21 @@ const PRESETS = {
       { key: 'concrete', weight: 0.16 },
     ],
     colors: {
-      metal: [0x475569, 0x334155, 0x64748b, 0x94a3b8, 0x1e293b, 0xf59e0b],
-      concrete: [0x3f3f46, 0x27272a, 0x52525b],
+      metal: [0x94a3b8, 0x64748b, 0xcbd5e1, 0x1e293b, 0xff7a00, 0xffb703],
+      concrete: [0x27272a, 0x3f3f46, 0x64748b],
     },
-    speedXZ: [3.6, 8.8],
-    speedY: [4.8, 10.6],
+    speedXZ: [3.8, 9.2],
+    speedY: [5.0, 11.0],
     spin: [5.2, 13.0],
-    scale: [0.85, 1.5],
-    spread: 0.52,
+    scale: [1.12, 1.96],
+    spread: 0.58,
     shape: {
       metal: () => [
-        1.3 + Math.random() * 0.75,
-        0.25 + Math.random() * 0.2,
-        1.05 + Math.random() * 0.65,
+        1.32 + Math.random() * 0.78,
+        0.27 + Math.random() * 0.21,
+        1.08 + Math.random() * 0.66,
       ],
-      concrete: () => [0.85, 0.7, 0.85],
+      concrete: () => [0.88, 0.74, 0.88],
     },
   },
 };
@@ -241,7 +241,7 @@ function createDebrisSlot() {
     restitution: 0.45,
     maxBounces: 2,
     settled: false,
-    settleHold: 0.8,
+    settleHold: 1.3,
     fadeDuration: 0.4,
   };
 }
@@ -269,29 +269,29 @@ export class DestructionSystem {
     this.pools = {
       wood: this._createPool(
         woodCap,
-        new THREE.BoxGeometry(0.42, 0.08, 0.14),
+        new THREE.BoxGeometry(0.56, 0.11, 0.2),
         new THREE.MeshStandardMaterial({
           color: 0xffffff,
-          roughness: 0.86,
-          metalness: 0.04,
+          roughness: 0.78,
+          metalness: 0.06,
         }),
       ),
       concrete: this._createPool(
         concreteCap,
-        new THREE.DodecahedronGeometry(0.18, 0),
+        new THREE.DodecahedronGeometry(0.24, 0),
         new THREE.MeshStandardMaterial({
           color: 0xffffff,
-          roughness: 0.92,
-          metalness: 0.06,
+          roughness: 0.88,
+          metalness: 0.08,
         }),
       ),
       metal: this._createPool(
         metalCap,
-        new THREE.OctahedronGeometry(0.16, 0),
+        new THREE.OctahedronGeometry(0.21, 0),
         new THREE.MeshStandardMaterial({
           color: 0xffffff,
-          roughness: 0.34,
-          metalness: 0.78,
+          roughness: 0.24,
+          metalness: 0.86,
         }),
       ),
     };
@@ -426,7 +426,7 @@ export class DestructionSystem {
       item.maxBounces = Math.random() < 0.55 ? 2 : 3;
       item.bounces = 0;
       item.settled = false;
-      item.settleHold = randRange(0.6, 1.0);
+      item.settleHold = randRange(1.1, 1.5);
       item.fadeDuration = randRange(0.35, 0.5);
 
       // Generous airborne ceiling; trimmed precisely once settled on road
@@ -525,7 +525,7 @@ export class DestructionSystem {
               item.bounces++;
 
               if (item.bounces >= item.maxBounces || Math.abs(item.vy) < 1.35) {
-                // Rest on the asphalt for ~0.6-1.0s, then smoothly shrink out
+                // Rest on the asphalt for ~1.1-1.5s, then smoothly shrink out
                 item.settled = true;
                 item.vy = 0;
                 item.vx *= 0.45;

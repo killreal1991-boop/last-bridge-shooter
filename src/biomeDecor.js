@@ -1361,6 +1361,8 @@ class HorizonBatcher {
   }
 }
 
+const SAFE_EDGE_X = BRIDGE_HALF_WIDTH + 0.65; // 5.45 — strict clearance outside playable road & gates
+
 function buildHorizonInstancedLayers(profile, rng, rootGroup, disposables) {
   const b = new HorizonBatcher();
   const kind = profile.horizonKind || profile.family || 'urban';
@@ -1372,39 +1374,61 @@ function buildHorizonInstancedLayers(profile, rng, rootGroup, disposables) {
   const winAlt = profile.accentAlt || profile.floodlight || winCol;
   const lampCol = profile.lampColor || profile.floodlight || 0xfde68a;
   const snowCol = profile.snowColor || 0xf1f5f9;
+  const beaconCol = profile.beacon || lampCol;
 
   // --------------------------------------------------------------------------
-  // ECHELON 1: Roadside Lamp Posts / Bridge Truss Pylons (|x| = 5.45)
-  // Step 20m across 280m -> 14 pairs (28 posts), strong sense of speed & depth
+  // ECHELON 1: Close-Edge Bridge Pylons, Trusses & Lamp Posts
+  // |x| = BRIDGE_HALF_WIDTH + 0.7..2.2m (5.5..7.0m), step ~15.5m (18 pairs)
+  // Always visible right along the bridge railings in 9:16 portrait framing.
   // --------------------------------------------------------------------------
-  const lampCountPerSide = 14;
-  const lampStep = HORIZON_SPAN / lampCountPerSide; // 20m
+  const lampCountPerSide = 18;
+  const lampStep = HORIZON_SPAN / lampCountPerSide; // 15.56m
   const poleColor = kind === 'arid' || kind === 'ruins' ? 0x574c42 : 0x475569;
+  const pylonColor =
+    kind === 'maritime' || kind === 'harbor'
+      ? 0x64748b
+      : kind === 'arid' || kind === 'ruins'
+        ? primary
+        : secondary;
 
   for (let i = 0; i < lampCountPerSide; i++) {
-    const z = HORIZON_Z_NEAR - i * lampStep - 4;
+    const z = HORIZON_Z_NEAR - i * lampStep - 3.5;
     for (const side of [-1, 1]) {
-      const px = side * (PARAPET_OUTER_X + 0.14); // 5.49
-      // Vertical steel pole / bridge stanchion
-      b.add('cyl', px, 4.0, z, 0.22, 8.0, 0.22, 0, 0, 0, poleColor);
-      // Angled cantilever arm reaching over outer lane (high clearance y=8.1)
-      b.add('box', px - side * 0.62, 8.08, z, 1.35, 0.16, 0.2, 0, 0, side * 0.16, secondary);
-      // Warm / biome glowing lamp globe
-      b.add('lamp', px - side * 1.12, 7.92, z, 0.68, 0.18, 0.34, 0, 0, side * 0.18, lampCol);
+      // High-visibility roadside lamp post (every 15.5m, strictly >= SAFE_EDGE_X)
+      const poleX = side * (BRIDGE_HALF_WIDTH + 1.0); // 5.80
+      b.add('box', poleX, 0.48, z, 0.54, 0.96, 0.54, 0, 0, 0, secondary);
+      b.add('cyl', poleX, 4.5, z, 0.24, 8.2, 0.24, 0, 0, 0, poleColor);
+      // Short angled bracket + warm/biome lamp housing (inner edge >= 5.45)
+      b.add('box', side * (BRIDGE_HALF_WIDTH + 0.88), 8.5, z, 0.56, 0.18, 0.24, 0, 0, side * 0.16, secondary);
+      b.add('lamp', side * (BRIDGE_HALF_WIDTH + 0.82), 8.28, z, 0.52, 0.24, 0.52, 0, 0, side * 0.14, lampCol);
+
+      // Massive concrete/steel bridge pylon + pier + diagonal truss (every ~31m)
+      if (i % 2 === 0) {
+        const pylonZ = z - lampStep * 0.48;
+        const pylonX = side * (BRIDGE_HALF_WIDTH + 1.72); // 6.52 (inner edge ~5.97 >= 5.45)
+        // Underwater / chasm pier foundation
+        b.add('box', pylonX, -4.4, pylonZ, 1.15, 8.8, 1.7, 0, 0, 0, pylonColor);
+        // Tall structural bridge tower / steel truss column
+        b.add('box', pylonX, 4.6, pylonZ, 0.92, 10.6, 1.12, 0, 0, 0, primary);
+        // Diagonal stay / truss brace along Z
+        b.add('cyl', pylonX, 4.1, pylonZ - 3.2, 0.15, 8.8, 0.15, 0.5, 0, 0, poleColor);
+        b.add('cyl', pylonX, 4.1, pylonZ + 3.2, 0.15, 8.8, 0.15, -0.5, 0, 0, poleColor);
+        // Glowing pylon crown beacon
+        b.add('lamp', pylonX, 10.2, pylonZ, 0.54, 0.54, 0.54, 0, 0, 0, beaconCol);
+      }
     }
   }
 
   // --------------------------------------------------------------------------
-  // ECHELON 2: Midground Dense Silhouettes (|x| = 11.5 .. 27.0)
-  // Step 17.5m across 280m -> 16 pairs (32 hero midground clusters)
+  // ECHELON 2: Dense Close-Edge Hero Silhouettes inside 9:16 Portrait Frame
+  // |x| = BRIDGE_HALF_WIDTH + 2.5..10.5m (7.3..15.3m), step ~12.7m (22 pairs)
   // --------------------------------------------------------------------------
-  const midCountPerSide = 16;
-  const midStep = HORIZON_SPAN / midCountPerSide; // 17.5m
+  const midCountPerSide = 22;
+  const midStep = HORIZON_SPAN / midCountPerSide; // 12.73m
 
   for (let i = 0; i < midCountPerSide; i++) {
     for (const side of [-1, 1]) {
-      const z = HORIZON_Z_NEAR - i * midStep - rng() * 6.0;
-      const x = side * (12.0 + rng() * 13.5);
+      const z = HORIZON_Z_NEAR - i * midStep - rng() * 4.2;
       const isUrbanLike =
         kind === 'urban' ||
         kind === 'industrial' ||
@@ -1412,141 +1436,227 @@ function buildHorizonInstancedLayers(profile, rng, rootGroup, disposables) {
         kind === 'space' ||
         kind === 'citadel';
 
-      if (isUrbanLike) {
-        // Multi-story building / port terminal / industrial plant / bastion
-        const w = 5.2 + rng() * 5.2;
-        const d = 6.0 + rng() * 5.6;
-        const h =
-          kind === 'urban'
-            ? 18 + rng() * 22
-            : kind === 'citadel'
-              ? 20 + rng() * 20
-              : 13 + rng() * 15;
-        const baseY = h * 0.5 - 6;
-        const bodyCol = (i + (side > 0 ? 1 : 0)) % 2 === 0 ? primary : secondary;
-        b.add('box', x, baseY, z, w, h, d, 0, 0, 0, bodyCol);
+      if (kind === 'maritime') {
+        // Level 1 (highway) ocean bridge: piers, oil/radar rigs, boats/barges, sea cliffs, port cranes & buoys
+        const sub = (i + (side > 0 ? 2 : 0)) % 5;
 
-        // Rooftop penthouse / crane / chimney / antenna
-        const roofY = h - 6;
-        if (kind === 'industrial' || kind === 'harbor') {
-          // Smokestack or port crane mast
-          b.add('cyl', x - side * (w * 0.2), roofY + 3.8, z, 1.35, 7.6, 1.35, 0, 0, 0, secondary);
-        } else if (i % 2 === 0) {
-          b.add('box', x, roofY + 1.4, z, w * 0.58, 2.8, d * 0.58, 0, 0, 0, secondary);
-          b.add('cyl', x + side * 0.8, roofY + 4.8, z, 0.22, 6.2, 0.22, 0, 0, 0, 0x94a3b8);
-        } else if (kind === 'citadel') {
-          b.add('cone', x, roofY + 4.2, z, w * 0.65, 8.4, d * 0.65, 0, Math.PI * 0.25, 0, secondary);
-        }
-
-        // Emissive window strips facing the bridge (2 tiers per building)
-        const faceX = x - side * (w * 0.5 + 0.08);
-        const wCol1 = i % 3 === 0 ? winAlt : winCol;
-        b.add('window', faceX, baseY + h * 0.16, z, 0.16, 1.15, d * 0.72, 0, 0, 0, wCol1);
-        if (h > 18) {
-          b.add('window', faceX, baseY - h * 0.14, z, 0.16, 0.95, d * 0.64, 0, 0, 0, winCol);
-        }
-      } else if (kind === 'maritime') {
-        // Highway over ocean: oil rigs, lighthouses, bridge pylons & sea buoys
-        const sub = (i + (side > 0 ? 1 : 0)) % 3;
         if (sub === 0) {
-          // Offshore oil rig / platform
-          b.add('box', x, 1.5, z, 7.5, 2.4, 7.5, 0, 0, 0, secondary);
-          b.add('cyl', x, 6.5, z, 1.6, 10.5, 1.6, 0, 0, 0, primary);
-          b.add('window', x - side * 3.8, 1.6, z, 0.18, 0.85, 5.2, 0, 0, 0, winCol);
+          // Massive concrete bridge support pier / caisson rising from water
+          const x = side * (BRIDGE_HALF_WIDTH + 3.1 + rng() * 1.9); // 7.9..9.8
+          b.add('box', x, -3.2, z, 3.2, 5.2, 4.6, 0, 0, 0, secondary);
+          b.add('cyl', x, 1.1, z - 1.25, 1.15, 4.8, 1.15, 0, 0, 0, primary);
+          b.add('cyl', x, 1.1, z + 1.25, 1.15, 4.8, 1.15, 0, 0, 0, primary);
+          b.add('box', x, 3.7, z, 2.2, 0.9, 4.2, 0, 0, 0, primary);
+          b.add('lamp', x - side * 0.65, 4.45, z, 0.65, 0.5, 0.65, 0, 0, 0, lampCol);
         } else if (sub === 1) {
-          // Coastal lighthouse / sea tower
-          const lhH = 16 + rng() * 6;
-          b.add('cyl', x, lhH * 0.5 - 5, z, 2.8, lhH, 2.8, 0, 0, 0, 0xe2e8f0);
-          b.add('lamp', x, lhH - 4.2, z, 2.2, 1.6, 2.2, 0, 0, 0, lampCol);
+          // Offshore oil / radar rig with glowing control cabin
+          const x = side * (BRIDGE_HALF_WIDTH + 5.2 + rng() * 3.4); // 10.0..13.4
+          b.add('cyl', x - 1.5, -2.5, z - 1.5, 0.85, 8.6, 0.85, 0, 0, 0, secondary);
+          b.add('cyl', x + 1.5, -2.5, z + 1.5, 0.85, 8.6, 0.85, 0, 0, 0, secondary);
+          b.add('box', x, 2.1, z, 5.2, 1.6, 5.4, 0, 0, 0, secondary);
+          b.add('cone', x, 7.6, z, 2.4, 9.6, 2.4, 0, Math.PI * 0.25, 0, primary);
+          b.add('window', x - side * 2.66, 2.25, z, 0.18, 0.88, 3.8, 0, 0, 0, winCol);
+          b.add('lamp', x, 12.6, z, 0.78, 0.78, 0.78, 0, 0, 0, beaconCol);
+        } else if (sub === 2) {
+          // Patrol boat / cargo barge cruising alongside the bridge
+          const x = side * (BRIDGE_HALF_WIDTH + 3.2 + rng() * 3.3); // 8.0..11.3
+          const yaw = side * (0.08 + rng() * 0.12);
+          b.add('box', x, -3.7, z, 2.4, 1.45, 7.6, 0, yaw, 0, secondary);
+          b.add('box', x, -2.45, z + 0.9, 1.9, 1.35, 3.2, 0, yaw, 0, 0xd97706);
+          b.add('box', x, -1.85, z - 1.8, 1.85, 2.2, 2.1, 0, yaw, 0, 0xe2e8f0);
+          b.add('window', x - side * 0.98, -1.55, z - 1.8, 0.16, 0.62, 1.45, 0, yaw, 0, winCol);
+          b.add('lamp', x, -0.35, z - 1.8, 0.48, 0.48, 0.48, 0, 0, 0, side > 0 ? 0xef4444 : 0x22c55e);
+        } else if (sub === 3) {
+          // Coastal sea-cliff rock stack + close channel buoy
+          const x = side * (BRIDGE_HALF_WIDTH + 5.6 + rng() * 3.5); // 10.4..13.9
+          const rH = 12 + rng() * 9;
+          b.add('cone', x, rH * 0.5 - 5.5, z, 5.6, rH, 5.6, 0, rng() * Math.PI, 0, sky1);
+          b.add('cone', x - side * 1.9, rH * 0.32 - 5.5, z + 1.9, 3.4, rH * 0.62, 3.4, 0, rng(), 0, sky2);
+          const buoyX = side * (BRIDGE_HALF_WIDTH + 2.85); // 7.65
+          b.add('cyl', buoyX, -3.5, z - 2.6, 1.3, 2.6, 1.3, 0, 0, 0, side > 0 ? 0xdc2626 : 0x16a34a);
+          b.add('lamp', buoyX, -1.85, z - 2.6, 0.52, 0.52, 0.52, 0, 0, 0, side > 0 ? 0xef4444 : 0x22c55e);
+        } else if (i % 2 === 0) {
+          // Port gantry crane right beside the bridge
+          const x = side * (BRIDGE_HALF_WIDTH + 5.0 + rng() * 3.2); // 9.8..13.0
+          const h = 15 + rng() * 5;
+          b.add('box', x, h * 0.5 - 4.5, z - 1.5, 0.9, h, 0.9, 0, 0, 0, secondary);
+          b.add('box', x, h * 0.5 - 4.5, z + 1.5, 0.9, h, 0.9, 0, 0, 0, secondary);
+          b.add('box', x, h * 0.66 - 4.5, z, 2.6, 1.5, 4.0, 0, 0, 0, primary);
+          b.add('box', x - side * 1.8, h - 4.5, z, 7.2, 0.95, 1.1, 0, 0, side * 0.14, secondary);
+          b.add('window', x - side * 1.35, h * 0.66 - 4.4, z, 0.18, 0.72, 1.6, 0, 0, 0, winCol);
+          b.add('lamp', x, h - 3.3, z, 0.65, 0.65, 0.65, 0, 0, 0, beaconCol);
         } else {
-          // Sea cliff / pylon + harbor buoy
-          const rH = 11 + rng() * 9;
-          b.add('cone', x, rH * 0.5 - 6, z, 7.5, rH, 7.5, 0, rng() * Math.PI, 0, sky1);
-          b.add('cyl', x - side * 4.0, -2.2, z + 2.0, 1.6, 3.2, 1.6, 0, 0, 0, side > 0 ? 0xdc2626 : 0x16a34a);
+          // Coastal striped lighthouse on sea rock
+          const x = side * (BRIDGE_HALF_WIDTH + 4.8 + rng() * 3.5); // 9.6..13.1
+          const lhH = 15 + rng() * 5;
+          b.add('cyl', x, -4.4, z, 3.6, 3.0, 3.6, 0, 0, 0, sky2);
+          b.add('cyl', x, lhH * 0.5 - 4.2, z, 2.2, lhH, 2.2, 0, 0, 0, 0xe2e8f0);
+          b.add('cyl', x, lhH * 0.52 - 4.2, z, 2.32, lhH * 0.24, 2.32, 0, 0, 0, 0xdc2626);
+          b.add('lamp', x, lhH - 3.6, z, 2.1, 1.5, 2.1, 0, 0, 0, lampCol);
+          b.add('cone', x, lhH - 2.1, z, 2.5, 1.8, 2.5, 0, 0, 0, 0xb91c1c);
+        }
+      } else if (isUrbanLike) {
+        // City / neon_tokyo / cyber / industrial / harbor / space / citadel
+        // Dense skyscrapers, factories, cranes & neon billboards hugging the bridge (BRIDGE_HALF_WIDTH + 3.0..10.5m)
+        const sub = (i + (side > 0 ? 1 : 0)) % 3;
+
+        if (sub === 2 && kind === 'urban') {
+          // Close-edge glowing neon billboard & elevated truss right next to the bridge
+          const bx = side * (BRIDGE_HALF_WIDTH + 3.2 + rng() * 2.2); // 8.0..10.2
+          const h = 11 + rng() * 5;
+          b.add('box', bx, h * 0.5 - 4, z, 0.65, h, 0.65, 0, 0, 0, secondary);
+          const bh = 4.6 + rng() * 2.6;
+          const bw = 4.2 + rng() * 2.2;
+          const boardY = h - 3.0;
+          b.add('box', bx, boardY, z, 0.4, bh + 0.4, bw + 0.4, 0, 0, 0, 0x0f172a);
+          b.add('window', bx - side * 0.26, boardY, z, 0.16, bh, bw, 0, 0, 0, i % 2 === 0 ? winCol : winAlt);
+          b.add('lamp', bx - side * 0.34, boardY + bh * 0.28, z, 0.12, 0.38, bw * 0.85, 0, 0, 0, lampCol);
+        } else if (sub === 2 && (kind === 'industrial' || kind === 'harbor')) {
+          // Close-edge port crane / elevated factory overpass & glowing pipe rig
+          const cx = side * (BRIDGE_HALF_WIDTH + 3.4 + rng() * 2.8); // 8.2..11.0
+          const h = 14 + rng() * 6;
+          b.add('box', cx, h * 0.5 - 4.5, z - 1.6, 0.95, h, 0.95, 0, 0, 0, secondary);
+          b.add('box', cx, h * 0.5 - 4.5, z + 1.6, 0.95, h, 0.95, 0, 0, 0, secondary);
+          b.add('box', cx, h * 0.62 - 4.5, z, 2.6, 1.8, 4.4, 0, 0, 0, primary);
+          b.add('box', cx - side * 1.4, h - 4.5, z, 6.2, 0.9, 1.1, 0, 0, side * 0.12, secondary);
+          b.add('window', cx - side * 1.35, h * 0.62 - 4.4, z, 0.18, 0.78, 2.4, 0, 0, 0, winCol);
+          b.add('lamp', cx, h - 3.3, z, 0.62, 0.62, 0.62, 0, 0, 0, beaconCol);
+        } else {
+          // Multi-story skyscraper / factory / bastion hugging the bridge
+          const w = 4.2 + rng() * 2.6;
+          const d = 5.4 + rng() * 4.2;
+          const h =
+            kind === 'urban'
+              ? 18 + rng() * 20
+              : kind === 'citadel'
+                ? 20 + rng() * 18
+                : 14 + rng() * 14;
+          const minX = BRIDGE_HALF_WIDTH + w * 0.5 + 2.0; // inner facade >= BRIDGE_HALF_WIDTH + 2.0
+          const x = side * Math.max(minX, BRIDGE_HALF_WIDTH + 4.4 + rng() * 5.6); // 9.2..15.2
+          const baseY = h * 0.5 - 6;
+          const bodyCol = (i + (side > 0 ? 1 : 0)) % 2 === 0 ? primary : secondary;
+          b.add('box', x, baseY, z, w, h, d, 0, 0, 0, bodyCol);
+
+          const roofY = h - 6;
+          if (kind === 'industrial' || kind === 'harbor') {
+            b.add('cyl', x - side * (w * 0.18), roofY + 3.6, z, 1.25, 7.2, 1.25, 0, 0, 0, secondary);
+            b.add('lamp', x - side * (w * 0.18), roofY + 7.4, z, 0.6, 0.6, 0.6, 0, 0, 0, beaconCol);
+          } else if (kind === 'citadel') {
+            b.add('cone', x, roofY + 4.0, z, w * 0.65, 8.0, d * 0.65, 0, Math.PI * 0.25, 0, secondary);
+            b.add('lamp', x, roofY + 8.2, z, 0.72, 0.72, 0.72, 0, 0, 0, beaconCol);
+          } else if (i % 2 === 0) {
+            b.add('box', x, roofY + 1.3, z, w * 0.58, 2.6, d * 0.58, 0, 0, 0, secondary);
+            b.add('cyl', x + side * 0.5, roofY + 4.6, z, 0.22, 6.0, 0.22, 0, 0, 0, 0x94a3b8);
+            b.add('lamp', x + side * 0.5, roofY + 7.8, z, 0.55, 0.55, 0.55, 0, 0, 0, beaconCol);
+          }
+
+          // Bright glowing window strips facing the bridge (2–3 tiers)
+          const faceX = x - side * (w * 0.5 + 0.08);
+          const wCol1 = i % 3 === 0 ? winAlt : winCol;
+          b.add('window', faceX, baseY + h * 0.22, z, 0.16, 1.15, d * 0.76, 0, 0, 0, wCol1);
+          b.add('window', faceX, baseY - h * 0.02, z, 0.16, 1.0, d * 0.72, 0, 0, 0, winCol);
+          if (h > 19) {
+            b.add('window', faceX, baseY - h * 0.26, z, 0.16, 0.95, d * 0.66, 0, 0, 0, wCol1);
+          }
         }
       } else if (kind === 'frozen') {
-        // Winter / glacier / alpine: pine trees, jagged ice spires, research outposts
+        // Winter / glacier / alpine (BRIDGE_HALF_WIDTH + 2.6..9.6m)
         const sub = (i + (side > 0 ? 1 : 0)) % 3;
         if (sub === 0 && profile.id !== 'glacier') {
-          // Tall snow-capped pine tree
-          const s = 1.1 + rng() * 0.7;
-          b.add('cyl', x, 1.2 * s - 3, z, 0.85 * s, 6.5 * s, 0.85 * s, 0, 0, 0, 0x452c1e);
-          b.add('cone', x, 5.2 * s - 3, z, 5.2 * s, 8.8 * s, 5.2 * s, 0, rng(), 0, secondary);
-          b.add('cone', x, 8.6 * s - 3, z, 3.6 * s, 5.6 * s, 3.6 * s, 0, rng(), 0, snowCol);
+          const x = side * (BRIDGE_HALF_WIDTH + 3.0 + rng() * 4.8); // 7.8..12.6
+          const s = 1.0 + rng() * 0.55;
+          b.add('cyl', x, 1.2 * s - 3, z, 0.75 * s, 6.2 * s, 0.75 * s, 0, 0, 0, 0x452c1e);
+          b.add('cone', x, 5.0 * s - 3, z, 4.4 * s, 8.2 * s, 4.4 * s, 0, rng(), 0, secondary);
+          b.add('cone', x, 8.2 * s - 3, z, 3.1 * s, 5.2 * s, 3.1 * s, 0, rng(), 0, snowCol);
         } else if (sub === 1) {
-          // Jagged blue ice spire / rock peak
-          const h = 16 + rng() * 14;
-          b.add('cone', x, h * 0.5 - 5, z, 6.4, h, 6.4, 0, rng() * Math.PI, side * 0.12, primary);
+          const x = side * (BRIDGE_HALF_WIDTH + 4.4 + rng() * 5.0); // 9.2..14.2
+          const h = 15 + rng() * 13;
+          b.add('cone', x, h * 0.5 - 5, z, 5.4, h, 5.4, 0, rng() * Math.PI, side * 0.12, primary);
+          b.add('cone', x - side * 1.4, h * 0.32 - 5, z + 1.5, 3.0, h * 0.58, 3.0, 0, rng(), side * 0.18, snowCol);
         } else {
-          // Polar comms outpost with warm station window
+          const x = side * (BRIDGE_HALF_WIDTH + 4.6 + rng() * 4.6); // 9.4..14.0
           const h = 10 + rng() * 6;
-          b.add('box', x, h * 0.5 - 5, z, 5.8, h, 6.2, 0, 0, 0, sky1);
-          b.add('window', x - side * 2.98, h * 0.45 - 4, z, 0.18, 1.1, 4.2, 0, 0, 0, winCol);
+          b.add('box', x, h * 0.5 - 5, z, 4.6, h, 5.4, 0, 0, 0, sky1);
+          b.add('window', x - side * 2.38, h * 0.45 - 4, z, 0.18, 1.1, 3.8, 0, 0, 0, winCol);
+          b.add('lamp', x, h - 4.4, z, 0.55, 0.55, 0.55, 0, 0, 0, beaconCol);
         }
       } else if (kind === 'arid') {
-        // Desert / red canyon: stepped sandstone mesas, oil derricks / radar towers
+        // Desert / red canyon (BRIDGE_HALF_WIDTH + 2.8..9.8m)
         if (i % 3 === 0) {
-          const h = 14 + rng() * 8;
-          b.add('cyl', x, h * 0.5 - 5, z, 2.2, h, 2.2, 0, 0, 0, secondary);
-          b.add('box', x, h - 5.2, z, 4.6, 1.4, 4.6, 0, 0.3, 0, primary);
-          b.add('window', x - side * 2.35, h - 5.2, z, 0.18, 0.65, 2.6, 0, 0, 0, winCol);
+          const x = side * (BRIDGE_HALF_WIDTH + 3.4 + rng() * 4.2); // 8.2..12.4
+          const h = 14 + rng() * 7;
+          b.add('cyl', x, h * 0.5 - 5, z, 1.9, h, 1.9, 0, 0, 0, secondary);
+          b.add('box', x, h - 5.2, z, 4.0, 1.4, 4.0, 0, 0.3, 0, primary);
+          b.add('window', x - side * 2.05, h - 5.2, z, 0.18, 0.65, 2.4, 0, 0, 0, winCol);
+          b.add('lamp', x, h - 4.1, z, 0.55, 0.55, 0.55, 0, 0, 0, beaconCol);
         } else {
-          const w = 8.0 + rng() * 5.0;
-          const h = 13 + rng() * 12;
-          b.add('box', x, h * 0.5 - 6, z, w, h, w * 0.9, 0, rng() * 0.5, 0, primary);
-          b.add('cone', x + side * 1.4, h - 4.2, z, w * 0.85, h * 0.55, w * 0.85, 0, rng(), 0, secondary);
+          const w = 5.4 + rng() * 3.2;
+          const x = side * Math.max(BRIDGE_HALF_WIDTH + w * 0.5 + 2.0, BRIDGE_HALF_WIDTH + 4.8 + rng() * 4.8);
+          const h = 13 + rng() * 11;
+          b.add('box', x, h * 0.5 - 6, z, w, h, w * 0.9, 0, rng() * 0.4, 0, primary);
+          b.add('cone', x + side * 0.9, h - 4.4, z, w * 0.82, h * 0.52, w * 0.82, 0, rng(), 0, secondary);
         }
       } else if (kind === 'volcanic') {
-        // Volcano: basalt cones & glowing magma vents
-        const h = 16 + rng() * 14;
-        b.add('cone', x, h * 0.5 - 6, z, 9.5 + rng() * 3.5, h, 9.5 + rng() * 3.5, 0, rng() * Math.PI, 0, primary);
+        // Volcano: steep basalt cliffs & glowing lava spires (BRIDGE_HALF_WIDTH + 3.2..9.8m)
+        const w = 5.6 + rng() * 2.8;
+        const x = side * Math.max(BRIDGE_HALF_WIDTH + w * 0.5 + 2.0, BRIDGE_HALF_WIDTH + 4.4 + rng() * 5.2);
+        const h = 15 + rng() * 13;
+        b.add('cone', x, h * 0.5 - 6, z, w, h, w, 0, rng() * Math.PI, 0, primary);
         if (i % 2 === 0) {
-          b.add('window', x - side * 2.2, h * 0.35 - 4, z, 0.8, h * 0.45, 1.4, 0, 0, side * 0.25, winCol);
+          b.add('window', x - side * (w * 0.28), h * 0.35 - 4, z, 0.72, h * 0.48, 1.25, 0, 0, side * 0.22, winCol);
+          b.add('lamp', x, h - 6.2, z, 1.1, 0.8, 1.1, 0, 0, 0, beaconCol);
         }
       } else if (kind === 'overgrown') {
-        // Jungle / swamp: giant trees + ancient temple ruins / toxic pylons
+        // Jungle / swamp (BRIDGE_HALF_WIDTH + 2.6..9.4m)
         if (i % 3 === 0) {
+          const x = side * (BRIDGE_HALF_WIDTH + 4.2 + rng() * 4.6); // 9.0..13.6
           const h = 11 + rng() * 7;
-          b.add('box', x, h * 0.5 - 5, z, 5.5, h, 5.5, 0, 0.2, 0, 0x4b5548);
-          b.add('window', x - side * 2.82, h * 0.4 - 4, z, 0.18, 1.2, 3.2, 0, 0, 0, winCol);
+          b.add('box', x, h * 0.5 - 5, z, 4.4, h, 4.6, 0, 0.2, 0, 0x4b5548);
+          b.add('window', x - side * 2.26, h * 0.4 - 4, z, 0.18, 1.2, 3.0, 0, 0, 0, winCol);
         } else {
-          const h = 14 + rng() * 9;
-          b.add('cyl', x, h * 0.45 - 5, z, 1.4, h, 1.4, 0, 0, side * -0.1, secondary);
-          b.add('cone', x - side * 0.8, h - 3.5, z, 8.2, 6.2, 8.2, 0, rng(), 0, primary);
+          const x = side * (BRIDGE_HALF_WIDTH + 3.4 + rng() * 5.4); // 8.2..13.6
+          const h = 13 + rng() * 8;
+          b.add('cyl', x, h * 0.45 - 5, z, 1.2, h, 1.2, 0, 0, side * -0.08, secondary);
+          b.add('cone', x - side * 0.5, h - 3.6, z, 6.2, 5.4, 6.2, 0, rng(), 0, primary);
         }
       } else if (kind === 'lunar') {
-        // Lunar base: habitat domes/modules + crater rocks
+        // Lunar base: habitat modules + crater spires (BRIDGE_HALF_WIDTH + 3.6..9.6m)
         if (i % 2 === 0) {
+          const x = side * (BRIDGE_HALF_WIDTH + 4.4 + rng() * 4.8); // 9.2..14.0
           const h = 9 + rng() * 6;
-          b.add('box', x, h * 0.5 - 5, z, 6.6, h, 7.2, 0, 0, 0, primary);
-          b.add('window', x - side * 3.38, h * 0.45 - 4, z, 0.18, 0.9, 4.8, 0, 0, 0, winCol);
+          b.add('box', x, h * 0.5 - 5, z, 4.8, h, 6.2, 0, 0, 0, primary);
+          b.add('window', x - side * 2.46, h * 0.45 - 4, z, 0.18, 0.9, 4.2, 0, 0, 0, winCol);
+          b.add('lamp', x, h - 4.4, z, 0.55, 0.55, 0.55, 0, 0, 0, beaconCol);
         } else {
-          const h = 14 + rng() * 10;
-          b.add('cone', x, h * 0.5 - 6, z, 8.5, h, 8.5, 0, rng() * Math.PI, 0, secondary);
+          const x = side * (BRIDGE_HALF_WIDTH + 4.6 + rng() * 4.8); // 9.4..14.2
+          const h = 14 + rng() * 9;
+          b.add('cone', x, h * 0.5 - 6, z, 5.8, h, 5.8, 0, rng() * Math.PI, 0, secondary);
         }
       } else {
-        // Ruins: ancient stone aqueduct columns & ruined watchtowers
-        const h = 13 + rng() * 8;
-        b.add('cyl', x, h * 0.5 - 5, z - 2.2, 2.0, h, 2.0, 0, 0, 0, primary);
-        b.add('box', x, h - 4.8, z, 3.2, 2.2, 7.6, 0, 0, 0, secondary);
+        // Ruins: ancient stone colonnades & aqueduct arches (BRIDGE_HALF_WIDTH + 2.8..8.8m)
+        const x = side * (BRIDGE_HALF_WIDTH + 3.2 + rng() * 5.2); // 8.0..13.2
+        const h = 13 + rng() * 7;
+        b.add('cyl', x, h * 0.5 - 5, z - 2.1, 1.75, h, 1.75, 0, 0, 0, primary);
+        b.add('cyl', x, h * 0.5 - 5, z + 2.1, 1.75, h * 0.92, 1.75, 0, 0, 0, primary);
+        b.add('box', x, h - 4.8, z, 2.8, 2.0, 6.8, 0, 0, 0, secondary);
         if (i % 2 === 0) {
-          b.add('window', x - side * 1.65, h - 4.8, z, 0.2, 0.9, 1.8, 0, 0, 0, winCol);
+          b.add('window', x - side * 1.46, h - 4.8, z, 0.2, 0.9, 1.8, 0, 0, 0, winCol);
         }
       }
     }
   }
 
   // --------------------------------------------------------------------------
-  // ECHELON 3: Far Horizon Silhouette Skyline (|x| = 32 .. 74, up to z = -260)
-  // Step 20m across 280m -> 14 pairs (28 towering horizon silhouettes)
+  // ECHELON 3: Background Tall Skyline & Peaks visible at upper screen edges
+  // |x| = BRIDGE_HALF_WIDTH + 10.5..17.8m (15.3..22.6m), step ~15.5m (18 pairs)
   // --------------------------------------------------------------------------
-  const farCountPerSide = 14;
-  const farStep = HORIZON_SPAN / farCountPerSide; // 20m
+  const farCountPerSide = 18;
+  const farStep = HORIZON_SPAN / farCountPerSide; // 15.56m
 
   for (let i = 0; i < farCountPerSide; i++) {
     for (const side of [-1, 1]) {
-      const z = HORIZON_Z_NEAR - i * farStep - rng() * 9.0;
-      const x = side * (34.0 + rng() * 36.0);
+      const z = HORIZON_Z_NEAR - i * farStep - rng() * 6.5;
+      const x = side * (BRIDGE_HALF_WIDTH + 10.8 + rng() * 7.0); // 15.6..22.6
       const isSkylineUrban =
         kind === 'urban' ||
         kind === 'industrial' ||
@@ -1556,33 +1666,32 @@ function buildHorizonInstancedLayers(profile, rng, rootGroup, disposables) {
         (kind === 'maritime' && i % 2 === 0);
 
       if (isSkylineUrban) {
-        // Towering distant skyscraper / industrial monolith / orbital tower
-        const w = 10 + rng() * 11;
-        const d = 10 + rng() * 10;
-        const h = 32 + rng() * 36;
+        // Towering background skyscraper / coastal tower / orbital spire
+        const w = 7.2 + rng() * 4.4;
+        const d = 8.0 + rng() * 5.0;
+        const h = 32 + rng() * 26;
         const baseY = h * 0.5 - 8;
         const col = i % 2 === 0 ? sky1 : sky2;
         b.add('box', x, baseY, z, w, h, d, 0, 0, 0, col);
 
-        // Distant glowing window bands & rooftop aviation beacon
-        const faceX = x - side * (w * 0.5 + 0.15);
-        b.add('window', faceX, baseY + h * 0.2, z, 0.25, 2.2, d * 0.7, 0, 0, 0, i % 3 === 0 ? winAlt : winCol);
+        // High glowing window bands & rooftop aviation beacon visible in upper frame
+        const faceX = x - side * (w * 0.5 + 0.14);
+        b.add('window', faceX, baseY + h * 0.24, z, 0.24, 2.0, d * 0.72, 0, 0, 0, i % 3 === 0 ? winAlt : winCol);
+        b.add('window', faceX, baseY + h * 0.04, z, 0.24, 1.6, d * 0.66, 0, 0, 0, winCol);
         if (i % 2 === 0) {
-          b.add('cyl', x, h - 3.5, z, 0.45, 9.0, 0.45, 0, 0, 0, 0x64748b);
-          b.add('lamp', x, h + 1.2, z, 1.1, 1.1, 1.1, 0, 0, 0, profile.beacon || lampCol);
+          b.add('cyl', x, h - 4.0, z, 0.42, 8.2, 0.42, 0, 0, 0, 0x64748b);
+          b.add('lamp', x, h + 0.4, z, 1.05, 1.05, 1.05, 0, 0, 0, beaconCol);
         }
       } else {
-        // Massive distant mountain peaks / volcanic calderas / glacier ridges / mesas
-        const w = 18 + rng() * 16;
-        const h = 30 + rng() * 38;
+        // Towering mountain peaks / coastal cliffs / volcanic calderas / glacier ridges
+        const w = 11.5 + rng() * 6.5;
+        const h = 30 + rng() * 26;
         const col = i % 2 === 0 ? sky1 : sky2;
         b.add('cone', x, h * 0.5 - 8, z, w, h, w, 0, rng() * Math.PI, 0, col);
         if (kind === 'frozen') {
-          // Snow-capped high alpine peak
-          b.add('cone', x, h - 13.5, z, w * 0.44, h * 0.36, w * 0.44, 0, rng(), 0, snowCol);
+          b.add('cone', x, h - 12.5, z, w * 0.44, h * 0.36, w * 0.44, 0, rng(), 0, snowCol);
         } else if (kind === 'volcanic' && i % 2 === 0) {
-          // Glowing distant caldera rim
-          b.add('window', x, h - 9.2, z, 3.2, 2.2, 3.2, 0, 0, 0, winCol);
+          b.add('window', x, h - 9.2, z, 2.6, 2.0, 2.6, 0, 0, 0, winCol);
         }
       }
     }

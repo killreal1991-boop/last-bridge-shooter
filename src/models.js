@@ -108,27 +108,31 @@ const GEO = {
   heliGlowRingOuter: new THREE.RingGeometry(1.62, 1.98, 36),
   heliGlowDisc: new THREE.CircleGeometry(1.18, 28),
   heliSpotCone: new THREE.CylinderGeometry(0.14, 1.35, 3.6, 20, 1, true),
-  heliRotorHub: new THREE.CylinderGeometry(0.19, 0.25, 0.22, 14),
-  heliRotorMast: new THREE.CylinderGeometry(0.10, 0.14, 0.44, 12),
-  heliRotorBlade: new THREE.BoxGeometry(3.75, 0.042, 0.20),
-  heliRotorTip: new THREE.BoxGeometry(0.36, 0.048, 0.21),
-  heliRotorBlur: new THREE.RingGeometry(0.34, 1.88, 36),
-  heliRotorBlurInner: new THREE.CircleGeometry(1.86, 36),
+  heliRotorHub: new THREE.CylinderGeometry(0.21, 0.27, 0.24, 14),
+  heliRotorMast: new THREE.CylinderGeometry(0.11, 0.15, 0.44, 12),
+  heliRotorBlade: new THREE.BoxGeometry(4.05, 0.052, 0.28),
+  heliRotorTip: new THREE.BoxGeometry(0.52, 0.058, 0.29),
+  heliRotorStripe: new THREE.BoxGeometry(0.22, 0.058, 0.29),
+  heliRotorBlur: new THREE.RingGeometry(0.36, 2.02, 36),
+  heliRotorBlurInner: new THREE.CircleGeometry(1.98, 36),
   heliLongbowDome: new THREE.CylinderGeometry(0.34, 0.36, 0.22, 16),
   heliLongbowRing: new THREE.TorusGeometry(0.35, 0.035, 8, 20),
   heliTailRotorHub: new THREE.CylinderGeometry(0.08, 0.08, 0.16, 10),
-  heliTailRotorBlade: new THREE.BoxGeometry(0.038, 0.88, 0.105),
-  heliTailRotorBlur: new THREE.RingGeometry(0.12, 0.45, 20),
-  heliPodBody: new THREE.CylinderGeometry(0.16, 0.16, 0.78, 12),
-  heliPodFace: new THREE.CylinderGeometry(0.145, 0.145, 0.04, 12),
-  heliPodGlow: new THREE.SphereGeometry(0.14, 10, 8),
+  heliTailRotorBlade: new THREE.BoxGeometry(0.042, 0.96, 0.125),
+  heliTailRotorBlur: new THREE.RingGeometry(0.12, 0.48, 20),
+  heliPodBody: new THREE.CylinderGeometry(0.22, 0.22, 0.94, 12),
+  heliPodFace: new THREE.CylinderGeometry(0.20, 0.20, 0.05, 12),
+  heliPodRing: new THREE.TorusGeometry(0.225, 0.028, 8, 16),
+  heliPodGlow: new THREE.SphereGeometry(0.16, 10, 8),
+  heliShadowDisc: new THREE.PlaneGeometry(3.8, 3.8),
   heliThrusterNacelle: new THREE.CylinderGeometry(0.16, 0.21, 0.62, 12),
   heliThrusterFlame: new THREE.ConeGeometry(0.15, 0.66, 12),
   heliThrusterCore: new THREE.ConeGeometry(0.085, 0.42, 10),
 
   // ---- AH-64 Apache 3D геометрии ----
   apacheHullCore: new THREE.BoxGeometry(0.82, 0.62, 2.05),
-  apacheHullSpine: new THREE.BoxGeometry(0.54, 0.26, 1.72),
+  apacheHullSpine: new THREE.BoxGeometry(0.60, 0.28, 1.78),
+  apacheSpineArmor: new THREE.BoxGeometry(0.68, 0.08, 1.56),
   apacheNoseCone: new THREE.CylinderGeometry(0.18, 0.42, 0.92, 6),
   apacheNoseTurret: new THREE.BoxGeometry(0.34, 0.26, 0.30),
   apacheNoseLens: new THREE.CylinderGeometry(0.075, 0.075, 0.10, 10),
@@ -141,7 +145,10 @@ const GEO = {
   apacheTurbineIntake: new THREE.CylinderGeometry(0.18, 0.15, 0.22, 10),
   apacheTurbineNozzle: new THREE.CylinderGeometry(0.13, 0.17, 0.24, 10),
   apacheTurbineCore: new THREE.CircleGeometry(0.125, 12),
-  apacheStubWing: new THREE.BoxGeometry(1.18, 0.11, 0.56),
+  apacheStubWing: new THREE.BoxGeometry(1.24, 0.12, 0.60),
+  apacheWingEdge: new THREE.BoxGeometry(1.26, 0.135, 0.09),
+  apacheWingStripe: new THREE.BoxGeometry(0.24, 0.025, 0.56),
+  apacheTailStripe: new THREE.BoxGeometry(0.26, 0.03, 0.72),
   apacheWingPylon: new THREE.BoxGeometry(0.10, 0.24, 0.36),
   apacheWingtipFin: new THREE.BoxGeometry(0.08, 0.26, 0.50),
   apacheHellfireRack: new THREE.BoxGeometry(0.22, 0.07, 0.54),
@@ -231,6 +238,10 @@ const GEO = {
   containerRailZ: new THREE.BoxGeometry(0.28, 0.24, 5.02),
   containerHazardFront: new THREE.PlaneGeometry(3.78, 0.34),
   containerHazardSide: new THREE.PlaneGeometry(4.46, 0.34),
+  obstacleShadowRect: new THREE.PlaneGeometry(4.95, 5.65),
+  obstacleShadowBarrel: new THREE.PlaneGeometry(2.35, 2.35),
+  obstacleShadowTires: new THREE.PlaneGeometry(3.55, 2.35),
+  obstacleShadowSnow: new THREE.PlaneGeometry(2.95, 2.95),
   barrelBody: new THREE.CylinderGeometry(0.84, 0.84, 1.72, 24),
   barrelHoop: new THREE.TorusGeometry(0.855, 0.055, 10, 28),
   barrelCap: new THREE.CylinderGeometry(0.87, 0.87, 0.08, 24),
@@ -307,6 +318,11 @@ GEO.heliTailRotorHub.rotateZ(Math.PI / 2);
 GEO.heliTailRotorBlur.rotateY(Math.PI / 2);
 GEO.heliPodBody.rotateX(Math.PI / 2);
 GEO.heliPodFace.rotateX(Math.PI / 2);
+GEO.heliShadowDisc.rotateX(-Math.PI / 2);
+GEO.obstacleShadowRect.rotateX(-Math.PI / 2);
+GEO.obstacleShadowBarrel.rotateX(-Math.PI / 2);
+GEO.obstacleShadowTires.rotateX(-Math.PI / 2);
+GEO.obstacleShadowSnow.rotateX(-Math.PI / 2);
 GEO.heliThrusterNacelle.rotateX(Math.PI / 2);
 GEO.heliThrusterFlame.rotateX(Math.PI / 2);
 GEO.heliThrusterCore.rotateX(Math.PI / 2);
@@ -586,82 +602,82 @@ const MAT = {
   }),
 
   // Контейнеры, бочки, шины, награды
-  containerSteel: new THREE.MeshStandardMaterial({ color: 0xb45309, roughness: 0.42, metalness: 0.52 }),
-  containerCorner: new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.28, metalness: 0.84 }),
-  containerFrameSteel: new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.30, metalness: 0.80 }),
-  containerCornerAccent: new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.22, metalness: 0.90 }),
-  barrelMetal: new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.34, metalness: 0.80 }),
-  tireHub: new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.30, metalness: 0.78 }),
+  containerSteel: new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.56, metalness: 0.36 }),
+  containerCorner: new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.38, metalness: 0.78 }),
+  containerFrameSteel: new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.42, metalness: 0.72 }),
+  containerCornerAccent: new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.34, metalness: 0.78 }),
+  barrelMetal: new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.40, metalness: 0.76 }),
+  tireHub: new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.38, metalness: 0.72 }),
   goldShiny: new THREE.MeshStandardMaterial({
-    color: 0xfacc15,
-    emissive: 0xca8a04,
-    emissiveIntensity: 0.45,
-    roughness: 0.16,
-    metalness: 0.88
+    color: 0xeab308,
+    emissive: 0x854d0e,
+    emissiveIntensity: 0.28,
+    roughness: 0.22,
+    metalness: 0.84
   }),
   holoPedestalMetal: new THREE.MeshStandardMaterial({
     color: 0x0f172a,
-    roughness: 0.26,
-    metalness: 0.86
+    roughness: 0.30,
+    metalness: 0.84
   }),
   holoPedestalCollar: new THREE.MeshStandardMaterial({
-    color: 0x38bdf8,
+    color: 0x0284c7,
     emissive: 0x0ea5e9,
-    emissiveIntensity: 1.55,
-    roughness: 0.20,
-    metalness: 0.65
+    emissiveIntensity: 0.58,
+    roughness: 0.26,
+    metalness: 0.58
   }),
   holoCyanRing: new THREE.MeshBasicMaterial({
-    color: 0x7dd3fc,
+    color: 0x38bdf8,
     transparent: true,
-    opacity: 0.98,
+    opacity: 0.76,
     side: THREE.DoubleSide,
     depthWrite: false,
     blending: THREE.AdditiveBlending
   }),
   holoCoreRing: new THREE.MeshBasicMaterial({
-    color: 0xe0f2fe,
+    color: 0x7dd3fc,
     transparent: true,
-    opacity: 0.95,
+    opacity: 0.72,
     side: THREE.DoubleSide,
     depthWrite: false,
     blending: THREE.AdditiveBlending
   }),
   holoCyanDisc: new THREE.MeshBasicMaterial({
-    color: 0x38bdf8,
-    transparent: true,
-    opacity: 0.48,
-    side: THREE.DoubleSide,
-    depthWrite: false,
-    blending: THREE.AdditiveBlending
-  }),
-  holoBeamOuter: new THREE.MeshBasicMaterial({
-    color: 0x38bdf8,
+    color: 0x0284c7,
     transparent: true,
     opacity: 0.34,
     side: THREE.DoubleSide,
     depthWrite: false,
     blending: THREE.AdditiveBlending
   }),
-  holoBeamInner: new THREE.MeshBasicMaterial({
-    color: 0xe0f2fe,
+  holoBeamOuter: new THREE.MeshBasicMaterial({
+    color: 0x0ea5e9,
     transparent: true,
-    opacity: 0.48,
+    opacity: 0.22,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending
+  }),
+  holoBeamInner: new THREE.MeshBasicMaterial({
+    color: 0x7dd3fc,
+    transparent: true,
+    opacity: 0.28,
     side: THREE.DoubleSide,
     depthWrite: false,
     blending: THREE.AdditiveBlending
   }),
 
   // Вертолёт AH-64 Apache (Tier 0 Tactical Blue / Tier 1 Crimson Assault / Tier 2 Mythic Stealth)
-  heliHull: new THREE.MeshStandardMaterial({ color: 0x243b55, roughness: 0.34, metalness: 0.62 }),
-  heliHullDark: new THREE.MeshStandardMaterial({ color: 0x162231, roughness: 0.42, metalness: 0.68 }),
-  heliSteel: new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.30, metalness: 0.80 }),
+  heliHull: new THREE.MeshStandardMaterial({ color: 0x1d3557, roughness: 0.36, metalness: 0.56 }),
+  heliHullDark: new THREE.MeshStandardMaterial({ color: 0x0b1320, roughness: 0.44, metalness: 0.66 }),
+  heliSteel: new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.32, metalness: 0.78 }),
   heliAccent: new THREE.MeshStandardMaterial({
     color: 0x38bdf8,
     emissive: 0x0284c7,
-    emissiveIntensity: 0.65,
-    roughness: 0.22,
-    metalness: 0.55
+    emissiveIntensity: 0.52,
+    roughness: 0.24,
+    metalness: 0.48
   }),
   heliCanopy: new THREE.MeshStandardMaterial({
     color: 0x091628,
@@ -684,13 +700,20 @@ const MAT = {
     roughness: 0.06,
     metalness: 0.96
   }),
-  heliRotor: new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.28, metalness: 0.78 }),
+  heliRotor: new THREE.MeshStandardMaterial({ color: 0x090e18, roughness: 0.24, metalness: 0.80 }),
   heliRotorTip: new THREE.MeshStandardMaterial({
     color: 0xfacc15,
-    emissive: 0xca8a04,
-    emissiveIntensity: 0.30,
-    roughness: 0.26,
-    metalness: 0.45
+    emissive: 0xb45309,
+    emissiveIntensity: 0.38,
+    roughness: 0.24,
+    metalness: 0.40
+  }),
+  heliTacticalStripe: new THREE.MeshStandardMaterial({
+    color: 0xfacc15,
+    emissive: 0xa16207,
+    emissiveIntensity: 0.26,
+    roughness: 0.28,
+    metalness: 0.35
   }),
   heliGunMetal: new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.28, metalness: 0.88 }),
   heliMissileBody: new THREE.MeshStandardMaterial({ color: 0x1f2937, roughness: 0.36, metalness: 0.70 }),
@@ -2273,36 +2296,49 @@ function drawGateCanvas(ctx, canvas, gateData) {
 
   ctx.clearRect(0, 0, canvas.width, canvas.height);
 
-  // Чистая глянцевая градиентная подложка + белая верхняя кромка
+  // Сочная полупрозрачная цветная подложка без выгорания в белый
   const grad = ctx.createLinearGradient(0, 0, 0, canvas.height);
   if (positive) {
-    grad.addColorStop(0.0, 'rgba(92, 206, 255, 0.35)');
-    grad.addColorStop(0.5, 'rgba(29, 161, 255, 0.14)');
-    grad.addColorStop(1.0, 'rgba(12, 102, 228, 0.25)');
+    grad.addColorStop(0.0, 'rgba(14, 132, 235, 0.52)');
+    grad.addColorStop(0.5, 'rgba(2, 98, 204, 0.34)');
+    grad.addColorStop(1.0, 'rgba(7, 64, 152, 0.52)');
   } else {
-    grad.addColorStop(0.0, 'rgba(255, 118, 138, 0.35)');
-    grad.addColorStop(0.5, 'rgba(255, 46, 76, 0.14)');
-    grad.addColorStop(1.0, 'rgba(190, 18, 60, 0.25)');
+    grad.addColorStop(0.0, 'rgba(225, 29, 72, 0.52)');
+    grad.addColorStop(0.5, 'rgba(185, 28, 28, 0.34)');
+    grad.addColorStop(1.0, 'rgba(127, 29, 29, 0.52)');
   }
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-  // Яркая белая верхняя рамка-блик
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.92)';
-  ctx.fillRect(10, 6, canvas.width - 20, 12);
+  // Чёткая цветная внутренняя рамка вместо ослепляющей белой полосы
+  ctx.strokeStyle = positive ? 'rgba(56, 189, 248, 0.65)' : 'rgba(251, 113, 133, 0.65)';
+  ctx.lineWidth = 8;
+  ctx.strokeRect(8, 8, canvas.width - 16, canvas.height - 16);
 
-  // ОГРОМНЫЙ сверхчитаемый белый жирный шрифт с толстой чёрной обводкой
+  // Рельефный сверхчитаемый текст +1 / x2 в жирной чёрной обводке (без выгорания bloom-ом)
   ctx.save();
-  ctx.font = '900 168px "Arial Black", Impact, sans-serif';
+  ctx.font = '900 172px "Arial Black", Impact, sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.lineJoin = 'round';
-  ctx.lineWidth = 26;
-  ctx.strokeStyle = '#090d16';
-  ctx.strokeText(text, canvas.width / 2, canvas.height * 0.56);
 
-  ctx.fillStyle = '#ffffff';
-  ctx.fillText(text, canvas.width / 2, canvas.height * 0.56);
+  // Глубокая тень для объёма
+  ctx.shadowColor = 'rgba(2, 6, 23, 0.94)';
+  ctx.shadowBlur = 12;
+  ctx.shadowOffsetY = 9;
+  ctx.lineWidth = 30;
+  ctx.strokeStyle = '#020617';
+  ctx.strokeText(text, canvas.width / 2, canvas.height * 0.54, canvas.width - 40);
+
+  // Чёткая рельефная заливка (слегка приглушённый верх, чтобы не уходить в bloom)
+  ctx.shadowBlur = 0;
+  ctx.shadowOffsetY = 0;
+  const textGrad = ctx.createLinearGradient(0, canvas.height * 0.22, 0, canvas.height * 0.84);
+  textGrad.addColorStop(0.0, '#f1f5f9');
+  textGrad.addColorStop(0.55, '#e2e8f0');
+  textGrad.addColorStop(1.0, positive ? '#bae6fd' : '#fecdd3');
+  ctx.fillStyle = textGrad;
+  ctx.fillText(text, canvas.width / 2, canvas.height * 0.54, canvas.width - 40);
   ctx.restore();
 }
 
@@ -2312,38 +2348,42 @@ export function createGateMesh(gateData) {
   const panelHeight = 3.20;
 
   const positive = isPositiveGate(gateData);
-  const colorHex = positive ? 0x1da1ff : 0xff2e4c;
+  const panelColorHex = positive ? 0x0284c7 : 0xdc2626;
+  const panelEmissiveHex = positive ? 0x0369a1 : 0x991b1b;
+  const frameColorHex = positive ? 0x0ea5e9 : 0xe11d48;
+  const frameEmissiveHex = positive ? 0x0284c7 : 0xbe123c;
+  const beaconColorHex = positive ? 0x38bdf8 : 0xf43f5e;
 
   const gatePatternTex = getGatePatternTexture();
 
   const panelMat = new THREE.MeshStandardMaterial({
-    color: colorHex,
+    color: panelColorHex,
     map: gatePatternTex,
-    emissive: colorHex,
+    emissive: panelEmissiveHex,
     emissiveMap: gatePatternTex,
-    emissiveIntensity: 0.72,
-    roughness: 0.16,
-    metalness: 0.08,
+    emissiveIntensity: 0.28,
+    roughness: 0.24,
+    metalness: 0.12,
     transparent: true,
-    opacity: 0.76,
+    opacity: 0.72,
     side: THREE.DoubleSide,
     depthWrite: false
   });
 
   const borderMat = new THREE.MeshStandardMaterial({
-    color: 0xffffff,
-    emissive: colorHex,
-    emissiveIntensity: 0.65,
-    roughness: 0.20,
-    metalness: 0.35
+    color: frameColorHex,
+    emissive: frameEmissiveHex,
+    emissiveIntensity: 0.36,
+    roughness: 0.28,
+    metalness: 0.42
   });
 
   const beaconMat = new THREE.MeshStandardMaterial({
-    color: 0xffffff,
-    emissive: colorHex,
-    emissiveIntensity: 1.5,
-    roughness: 0.14,
-    metalness: 0.1
+    color: beaconColorHex,
+    emissive: frameEmissiveHex,
+    emissiveIntensity: 0.42,
+    roughness: 0.22,
+    metalness: 0.20
   });
 
   // Боковые округлые металлические направляющие
@@ -2432,13 +2472,19 @@ export function createGateMesh(gateData) {
 export function updateGateVisual(gateGroup, gateData) {
   const { panelMat, labelCanvas, labelCtx, labelTexture, borderMat, beaconMat } = gateGroup.userData;
   const positive = isPositiveGate(gateData);
-  const colorHex = positive ? 0x1da1ff : 0xff2e4c;
+  const panelColorHex = positive ? 0x0284c7 : 0xdc2626;
+  const panelEmissiveHex = positive ? 0x0369a1 : 0x991b1b;
+  const frameColorHex = positive ? 0x0ea5e9 : 0xe11d48;
+  const frameEmissiveHex = positive ? 0x0284c7 : 0xbe123c;
+  const beaconColorHex = positive ? 0x38bdf8 : 0xf43f5e;
 
-  panelMat.color.setHex(colorHex);
-  panelMat.emissive.setHex(colorHex);
-  borderMat.emissive.setHex(colorHex);
+  panelMat.color.setHex(panelColorHex);
+  panelMat.emissive.setHex(panelEmissiveHex);
+  borderMat.color.setHex(frameColorHex);
+  borderMat.emissive.setHex(frameEmissiveHex);
   if (beaconMat) {
-    beaconMat.emissive.setHex(colorHex);
+    beaconMat.color.setHex(beaconColorHex);
+    beaconMat.emissive.setHex(frameEmissiveHex);
   }
 
   drawGateCanvas(labelCtx, labelCanvas, gateData);
@@ -2448,6 +2494,62 @@ export function updateGateVisual(gateGroup, gateData) {
 // ============================================================================
 // 4. Препятствия (Контейнер, Бочка, Шины, Снежный ком) + Голограмма награды
 // ============================================================================
+
+const cachedContactShadowMats = {};
+function getContactShadowMaterial(shape = 'circle', opacity = 0.56) {
+  const key = `${shape}_${opacity}`;
+  if (cachedContactShadowMats[key]) return cachedContactShadowMats[key];
+
+  const size = 128;
+  const c = document.createElement('canvas');
+  c.width = size;
+  c.height = size;
+  const ctx = c.getContext('2d');
+  ctx.clearRect(0, 0, size, size);
+
+  if (shape === 'rect') {
+    // Мягкая прямоугольная контактная тень под контейнером
+    const cx = size / 2;
+    const cy = size / 2;
+    for (let i = 0; i < 6; i++) {
+      const inset = 6 + i * 5;
+      const w = size - inset * 2;
+      const h = size - inset * 2;
+      const r = 16 - i * 1.5;
+      drawRoundRect(ctx, inset, inset, w, h, Math.max(4, r));
+      ctx.fillStyle = i === 5 ? 'rgba(2, 6, 18, 0.72)' : 'rgba(2, 6, 18, 0.16)';
+      ctx.fill();
+    }
+    const radial = ctx.createRadialGradient(cx, cy, size * 0.12, cx, cy, size * 0.5);
+    radial.addColorStop(0.0, 'rgba(2, 6, 18, 0.35)');
+    radial.addColorStop(0.75, 'rgba(2, 6, 18, 0.12)');
+    radial.addColorStop(1.0, 'rgba(2, 6, 18, 0.0)');
+    ctx.fillStyle = radial;
+    ctx.fillRect(0, 0, size, size);
+  } else {
+    // Мягкая радиальная контактная тень под бочками, шинами и вертолётом
+    const cx = size / 2;
+    const cy = size / 2;
+    const grad = ctx.createRadialGradient(cx, cy, size * 0.08, cx, cy, size * 0.48);
+    grad.addColorStop(0.0, 'rgba(2, 6, 18, 0.92)');
+    grad.addColorStop(0.52, 'rgba(2, 6, 18, 0.62)');
+    grad.addColorStop(0.80, 'rgba(2, 6, 18, 0.22)');
+    grad.addColorStop(1.0, 'rgba(2, 6, 18, 0.0)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, size, size);
+  }
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const mat = new THREE.MeshBasicMaterial({
+    map: tex,
+    transparent: true,
+    opacity,
+    depthWrite: false
+  });
+  cachedContactShadowMats[key] = mat;
+  return mat;
+}
 
 let cachedHazardStripeMat = null;
 function getHazardStripeMaterial() {
@@ -2517,10 +2619,10 @@ function drawObstacleHpCanvas(ctx, canvas, hp, bigContainer = false) {
     ctx.quadraticCurveTo(padX, padY, padX + r, padY);
     ctx.closePath();
 
-    ctx.fillStyle = 'rgba(9, 13, 24, 0.76)';
+    ctx.fillStyle = 'rgba(6, 10, 20, 0.88)';
     ctx.fill();
     ctx.lineWidth = 8;
-    ctx.strokeStyle = '#facc15';
+    ctx.strokeStyle = '#d97706';
     ctx.stroke();
   }
 
@@ -2537,20 +2639,20 @@ function drawObstacleHpCanvas(ctx, canvas, hp, bigContainer = false) {
   ctx.textBaseline = 'middle';
   ctx.lineJoin = 'round';
 
-  // Глубокая тень + жирная чёрная обводка в духе viral-ad
-  ctx.shadowColor = 'rgba(2, 6, 23, 0.92)';
-  ctx.shadowBlur = 14;
-  ctx.shadowOffsetY = 8;
-  ctx.lineWidth = bigContainer ? 32 : 26;
+  // Глубокая тень + жирная чёрная обводка в духе viral-ad (без выжигания bloom-ом)
+  ctx.shadowColor = 'rgba(2, 6, 23, 0.96)';
+  ctx.shadowBlur = 10;
+  ctx.shadowOffsetY = 7;
+  ctx.lineWidth = bigContainer ? 34 : 28;
   ctx.strokeStyle = '#020617';
   ctx.strokeText(text, canvas.width / 2, canvas.height / 2 + 4, canvas.width - 56);
 
   ctx.shadowBlur = 0;
   ctx.shadowOffsetY = 0;
   const grad = ctx.createLinearGradient(0, 36, 0, canvas.height - 36);
-  grad.addColorStop(0, '#ffffff');
-  grad.addColorStop(0.65, '#f8fafc');
-  grad.addColorStop(1, '#dbeafe');
+  grad.addColorStop(0, '#f1f5f9');
+  grad.addColorStop(0.65, '#e2e8f0');
+  grad.addColorStop(1, '#cbd5e1');
   ctx.fillStyle = grad;
   ctx.fillText(text, canvas.width / 2, canvas.height / 2 + 4, canvas.width - 56);
   ctx.restore();
@@ -2676,16 +2778,24 @@ export function createObstacleMesh(kind, hp, reward) {
 
   if (kind === 'container') {
     isContainer = true;
-    const containerTex = getContainerTextures();
+    // Глубокий индустриальный горчично-охровый металл без выгорания в белый
+    const containerTex = getContainerTextures('#a66812');
     hitMat = new THREE.MeshStandardMaterial({
-      color: 0xffffff,
+      color: 0xe6c896,
       map: containerTex?.map ?? null,
       bumpMap: containerTex?.bumpMap ?? null,
-      bumpScale: 0.09,
+      bumpScale: 0.14,
       roughnessMap: containerTex?.roughnessMap ?? null,
-      roughness: 0.50,
-      metalness: 0.28
+      roughness: 0.64,
+      metalness: 0.22,
+      emissive: 0x000000,
+      emissiveIntensity: 0
     });
+
+    // Плотная контактная тень под основанием контейнера (y = 0.02)
+    const contactShadow = new THREE.Mesh(GEO.obstacleShadowRect, getContactShadowMaterial('rect', 0.64));
+    contactShadow.position.set(0, 0.02, 0);
+    group.add(contactShadow);
 
     // Основной массивный рифлёный морской контейнер (4.1 x 2.5 x 4.8)
     const body = new THREE.Mesh(GEO.containerBody, hitMat);
@@ -2774,13 +2884,19 @@ export function createObstacleMesh(kind, hp, reward) {
   } else if (kind === 'tire_stack') {
     const tireTex = getTireTextures();
     hitMat = new THREE.MeshStandardMaterial({
-      color: 0xffffff,
+      color: 0xe2e8f0,
       map: tireTex.map,
       bumpMap: tireTex.bumpMap,
       bumpScale: 0.09,
-      roughness: 0.84,
-      metalness: 0.08
+      roughness: 0.86,
+      metalness: 0.08,
+      emissive: 0x000000,
+      emissiveIntensity: 0
     });
+
+    const tireShadow = new THREE.Mesh(GEO.obstacleShadowTires, getContactShadowMaterial('circle', 0.56));
+    tireShadow.position.set(0, 0.02, 0);
+    group.add(tireShadow);
 
     const stackPositions = [
       [-1.02, -0.40],
@@ -2817,13 +2933,19 @@ export function createObstacleMesh(kind, hp, reward) {
   } else if (kind === 'snowball') {
     const snowTex = getSnowTextures();
     hitMat = new THREE.MeshStandardMaterial({
-      color: 0xffffff,
+      color: 0xdbeafe,
       map: snowTex.map,
       bumpMap: snowTex.bumpMap,
       bumpScale: 0.07,
-      roughness: 0.72,
-      metalness: 0.04
+      roughness: 0.78,
+      metalness: 0.04,
+      emissive: 0x000000,
+      emissiveIntensity: 0
     });
+
+    const snowShadow = new THREE.Mesh(GEO.obstacleShadowSnow, getContactShadowMaterial('circle', 0.52));
+    snowShadow.position.set(0, 0.02, 0);
+    group.add(snowShadow);
 
     rollMesh = new THREE.Group();
     rollMesh.position.y = 1.18;
@@ -2866,16 +2988,22 @@ export function createObstacleMesh(kind, hp, reward) {
     rewardY = 2.75;
     rewardPadScale = 1.0;
   } else {
-    // 'barrel' — военная бочка с PBR-текстурами и стальными ободами
+    // 'barrel' — военная бочка с PBR-текстурами, стальными ободами и контактной тенью
     const barrelTex = getBarrelTextures();
     hitMat = new THREE.MeshStandardMaterial({
-      color: 0xffffff,
+      color: 0xdcd2c4,
       map: barrelTex.map,
       bumpMap: barrelTex.bumpMap,
-      bumpScale: 0.06,
-      roughness: 0.40,
-      metalness: 0.34
+      bumpScale: 0.08,
+      roughness: 0.56,
+      metalness: 0.28,
+      emissive: 0x000000,
+      emissiveIntensity: 0
     });
+
+    const barrelShadow = new THREE.Mesh(GEO.obstacleShadowBarrel, getContactShadowMaterial('circle', 0.58));
+    barrelShadow.position.set(0, 0.02, 0);
+    group.add(barrelShadow);
 
     const body = new THREE.Mesh(GEO.barrelBody, hitMat);
     body.position.y = 0.86;
@@ -3061,9 +3189,15 @@ function buildHelicopterRotorAssembly(bladeMat, tipMat, blurMat, accentMat, dual
 
       for (const sign of [-1, 1]) {
         const tip = new THREE.Mesh(GEO.heliRotorTip, tipMat);
-        tip.position.set(Math.cos(a) * sign * 1.72, y + 0.002, -Math.sin(a) * sign * 1.72);
+        tip.position.set(Math.cos(a) * sign * 1.76, y + 0.004, -Math.sin(a) * sign * 1.76);
         tip.rotation.y = a;
         rotorGroup.add(tip);
+
+        // Внутренняя контрастная тактическая метка на лопасти для читаемости сверху
+        const stripe = new THREE.Mesh(GEO.heliRotorStripe, accentMat);
+        stripe.position.set(Math.cos(a) * sign * 1.05, y + 0.004, -Math.sin(a) * sign * 1.05);
+        stripe.rotation.y = a;
+        rotorGroup.add(stripe);
       }
     }
   }
@@ -3119,6 +3253,8 @@ export function createHelicopterMesh(tier = 0) {
   const resolvedTier = tier === 2 ? 2 : tier === 1 ? 1 : 0;
   const pal = APACHE_TIERS[resolvedTier];
   group.name = `Apache_Tier${resolvedTier}`;
+  // Увеличенный масштаб 1.35x для внушительного силуэта сверху-сзади
+  group.scale.setScalar(1.35);
 
   // Корпус-обёртка (нос направлен строго по -Z, хвост по +Z)
   const body = new THREE.Group();
@@ -3136,6 +3272,15 @@ export function createHelicopterMesh(tier = 0) {
   hullSpine.position.set(0, 0.44, 0.22);
   hullSpine.castShadow = true;
   body.add(hullSpine);
+
+  // Верхняя тёмная бронепанель на спине + контрастная тактическая полоса
+  const spineArmor = new THREE.Mesh(GEO.apacheSpineArmor, MAT.heliGunMetal);
+  spineArmor.position.set(0, 0.59, 0.26);
+  body.add(spineArmor);
+
+  const spineStripe = new THREE.Mesh(GEO.apacheTailStripe, MAT.heliTacticalStripe);
+  spineStripe.position.set(0, 0.635, 0.56);
+  body.add(spineStripe);
 
   // Носовой обтекатель + прицельный комплекс TADS/PNVS
   const noseCone = new THREE.Mesh(GEO.apacheNoseCone, pal.hull);
@@ -3239,32 +3384,54 @@ export function createHelicopterMesh(tier = 0) {
 
   for (const sx of [-1, 1]) {
     const wing = new THREE.Mesh(GEO.apacheStubWing, pal.hull);
-    wing.position.set(sx * 0.94, 0.02, -0.05);
+    wing.position.set(sx * 0.96, 0.02, -0.05);
     wing.rotation.z = sx * -0.10;
     wing.rotation.y = sx * 0.14;
     wing.castShadow = true;
     body.add(wing);
 
-    // Внутренний пилон + блок НАР (rocket pod)
+    // Тёмный передний бронекант и яркая тактическая полоса сверху крыла (читаемость с высоты)
+    const wingEdge = new THREE.Mesh(GEO.apacheWingEdge, pal.hullDark);
+    wingEdge.position.set(sx * 0.96, 0.025, -0.32);
+    wingEdge.rotation.z = sx * -0.10;
+    wingEdge.rotation.y = sx * 0.14;
+    body.add(wingEdge);
+
+    const wingStripe = new THREE.Mesh(GEO.apacheWingStripe, MAT.heliTacticalStripe);
+    wingStripe.position.set(sx * 1.12, 0.088, -0.05);
+    wingStripe.rotation.z = sx * -0.10;
+    wingStripe.rotation.y = sx * 0.14;
+    body.add(wingStripe);
+
+    // Внутренний пилон + усиленный блок НАР (rocket pod)
     const innerPylon = new THREE.Mesh(GEO.apacheWingPylon, pal.hullDark);
     innerPylon.position.set(sx * 0.86, -0.14, -0.08);
     body.add(innerPylon);
 
     const podGroup = new THREE.Group();
     podGroup.name = sx < 0 ? 'RocketPodLeft' : 'RocketPodRight';
-    podGroup.position.set(sx * 0.86, -0.28, -0.12);
+    podGroup.position.set(sx * 0.86, -0.30, -0.12);
 
-    const podBody = new THREE.Mesh(GEO.heliPodBody, pal.metal);
+    const podBody = new THREE.Mesh(GEO.heliPodBody, pal.hullDark);
     podBody.castShadow = true;
     podGroup.add(podBody);
 
+    // Контрастные носовое и хвостовое кольца блока НАР
+    const podFrontRing = new THREE.Mesh(GEO.heliPodRing, MAT.heliTacticalStripe);
+    podFrontRing.position.z = -0.38;
+    podGroup.add(podFrontRing);
+
+    const podRearRing = new THREE.Mesh(GEO.heliPodRing, pal.metal);
+    podRearRing.position.z = 0.36;
+    podGroup.add(podRearRing);
+
     const podFace = new THREE.Mesh(GEO.heliPodFace, MAT.heliGunMetal);
-    podFace.position.z = -0.39;
+    podFace.position.z = -0.47;
     podGroup.add(podFace);
 
     const podAccent = new THREE.Mesh(GEO.heliPodGlow, pal.lampGlow);
-    podAccent.scale.setScalar(0.58);
-    podAccent.position.z = -0.43;
+    podAccent.scale.setScalar(0.62);
+    podAccent.position.z = -0.51;
     podGroup.add(podAccent);
 
     body.add(podGroup);
@@ -3406,9 +3573,13 @@ export function createHelicopterMesh(tier = 0) {
   searchlight.add(spotCone);
   body.add(searchlight);
 
-  // 8. Деликатное тактическое кольцо под корпусом (совместимость с auraRing в game.js)
+  // 8. Деликатное тактическое кольцо + мягкая тёмная тень под корпусом (совместимость с auraRing в game.js)
   const auraGroup = new THREE.Group();
   auraGroup.position.set(0, -0.78, 0);
+
+  const heliShadow = new THREE.Mesh(GEO.heliShadowDisc, getContactShadowMaterial('circle', 0.42));
+  heliShadow.position.y = -0.06;
+  auraGroup.add(heliShadow);
 
   const auraInner = new THREE.Mesh(GEO.heliGlowRing, pal.ring);
   auraGroup.add(auraInner);

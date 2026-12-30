@@ -74,12 +74,12 @@ const HELI_DURATION = 12.0;
 const CinematicGradeShader = {
   uniforms: {
     tDiffuse: { value: null },
-    uContrast: { value: 1.08 },
-    uSaturation: { value: 1.12 },
-    uVignette: { value: 0.28 },
+    uContrast: { value: 1.11 },
+    uSaturation: { value: 1.15 },
+    uVignette: { value: 0.24 },
     uShadowTint: { value: new THREE.Color(0x102a3d) },
     uHighlightTint: { value: new THREE.Color(0xffe6bd) },
-    uExposure: { value: 1.05 }
+    uExposure: { value: 0.96 }
   },
   vertexShader: /* glsl */ `
     varying vec2 vUv;
@@ -441,10 +441,11 @@ export class GameEngine {
     this._dummy = new THREE.Object3D();
     this._tempPos = new THREE.Vector3();
     this._whiteColor = new THREE.Color(0xffffff);
+    this._hitFlashColor = new THREE.Color(0xff9f43);
     this._bulletColorScratch = new THREE.Color(0x38bdf8);
     this._colorHexCache = new Map();
     this._enemyNormalColor = new THREE.Color(1, 1, 1);
-    this._enemyFlashColor = new THREE.Color(2.2, 2.2, 2.2);
+    this._enemyFlashColor = new THREE.Color(1.45, 1.32, 1.15);
 
     this._initRendererAndScene();
     this._initBullets();
@@ -472,7 +473,7 @@ export class GameEngine {
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.12;
+    this.renderer.toneMappingExposure = 1.0;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
 
     this.scene = new THREE.Scene();
@@ -486,14 +487,14 @@ export class GameEngine {
     this._envRT = this._pmremGenerator.fromScene(roomEnv, 0.04);
     roomEnv.dispose();
     this.scene.environment = this._envRT.texture;
-    this.scene.environmentIntensity = 0.36;
+    this.scene.environmentIntensity = 0.28;
 
-    // Сбалансированный холодный заполняющий свет (HemisphereLight)
-    this.ambientLight = new THREE.HemisphereLight(0xcfe8ff, 0x475e78, 0.78);
+    // Сбалансированный холодный заполняющий свет (HemisphereLight) — не выбеливает тени
+    this.ambientLight = new THREE.HemisphereLight(0xcfe8ff, 0x33475e, 0.48);
     this.scene.add(this.ambientLight);
 
-    // Тёплый ключевой DirectionalLight с тенями
-    this.sunLight = new THREE.DirectionalLight(0xfff1d6, 1.72);
+    // Тёплый ключевой DirectionalLight с чёткими контрастными тенями
+    this.sunLight = new THREE.DirectionalLight(0xfff1d6, 1.75);
     this.sunLight.position.set(16, 28, 16);
     this.sunLight.castShadow = true;
     this.sunLight.shadow.mapSize.set(this.isMobile ? 1024 : 2048, this.isMobile ? 1024 : 2048);
@@ -504,13 +505,13 @@ export class GameEngine {
     this.sunLight.shadow.camera.right = d;
     this.sunLight.shadow.camera.top = d;
     this.sunLight.shadow.camera.bottom = -d;
-    this.sunLight.shadow.bias = -0.0005;
-    this.sunLight.shadow.normalBias = 0.02;
+    this.sunLight.shadow.bias = -0.0004;
+    this.sunLight.shadow.normalBias = 0.025;
     this.scene.add(this.sunLight);
     this.scene.add(this.sunLight.target);
 
-    // Усиленный контровой rim-свет сзади-сверху для чёткого отделения силуэтов солдат, Apache и орды от асфальта
-    this.rimLight = new THREE.DirectionalLight(0xbae6fd, 0.64);
+    // Контровой rim-свет сзади-сверху для чёткого отделения силуэтов солдат, Apache и орды от асфальта
+    this.rimLight = new THREE.DirectionalLight(0xbae6fd, 0.54);
     this.rimLight.position.set(-12, 18, -24);
     this.rimLight.castShadow = false;
     this.scene.add(this.rimLight);
@@ -552,9 +553,9 @@ export class GameEngine {
           this.isMobile ? Math.max(1, Math.floor(initW * 0.5)) : initW,
           this.isMobile ? Math.max(1, Math.floor(initH * 0.5)) : initH
         ),
-        0.36,
-        0.32,
-        0.78
+        this.isMobile ? 0.20 : 0.25,
+        0.35,
+        0.90
       );
       const gradePass = new ShaderPass(CinematicGradeShader);
       const outputPass = new OutputPass();
@@ -1179,77 +1180,77 @@ export class GameEngine {
     }
 
     let ambSkyHex = this.theme.ambient || 0xdceeff;
-    let ambGroundHex = 0x5c7c99;
+    let ambGroundHex = 0x33475e;
     let sunHex = this.theme.sun || 0xfff4e0;
-    let ambInt = 0.78;
-    let sunInt = 1.68;
+    let ambInt = 0.48;
+    let sunInt = 1.76;
     let rimColor = 0xbae6fd;
-    let rimIntensity = 0.48;
+    let rimIntensity = 0.46;
 
     if (themeId === 'highway' || themeId === 'harbor') {
       ambSkyHex = 0xdceeff;
-      ambGroundHex = 0x5c7c99;
+      ambGroundHex = 0x33475e;
       sunHex = 0xfff4e0;
-      ambInt = 0.78;
-      sunInt = 1.68;
+      ambInt = 0.48;
+      sunInt = 1.76;
       rimColor = 0xbae6fd;
-      rimIntensity = 0.48;
+      rimIntensity = 0.46;
     } else if (themeId === 'winter' || themeId === 'alpine' || themeId === 'glacier' || this.theme.isWinter) {
       ambSkyHex = themeId === 'glacier' ? 0xcffafe : 0xe2f2ff;
-      ambGroundHex = themeId === 'glacier' ? 0x155e75 : 0x7398b8;
+      ambGroundHex = themeId === 'glacier' ? 0x155e75 : 0x4b6a88;
       sunHex = 0xf8fbff;
-      ambInt = 0.74;
-      sunInt = 1.56;
+      ambInt = 0.46;
+      sunInt = 1.66;
       rimColor = themeId === 'glacier' ? 0x67e8f9 : 0xe0f2fe;
-      rimIntensity = 0.54;
+      rimIntensity = 0.5;
     } else if (themeId === 'city' || themeId === 'industrial') {
       ambSkyHex = themeId === 'industrial' ? 0xfde68a : 0x93c5fd;
-      ambGroundHex = themeId === 'industrial' ? 0x44403c : 0x334155;
+      ambGroundHex = themeId === 'industrial' ? 0x38322e : 0x263244;
       sunHex = themeId === 'industrial' ? 0xfb923c : 0xfde68a;
-      ambInt = 0.74;
-      sunInt = 1.58;
+      ambInt = 0.46;
+      sunInt = 1.72;
       rimColor = themeId === 'industrial' ? 0xf97316 : 0xfbbf24;
-      rimIntensity = 0.58;
+      rimIntensity = 0.52;
     } else if (themeId === 'desert' || themeId === 'sunset' || themeId === 'canyon_red' || themeId === 'ruins') {
       ambSkyHex = themeId === 'canyon_red' ? 0xffd7c2 : 0xffedd5;
-      ambGroundHex = themeId === 'canyon_red' ? 0x7c2d12 : 0x92400e;
+      ambGroundHex = themeId === 'canyon_red' ? 0x5c1f0c : 0x6b2f0b;
       sunHex = themeId === 'ruins' ? 0xfde68a : 0xfdba74;
-      ambInt = 0.8;
-      sunInt = 1.76;
+      ambInt = 0.5;
+      sunInt = 1.82;
       rimColor = themeId === 'canyon_red' ? 0xef4444 : 0xfb923c;
-      rimIntensity = 0.56;
+      rimIntensity = 0.52;
     } else if (themeId === 'volcano' || themeId === 'citadel_omega') {
       ambSkyHex = themeId === 'citadel_omega' ? 0xfecdd3 : 0xfca5a5;
-      ambGroundHex = 0x450a0a;
+      ambGroundHex = 0x3b0808;
       sunHex = themeId === 'citadel_omega' ? 0xf43f5e : 0xfb923c;
-      ambInt = 0.7;
-      sunInt = 1.62;
+      ambInt = 0.44;
+      sunInt = 1.7;
       rimColor = themeId === 'citadel_omega' ? 0xfb7185 : 0xf97316;
-      rimIntensity = 0.78;
+      rimIntensity = 0.68;
     } else if (themeId === 'cyber' || themeId === 'neon_tokyo') {
       ambSkyHex = themeId === 'neon_tokyo' ? 0xf5d0fe : 0xa5f3fc;
-      ambGroundHex = themeId === 'neon_tokyo' ? 0x2e1065 : 0x312e81;
+      ambGroundHex = themeId === 'neon_tokyo' ? 0x240b4d : 0x232060;
       sunHex = themeId === 'neon_tokyo' ? 0xe879f9 : 0x818cf8;
-      ambInt = 0.74;
-      sunInt = 1.54;
+      ambInt = 0.46;
+      sunInt = 1.64;
       rimColor = themeId === 'neon_tokyo' ? 0xf43f5e : 0x22d3ee;
-      rimIntensity = 0.84;
+      rimIntensity = 0.74;
     } else if (themeId === 'jungle' || themeId === 'swamp') {
       ambSkyHex = themeId === 'swamp' ? 0xbef264 : 0xd9f99d;
       ambGroundHex = themeId === 'swamp' ? 0x1a2e05 : 0x14532d;
       sunHex = themeId === 'swamp' ? 0xa3e635 : 0xfef08a;
-      ambInt = 0.76;
-      sunInt = 1.56;
+      ambInt = 0.48;
+      sunInt = 1.68;
       rimColor = themeId === 'swamp' ? 0x84cc16 : 0x4ade80;
-      rimIntensity = 0.62;
+      rimIntensity = 0.54;
     } else if (themeId === 'spaceport' || themeId === 'lunar') {
       ambSkyHex = themeId === 'lunar' ? 0xd1d5db : 0xbae6fd;
-      ambGroundHex = 0x1e293b;
+      ambGroundHex = 0x182230;
       sunHex = 0xf8fafc;
-      ambInt = 0.7;
-      sunInt = 1.65;
+      ambInt = 0.44;
+      sunInt = 1.74;
       rimColor = themeId === 'lunar' ? 0xe2e8f0 : 0x38bdf8;
-      rimIntensity = 0.74;
+      rimIntensity = 0.64;
     }
 
     // Применяем модификаторы времени суток и погоды
@@ -1277,24 +1278,24 @@ export class GameEngine {
       sunColorObj.lerp(new THREE.Color(0xa5b4fc), 0.45);
       ambColorObj.lerp(new THREE.Color(0x818cf8), 0.35);
       rimColorObj.lerp(new THREE.Color(0x93c5fd), 0.5);
-      ambInt = Math.max(ambInt, 0.64);
-      sunInt = Math.max(sunInt, 0.92);
-      rimIntensity *= 1.32;
+      ambInt = Math.max(ambInt, 0.45);
+      sunInt = Math.max(sunInt, 1.05);
+      rimIntensity *= 1.25;
     } else if (timeOfDay === 'night') {
       // AAA-ночная миссия: тёмное небо и туман, но чёткая читаемость отряда, врагов и ворот
       sunColorObj.lerp(new THREE.Color(0x93c5fd), 0.68);
       ambColorObj.lerp(new THREE.Color(0x60a5fa), 0.48);
       rimColorObj.lerp(new THREE.Color(0x7dd3fc), 0.65);
-      ambInt = Math.max(ambInt, 0.6);
-      sunInt = Math.max(sunInt, 0.78);
-      rimIntensity = Math.max(rimIntensity * 1.5, 0.88);
+      ambInt = Math.max(ambInt, 0.42);
+      sunInt = Math.max(sunInt, 0.88);
+      rimIntensity = Math.max(rimIntensity * 1.45, 0.84);
     } else if (timeOfDay === 'blood_moon') {
       sunColorObj.lerp(new THREE.Color(0xf87171), 0.62);
       ambColorObj.lerp(new THREE.Color(0xfca5a5), 0.42);
       rimColorObj.lerp(new THREE.Color(0xfb7185), 0.6);
-      ambInt = Math.max(ambInt, 0.6);
-      sunInt = Math.max(sunInt, 0.86);
-      rimIntensity = Math.max(rimIntensity * 1.48, 0.9);
+      ambInt = Math.max(ambInt, 0.42);
+      sunInt = Math.max(sunInt, 0.94);
+      rimIntensity = Math.max(rimIntensity * 1.42, 0.86);
     }
 
     this.ambientLight.color.copy(ambColorObj);
@@ -1340,11 +1341,11 @@ export class GameEngine {
 
     // IBL-отражения: усиливаем блеск мокрого асфальта и приглушаем в ночное время
     if (surface === 'wet') {
-      this.scene.environmentIntensity = timeOfDay === 'night' || timeOfDay === 'blood_moon' ? 0.42 : 0.52;
+      this.scene.environmentIntensity = timeOfDay === 'night' || timeOfDay === 'blood_moon' ? 0.30 : 0.38;
     } else if (timeOfDay === 'night' || timeOfDay === 'blood_moon') {
-      this.scene.environmentIntensity = 0.28;
+      this.scene.environmentIntensity = 0.22;
     } else {
-      this.scene.environmentIntensity = 0.36;
+      this.scene.environmentIntensity = 0.28;
     }
 
     if (this.oceanMesh) {
@@ -1382,13 +1383,21 @@ export class GameEngine {
     // Передаём время суток и погоду в декор биома (окна небоскрёбов и фонари ярче ночью/в шторм)
     this.biomeDecor?.setEnvironment?.({ timeOfDay, weather });
 
+    // Селективный Bloom: цепляет только яркие взрывы, лазеры и огонь, без засветки ящиков и ворот
+    if (this.bloomPass) {
+      const isDarkTod = timeOfDay === 'night' || timeOfDay === 'blood_moon';
+      this.bloomPass.threshold = isDarkTod ? 0.88 : 0.90;
+      this.bloomPass.strength = this.isMobile ? 0.20 : isDarkTod ? 0.26 : 0.24;
+      this.bloomPass.radius = 0.35;
+    }
+
     // Адаптируем кино-цветокоррекцию (CinematicGradeShader) под время суток, погоду и биом
     if (this.gradePass && this.gradePass.uniforms) {
       const u = this.gradePass.uniforms;
-      let contrast = 1.08;
-      let saturation = 1.12;
-      let vignette = 0.26;
-      let exposure = 1.05;
+      let contrast = 1.11;
+      let saturation = 1.15;
+      let vignette = 0.24;
+      let exposure = 0.96;
       let shadowHex = 0x0e2a3a;     // Блокбастер teal shadows
       let highlightHex = 0xffe4b8;  // Тёплые золотистые света
 
@@ -1397,29 +1406,29 @@ export class GameEngine {
         highlightHex = themeId === 'neon_tokyo' || themeId === 'cyber' ? 0xd8b4fe : 0xbfe6ff;
         contrast = 1.12;
         saturation = 1.16;
-        vignette = 0.34;
-        exposure = 1.06;
+        vignette = 0.28;
+        exposure = 0.98;
       } else if (timeOfDay === 'blood_moon') {
         shadowHex = 0x1e0e2a;
         highlightHex = 0xffb4a2;
-        contrast = 1.14;
+        contrast = 1.12;
         saturation = 1.15;
-        vignette = 0.36;
-        exposure = 1.04;
+        vignette = 0.28;
+        exposure = 0.96;
       } else if (timeOfDay === 'golden' || timeOfDay === 'dawn' || timeOfDay === 'dusk') {
         shadowHex = timeOfDay === 'dusk' ? 0x162447 : 0x1b2b3d;
         highlightHex = 0xffcb80;
-        contrast = 1.09;
-        saturation = 1.14;
-        vignette = 0.28;
-        exposure = 1.05;
+        contrast = 1.11;
+        saturation = 1.15;
+        vignette = 0.25;
+        exposure = 0.95;
       }
 
       if (weather === 'storm' || weather === 'rain') {
         shadowHex = timeOfDay === 'blood_moon' ? 0x1b1028 : 0x0c2238;
-        contrast = Math.max(contrast, 1.13);
-        saturation = weather === 'storm' ? 1.08 : 1.11;
-        vignette = Math.max(vignette, weather === 'storm' ? 0.33 : 0.29);
+        contrast = Math.max(contrast, 1.12);
+        saturation = weather === 'storm' ? 1.12 : 1.14;
+        vignette = Math.max(vignette, weather === 'storm' ? 0.28 : 0.26);
       }
 
       u.uContrast.value = contrast;
@@ -4619,7 +4628,7 @@ export class GameEngine {
   _setMeshHitFlash(root, active) {
     if (root.userData?.is25D && root.userData?.hitMat) {
       if (active) {
-        root.userData.hitMat.color.setRGB(2.0, 2.0, 2.0);
+        root.userData.hitMat.color.setRGB(1.45, 1.28, 1.1);
       } else {
         root.userData.hitMat.color.setRGB(1, 1, 1);
       }
@@ -4632,8 +4641,8 @@ export class GameEngine {
             obj.userData._origEmissive = obj.material.emissive.clone();
             obj.userData._origEmissiveIntensity = obj.material.emissiveIntensity ?? 1;
           }
-          obj.material.emissive.copy(this._whiteColor);
-          obj.material.emissiveIntensity = 0.75;
+          obj.material.emissive.copy(this._hitFlashColor);
+          obj.material.emissiveIntensity = 0.30;
         } else if (obj.userData._origEmissive) {
           obj.material.emissive.copy(obj.userData._origEmissive);
           obj.material.emissiveIntensity = obj.userData._origEmissiveIntensity ?? 1;
@@ -4645,8 +4654,8 @@ export class GameEngine {
   _damageObstacle(obs, damage) {
     if (!obs.alive) return;
     obs.hp -= damage;
-    obs.punchScale = 1.08;
-    obs.flashTimer = 0.065;
+    obs.punchScale = 1.06;
+    obs.flashTimer = 0.045;
     this._setMeshHitFlash(obs.mesh, true);
     updateObstacleLabel(obs.mesh, Math.max(0, Math.ceil(obs.hp)));
     this.sound?.playHit?.();
@@ -4773,7 +4782,14 @@ export class GameEngine {
       }
       if (obs.punchScale > 1.001) {
         obs.punchScale = THREE.MathUtils.lerp(obs.punchScale, 1, Math.min(1, dt * 14));
-        obs.mesh.scale.setScalar(obs.punchScale);
+        if (obs.punchScale <= 1.001) {
+          obs.punchScale = 1;
+          obs.mesh.scale.set(1, 1, 1);
+        } else {
+          const s = obs.punchScale;
+          const squashY = Math.max(0.92, 2 - s);
+          obs.mesh.scale.set(s, squashY, s);
+        }
       }
 
       if (
