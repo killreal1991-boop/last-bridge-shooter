@@ -3,6 +3,7 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import {
   BRIDGE_WIDTH,
@@ -40,12 +41,14 @@ import {
   getSpriteTexture
 } from './models.js';
 import { createOceanMesh, updateOcean } from './ocean.js';
+import * as Textures from './textures.js';
 import {
   createSkyDomeTexture,
   getWaterTexture,
   getGatePatternTexture
 } from './textures.js';
 import { EffectsManager } from './effects.js';
+import { DestructionSystem } from './destruction.js';
 import { createLegendaryVfxSystem } from './legendaryVfx.js';
 import { createDroneSystem } from './drones.js';
 import {
@@ -67,6 +70,59 @@ const MAX_ENEMY_SHADOWS = 1000;
 const GATE_TICK_DAMAGE = 2.5;
 const DEFAULT_BRIDGE_SEG_LEN = 24;
 const HELI_DURATION = 12.0;
+
+const CinematicGradeShader = {
+  uniforms: {
+    tDiffuse: { value: null },
+    uContrast: { value: 1.08 },
+    uSaturation: { value: 1.12 },
+    uVignette: { value: 0.28 },
+    uShadowTint: { value: new THREE.Color(0x102a3d) },
+    uHighlightTint: { value: new THREE.Color(0xffe6bd) },
+    uExposure: { value: 1.05 }
+  },
+  vertexShader: /* glsl */ `
+    varying vec2 vUv;
+    void main() {
+      vUv = uv;
+      gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    }
+  `,
+  fragmentShader: /* glsl */ `
+    uniform sampler2D tDiffuse;
+    uniform float uContrast;
+    uniform float uSaturation;
+    uniform float uVignette;
+    uniform vec3 uShadowTint;
+    uniform vec3 uHighlightTint;
+    uniform float uExposure;
+    varying vec2 vUv;
+
+    void main() {
+      vec4 texel = texture2D(tDiffuse, vUv);
+      vec3 col = texel.rgb * uExposure;
+
+      // Subtle cinematic split-toning (cool shadows, warm highlights)
+      float luma = dot(col, vec3(0.2126, 0.7152, 0.0722));
+      float shadowW = smoothstep(0.55, 0.0, luma);
+      float highW = smoothstep(0.45, 1.0, luma);
+      col = mix(col, col * (vec3(0.85) + uShadowTint * 0.45), shadowW * 0.22);
+      col = mix(col, col * (vec3(0.86) + uHighlightTint * 0.30), highW * 0.20);
+
+      // Contrast & saturation
+      col = (col - 0.5) * uContrast + 0.5;
+      float luma2 = dot(col, vec3(0.2126, 0.7152, 0.0722));
+      col = mix(vec3(luma2), col, uSaturation);
+
+      // Soft cinematic vignette
+      vec2 centered = vUv - 0.5;
+      float vig = clamp(1.0 - dot(centered, centered) * uVignette * 2.2, 0.0, 1.0);
+      col *= vig;
+
+      gl_FragColor = vec4(max(col, 0.0), texel.a);
+    }
+  `
+};
 
 const ENEMY_TYPES = ['raider', 'shield', 'runner', 'cyber', 'desert', 'lava', 'hazmat', 'astro', 'arctic'];
 const ENEMY_TYPE_CONFIG = {
@@ -242,6 +298,14 @@ export class GameEngine {
     this._rainVelocities = null;
     this._rainLengths = null;
     this._rainCount = 0;
+    this._rainSplashes = null;
+    this._rainSplashData = null;
+    this._currentRoadSpeed = 0;
+    this.explosionLights = [];
+    this._explosionLightCursor = 0;
+    this.gradePass = null;
+    this.destruction = null;
+    this.isMobile = false;
     this.squadFollowLight = null;
     this.stats = {
       startSquad: 3,
@@ -393,12 +457,18 @@ export class GameEngine {
   }
 
   _initRendererAndScene() {
+    this.isMobile =
+      (typeof window !== 'undefined' && window.innerWidth <= 768) ||
+      (typeof navigator !== 'undefined' && (navigator.hardwareConcurrency || 8) <= 4);
+
     this.renderer = new THREE.WebGLRenderer({
       canvas: this.canvas,
-      antialias: true,
+      antialias: !this.isMobile,
       powerPreference: 'high-performance'
     });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    this.renderer.setPixelRatio(
+      Math.min(window.devicePixelRatio || 1, this.isMobile ? 1.5 : 2)
+    );
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -418,14 +488,15 @@ export class GameEngine {
     this.scene.environment = this._envRT.texture;
     this.scene.environmentIntensity = 0.36;
 
-    // Сбалансированный дневной свет без пересвета бетонной палубы
-    this.ambientLight = new THREE.HemisphereLight(0xdceeff, 0x5c7c99, 0.78);
+    // Сбалансированный холодный заполняющий свет (HemisphereLight)
+    this.ambientLight = new THREE.HemisphereLight(0xcfe8ff, 0x475e78, 0.78);
     this.scene.add(this.ambientLight);
 
-    this.sunLight = new THREE.DirectionalLight(0xfff4e0, 1.68);
+    // Тёплый ключевой DirectionalLight с тенями
+    this.sunLight = new THREE.DirectionalLight(0xfff1d6, 1.72);
     this.sunLight.position.set(16, 28, 16);
     this.sunLight.castShadow = true;
-    this.sunLight.shadow.mapSize.set(2048, 2048);
+    this.sunLight.shadow.mapSize.set(this.isMobile ? 1024 : 2048, this.isMobile ? 1024 : 2048);
     this.sunLight.shadow.camera.near = 2;
     this.sunLight.shadow.camera.far = 110;
     const d = 32;
@@ -438,9 +509,9 @@ export class GameEngine {
     this.scene.add(this.sunLight);
     this.scene.add(this.sunLight.target);
 
-    // Мягкий контровой свет сверху-спереди для читаемости силуэтов
-    this.rimLight = new THREE.DirectionalLight(0xbae6fd, 0.48);
-    this.rimLight.position.set(-12, 16, -22);
+    // Усиленный контровой rim-свет сзади-сверху для чёткого отделения силуэтов солдат, Apache и орды от асфальта
+    this.rimLight = new THREE.DirectionalLight(0xbae6fd, 0.64);
+    this.rimLight.position.set(-12, 18, -24);
     this.rimLight.castShadow = false;
     this.scene.add(this.rimLight);
     this.scene.add(this.rimLight.target);
@@ -450,7 +521,23 @@ export class GameEngine {
     this.squadFollowLight.position.set(0, 5.4, -3.5);
     this.scene.add(this.squadFollowLight);
 
-    // Умеренный селективный Bloom только для аур апгрейда, выстрелов, взрывов и голограмм
+    // Пул из 3 динамических PointLight для вспышек взрывов (подсвечивают мокрый асфальт, обломки и орду)
+    this.explosionLights = [];
+    for (let i = 0; i < 3; i++) {
+      const pLight = new THREE.PointLight(0xff7a22, 0, 18, 2);
+      pLight.position.set(0, -100, 0);
+      this.scene.add(pLight);
+      this.explosionLights.push({
+        light: pLight,
+        active: false,
+        age: 0,
+        duration: 0.35,
+        peakIntensity: 14
+      });
+    }
+    this._explosionLightCursor = 0;
+
+    // Умеренный селективный Bloom + лёгкий кастомный CinematicGradeShader
     const parent = this.canvas.parentElement;
     const initW = Math.max(1, parent ? parent.clientWidth : window.innerWidth || 1);
     const initH = Math.max(1, parent ? parent.clientHeight : window.innerHeight || 1);
@@ -461,22 +548,29 @@ export class GameEngine {
 
       const renderPass = new RenderPass(this.scene, this.camera);
       const bloomPass = new UnrealBloomPass(
-        new THREE.Vector2(initW, initH),
+        new THREE.Vector2(
+          this.isMobile ? Math.max(1, Math.floor(initW * 0.5)) : initW,
+          this.isMobile ? Math.max(1, Math.floor(initH * 0.5)) : initH
+        ),
         0.36,
         0.32,
         0.78
       );
+      const gradePass = new ShaderPass(CinematicGradeShader);
       const outputPass = new OutputPass();
 
       composer.addPass(renderPass);
       composer.addPass(bloomPass);
+      composer.addPass(gradePass);
       composer.addPass(outputPass);
 
       this.composer = composer;
       this.bloomPass = bloomPass;
+      this.gradePass = gradePass;
     } catch {
       this.composer = null;
       this.bloomPass = null;
+      this.gradePass = null;
     }
 
     // Scene hierarchy
@@ -488,6 +582,9 @@ export class GameEngine {
     this.scene.add(this.squadGroup);
 
     this.effects = new EffectsManager(this.scene);
+    this.destruction = new DestructionSystem(this.scene, {
+      maxDebris: this.isMobile ? 160 : 260
+    });
     this.legendaryVfx = createLegendaryVfxSystem(this.scene);
     this.drones = createDroneSystem(this.scene);
     this.biomeDecor = createBiomeDecorSystem(this.scene);
@@ -827,6 +924,33 @@ export class GameEngine {
     this._rainLines.frustumCulled = false;
     this._rainLines.visible = false;
     this.scene.add(this._rainLines);
+
+    // Лёгкий пул брызг дождя на асфальте вокруг игрока (InstancedMesh колец, 0 аллокаций)
+    const splashCount = this.isMobile ? 28 : 48;
+    const splashGeo = new THREE.RingGeometry(0.06, 0.16, 10);
+    splashGeo.rotateX(-Math.PI / 2);
+    const splashMat = new THREE.MeshBasicMaterial({
+      color: 0xdbeafe,
+      transparent: true,
+      opacity: 0.42,
+      depthWrite: false,
+      side: THREE.DoubleSide
+    });
+    this._rainSplashes = new THREE.InstancedMesh(splashGeo, splashMat, splashCount);
+    this._rainSplashes.frustumCulled = false;
+    this._rainSplashes.visible = false;
+    this._rainSplashes.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this._rainSplashDummy = new THREE.Object3D();
+    this._rainSplashData = [];
+    for (let i = 0; i < splashCount; i++) {
+      this._rainSplashData.push({
+        x: (Math.random() - 0.5) * (BRIDGE_WIDTH - 0.8),
+        zOffset: (Math.random() - 0.5) * 32 - 8,
+        age: Math.random() * 0.35,
+        life: 0.22 + Math.random() * 0.18
+      });
+    }
+    this.scene.add(this._rainSplashes);
   }
 
   _bindEvents() {
@@ -924,6 +1048,12 @@ export class GameEngine {
     const parent = this.canvas.parentElement;
     const width = Math.max(1, parent ? parent.clientWidth : window.innerWidth);
     const height = Math.max(1, parent ? parent.clientHeight : window.innerHeight);
+    this.isMobile =
+      (typeof window !== 'undefined' && window.innerWidth <= 768) ||
+      (typeof navigator !== 'undefined' && (navigator.hardwareConcurrency || 8) <= 4);
+    this.renderer.setPixelRatio(
+      Math.min(window.devicePixelRatio || 1, this.isMobile ? 1.5 : 2)
+    );
     this.renderer.setSize(width, height, false);
     this.camera.aspect = width / height;
     this.camera.updateProjectionMatrix();
@@ -932,7 +1062,10 @@ export class GameEngine {
       this.composer.setSize(width, height);
     }
     if (this.bloomPass) {
-      this.bloomPass.setSize(width, height);
+      this.bloomPass.setSize(
+        this.isMobile ? Math.max(1, Math.floor(width * 0.5)) : width,
+        this.isMobile ? Math.max(1, Math.floor(height * 0.5)) : height
+      );
     }
   }
 
@@ -1225,14 +1358,76 @@ export class GameEngine {
     this.scene.add(this.oceanMesh);
 
     // Настройка 3D-частиц погоды (дождь/ливень + снег/метель/песок/пепел/споры/туман)
+    const isRain = weather === 'rain' || weather === 'storm';
     if (this._rainLines) {
-      const isRain = weather === 'rain' || weather === 'storm';
       this._rainLines.visible = isRain;
       if (isRain) {
         const rainMat = this._rainLines.material;
-        rainMat.color.setHex(timeOfDay === 'blood_moon' ? 0xfecdd3 : weather === 'storm' ? 0xe0f2fe : 0xcbdff8);
-        rainMat.opacity = weather === 'storm' ? 0.58 : 0.42;
+        rainMat.color.setHex(
+          timeOfDay === 'blood_moon' ? 0xfecdd3 : weather === 'storm' ? 0xf0f9ff : 0xdbeafe
+        );
+        rainMat.opacity = weather === 'storm' ? 0.68 : 0.52;
       }
+    }
+    if (this._rainSplashes) {
+      this._rainSplashes.visible = isRain;
+      if (isRain) {
+        this._rainSplashes.material.color.setHex(
+          timeOfDay === 'blood_moon' ? 0xfecdd3 : 0xe0f2fe
+        );
+        this._rainSplashes.material.opacity = weather === 'storm' ? 0.52 : 0.38;
+      }
+    }
+
+    // Передаём время суток и погоду в декор биома (окна небоскрёбов и фонари ярче ночью/в шторм)
+    this.biomeDecor?.setEnvironment?.({ timeOfDay, weather });
+
+    // Адаптируем кино-цветокоррекцию (CinematicGradeShader) под время суток, погоду и биом
+    if (this.gradePass && this.gradePass.uniforms) {
+      const u = this.gradePass.uniforms;
+      let contrast = 1.08;
+      let saturation = 1.12;
+      let vignette = 0.26;
+      let exposure = 1.05;
+      let shadowHex = 0x0e2a3a;     // Блокбастер teal shadows
+      let highlightHex = 0xffe4b8;  // Тёплые золотистые света
+
+      if (timeOfDay === 'night') {
+        shadowHex = 0x0a1c3d;
+        highlightHex = themeId === 'neon_tokyo' || themeId === 'cyber' ? 0xd8b4fe : 0xbfe6ff;
+        contrast = 1.12;
+        saturation = 1.16;
+        vignette = 0.34;
+        exposure = 1.06;
+      } else if (timeOfDay === 'blood_moon') {
+        shadowHex = 0x1e0e2a;
+        highlightHex = 0xffb4a2;
+        contrast = 1.14;
+        saturation = 1.15;
+        vignette = 0.36;
+        exposure = 1.04;
+      } else if (timeOfDay === 'golden' || timeOfDay === 'dawn' || timeOfDay === 'dusk') {
+        shadowHex = timeOfDay === 'dusk' ? 0x162447 : 0x1b2b3d;
+        highlightHex = 0xffcb80;
+        contrast = 1.09;
+        saturation = 1.14;
+        vignette = 0.28;
+        exposure = 1.05;
+      }
+
+      if (weather === 'storm' || weather === 'rain') {
+        shadowHex = timeOfDay === 'blood_moon' ? 0x1b1028 : 0x0c2238;
+        contrast = Math.max(contrast, 1.13);
+        saturation = weather === 'storm' ? 1.08 : 1.11;
+        vignette = Math.max(vignette, weather === 'storm' ? 0.33 : 0.29);
+      }
+
+      u.uContrast.value = contrast;
+      u.uSaturation.value = saturation;
+      u.uVignette.value = vignette;
+      u.uExposure.value = exposure;
+      u.uShadowTint.value.setHex(shadowHex);
+      u.uHighlightTint.value.setHex(highlightHex);
     }
 
     if (this.snowPoints) {
@@ -1410,8 +1605,16 @@ export class GameEngine {
     this._syncBulletsInstanced();
     this._syncEnemyHordeMatrices();
     this.effects.clear();
+    this.destruction?.clear();
     this.legendaryVfx?.clear();
     this.drones?.clear();
+    if (this.explosionLights) {
+      for (const slot of this.explosionLights) {
+        slot.active = false;
+        slot.age = 0;
+        slot.light.intensity = 0;
+      }
+    }
   }
 
   _syncBiomeDecor(theme, trackLength = 500) {
@@ -1419,14 +1622,33 @@ export class GameEngine {
     const biomeId = (typeof theme === 'string' ? theme : theme?.id) || 'highway';
     const len = Math.max(180, Math.round(Number(trackLength) || 500));
     const key = `${biomeId}:${len}`;
-    if (this._biomeDecorKey === key) return;
-    this._biomeDecorKey = key;
-    this.biomeDecor.rebuildForBiome(theme || this.theme, len);
+    if (this._biomeDecorKey !== key) {
+      this._biomeDecorKey = key;
+      this.biomeDecor.rebuildForBiome(theme || this.theme, len);
+    }
+    this.biomeDecor.setEnvironment?.({
+      timeOfDay: this.env?.timeOfDay || 'day',
+      weather: this.env?.weather || 'clear'
+    });
   }
 
   _enhanceBridgeSegmentMaterials(seg) {
     const isWinter = Boolean(this.theme?.isWinter);
     const surface = this.env?.surface || 'dry';
+    const weather = this.env?.weather || 'clear';
+    const timeOfDay = this.env?.timeOfDay || 'day';
+    const isWetRoad =
+      surface === 'wet' ||
+      weather === 'rain' ||
+      weather === 'storm' ||
+      timeOfDay === 'night' ||
+      timeOfDay === 'blood_moon';
+
+    const concreteNormal = Textures.getConcreteNormalMap?.() || null;
+    const metalRough = Textures.getMetalRoughnessMap?.() || null;
+    const asphaltNormal = Textures.getAsphaltNormalMap?.() || null;
+    const asphaltRough = Textures.getAsphaltRoughnessMap?.(isWetRoad) || null;
+
     if (!this._bridgeParapetMat) {
       this._bridgeParapetMat = new THREE.MeshStandardMaterial({
         color: isWinter ? 0x4b5e73 : 0x384452,
@@ -1436,6 +1658,12 @@ export class GameEngine {
     } else {
       this._bridgeParapetMat.color.setHex(isWinter ? 0x4b5e73 : 0x384452);
     }
+    if (concreteNormal && this._bridgeParapetMat.normalMap !== concreteNormal) {
+      this._bridgeParapetMat.normalMap = concreteNormal;
+      this._bridgeParapetMat.normalScale = new THREE.Vector2(0.65, 0.65);
+      this._bridgeParapetMat.needsUpdate = true;
+    }
+
     if (!this._bridgeCapMat) {
       this._bridgeCapMat = new THREE.MeshStandardMaterial({
         color: isWinter ? 0x6c8299 : 0x526173,
@@ -1445,15 +1673,38 @@ export class GameEngine {
     } else {
       this._bridgeCapMat.color.setHex(isWinter ? 0x6c8299 : 0x526173);
     }
+    if (concreteNormal && this._bridgeCapMat.normalMap !== concreteNormal) {
+      this._bridgeCapMat.normalMap = concreteNormal;
+      this._bridgeCapMat.normalScale = new THREE.Vector2(0.55, 0.55);
+      this._bridgeCapMat.needsUpdate = true;
+    }
+    if (metalRough && this._bridgeCapMat.roughnessMap !== metalRough) {
+      this._bridgeCapMat.roughnessMap = metalRough;
+      this._bridgeCapMat.needsUpdate = true;
+    }
 
     seg.traverse((child) => {
       if (!child.isMesh || !child.material) return;
       const mat = child.material;
       if (mat.bumpMap && mat.roughnessMap) {
+        // Применяем процедурные PBR-карты асфальта (normalMap + roughnessMap) с безопасным фоллбэком
+        if (asphaltNormal) {
+          const normTex = asphaltNormal.clone();
+          if (mat.map?.repeat) normTex.repeat.copy(mat.map.repeat);
+          normTex.needsUpdate = true;
+          mat.normalMap = normTex;
+          mat.normalScale = new THREE.Vector2(0.75, 0.75);
+        }
+        if (asphaltRough) {
+          const roughTex = asphaltRough.clone();
+          if (mat.map?.repeat) roughTex.repeat.copy(mat.map.repeat);
+          roughTex.needsUpdate = true;
+          mat.roughnessMap = roughTex;
+        }
         // Уважаем PBR-настройки покрытия (мокрые глянцевые лужи / заснеженная трасса / техно-биомы)
-        if (surface === 'wet') {
+        if (isWetRoad && surface !== 'snow') {
           mat.bumpScale = 0.055;
-          mat.roughness = Math.min(mat.roughness, 0.34);
+          mat.roughness = Math.min(mat.roughness, surface === 'wet' ? 0.34 : 0.42);
           mat.metalness = Math.max(mat.metalness, 0.24);
         } else if (surface === 'snow') {
           mat.bumpScale = 0.14;
@@ -2953,19 +3204,23 @@ export class GameEngine {
     if (this.state === 'playing') {
       this._updatePlaying(dt);
     } else if (this.state === 'victory' || this.state === 'defeat') {
+      this._currentRoadSpeed = 0;
       this._updatePostGame(dt);
     }
 
-    this.effects.update(dt);
+    const roadSpeed = this._currentRoadSpeed || 0;
+    this.effects.update(dt, roadSpeed);
+    this.destruction?.update(dt, roadSpeed);
     this.legendaryVfx?.update(dt);
     this._updateSnow(dt);
-    this._updateLighting();
+    this._updateLighting(dt);
     this._updateCamera();
     this.biomeDecor?.update(dt, this.camera.position.z, this.elapsed);
   }
 
   _updateMenuPreview(dt) {
-    this.playerZ -= RUN_SPEED * 0.68 * dt;
+    this._currentRoadSpeed = RUN_SPEED * 0.68;
+    this.playerZ -= this._currentRoadSpeed * dt;
     this.playerX = Math.sin(this.elapsed * 0.85) * 1.15;
     const previewVx = Math.cos(this.elapsed * 0.85) * 1.15 * 0.85;
     this._recycleEndlessBridge();
@@ -2990,19 +3245,24 @@ export class GameEngine {
       if (heliMesh) {
         const hx = 2.4 + Math.sin(this.elapsed * 1.05) * 0.55;
         const hy = 3.25 + Math.sin(this.elapsed * 2.2) * 0.22;
+        const hvx = Math.cos(this.elapsed * 1.05) * 0.55 * 1.05;
         heliMesh.position.set(hx, hy, this.playerZ - 5.2);
-        heliMesh.rotation.z = -Math.cos(this.elapsed * 1.05) * 0.08;
-        if (heliMesh.userData?.mainRotor) {
-          heliMesh.userData.mainRotor.rotation.y += 28 * dt;
-        }
-        if (heliMesh.userData?.tailRotor) {
-          heliMesh.userData.tailRotor.rotation.x += 34 * dt;
+        if (typeof heliMesh.userData?.animateHeli === 'function') {
+          heliMesh.userData.animateHeli(dt, this.elapsed, hvx);
+        } else {
+          heliMesh.rotation.z = -Math.cos(this.elapsed * 1.05) * 0.08;
+          if (heliMesh.userData?.mainRotor) {
+            heliMesh.userData.mainRotor.rotation.y += 28 * dt;
+          }
+          if (heliMesh.userData?.tailRotor) {
+            heliMesh.userData.tailRotor.rotation.x += 34 * dt;
+          }
         }
       }
     }
 
     this._updateSnow(dt);
-    this._updateLighting();
+    this._updateLighting(dt);
 
     // Ракурс меню: отряд Синих Акул + Герой в верхне-среднем центре (44–49% от верха),
     // полностью над нижней панелью консоли и под верхним баром, с живой диорамой впереди
@@ -3030,6 +3290,8 @@ export class GameEngine {
           this.effects.spawnBurst(ex.pos, ex.color, 26, 9.5);
           this.effects.spawnRing(ex.pos, 0xfacc15, 5.0);
         }
+        this.effects?.spawnExplosionPlume?.(ex.pos.x, ex.pos.y, ex.pos.z, 2.8, 1.4);
+        this.triggerExplosionLight(ex.pos.x, ex.pos.y + 0.5, ex.pos.z, ex.color || 0xff7a22, 16, 0.38);
         this.effects.addShake(0.35);
         this.sound?.playExplode?.();
         this.pendingExplosions.splice(i, 1);
@@ -3121,6 +3383,7 @@ export class GameEngine {
         forwardSpeed = RUN_SPEED * 0.24 * slowFactor;
       }
     }
+    this._currentRoadSpeed = forwardSpeed;
     this.playerZ -= forwardSpeed * dt;
     if (this.raidMode) {
       this._recycleEndlessBridge();
@@ -4411,6 +4674,18 @@ export class GameEngine {
       this.effects.spawnBurst(pos, burstColor, 22, 8.5);
       this.effects.spawnRing({ x: obs.x, y: 0.15, z: obs.z }, burstColor, 3.4);
     }
+    this.effects?.spawnExplosionPlume?.(obs.x, 0.9, obs.z, 1.8 * expScale, expScale);
+    this.triggerExplosionLight(obs.x, 1.4, obs.z, isSnow ? 0xbae6fd : 0xff7a22, 12 * expScale, 0.32);
+    const debrisPreset =
+      obs.kind === 'barricade' || obs.kind === 'roadblock' ? 'barricade' : 'crate';
+    this.destruction?.spawnBurst(
+      obs.x,
+      0.8,
+      obs.z,
+      debrisPreset,
+      obs.kind === 'container' ? 18 : 14,
+      isSnow ? 0xe0f2fe : null
+    );
     this.effects.addShake(obs.kind === 'container' ? 0.28 : 0.22);
     this.sound?.playExplode?.();
 
@@ -4573,6 +4848,8 @@ export class GameEngine {
         } else {
           this.effects.spawnBurst({ x, y, z }, color ?? 0xf59e0b, 14, 7.5);
         }
+        this.effects?.spawnExplosionPlume?.(x, y, z, 1.8, 0.95);
+        this.triggerExplosionLight(x, Math.max(1.0, y + 0.5), z, color ?? 0xff7a22, 12, 0.3);
         this.effects.spawnRing({ x, y: 0.2, z }, color ?? 0xf59e0b, 3.2);
         this.sound?.playExplode?.();
       }
@@ -4602,8 +4879,25 @@ export class GameEngine {
         } else {
           this.effects.spawnBurst(pos, 0xef4444, 18, 8.5);
         }
+        this.effects?.spawnExplosionPlume?.(h.x, 0.9, h.z, 2.2, 1.15);
+        this.effects?.spawnGroundFire?.(h.x, 0.05, h.z, 3.0, 1.0);
+        this.triggerExplosionLight(h.x, 1.4, h.z, 0xff5a22, 14, 0.35);
+        this.destruction?.spawnBurst(h.x, 0.8, h.z, 'turret', 16);
         this.effects.spawnRing({ x: h.x, y: 0.25, z: h.z }, 0xef4444, 3.4);
         this.effects.spawnFloatingText({ x: h.x, y: 2.1, z: h.z }, '💥 ТУРЕЛЬ!', '#fb7185');
+        this.effects.addShake(0.18);
+        this.sound?.playExplode?.();
+      } else if (h.kind === 'barricade') {
+        const pos = { x: h.x, y: 0.85, z: h.z };
+        if (typeof this.effects.spawnExplosion === 'function') {
+          this.effects.spawnExplosion(pos, 1.1, Boolean(this.theme?.isWinter));
+        } else {
+          this.effects.spawnBurst(pos, 0x9ca3af, 16, 8.0);
+        }
+        this.effects?.spawnExplosionPlume?.(h.x, 0.85, h.z, 2.0, 1.05);
+        this.effects?.spawnGroundFire?.(h.x, 0.05, h.z, 3.0, 1.0);
+        this.triggerExplosionLight(h.x, 1.3, h.z, 0xff7a22, 13, 0.32);
+        this.destruction?.spawnBurst(h.x, 0.8, h.z, 'barricade', 14);
         this.effects.addShake(0.18);
         this.sound?.playExplode?.();
       } else if (h.kind === 'rolling_barrel') {
@@ -4615,6 +4909,9 @@ export class GameEngine {
         } else {
           this.effects.spawnBurst(pos, 0xf97316, 14, 7.5);
         }
+        this.effects?.spawnExplosionPlume?.(h.x, 0.8, h.z, 1.8, 0.95);
+        this.triggerExplosionLight(h.x, 1.2, h.z, 0xff7a22, 12, 0.3);
+        this.destruction?.spawnBurst(h.x, 0.7, h.z, 'barrel', 12);
         this.effects.spawnRing({ x: h.x, y: 0.25, z: h.z }, 0xf97316, 2.8);
         this.sound?.playExplode?.();
       }
@@ -4633,6 +4930,10 @@ export class GameEngine {
     } else {
       this.effects.spawnBurst(pos, 0xf97316, 24, 9.5);
     }
+    this.effects?.spawnExplosionPlume?.(bx, 0.9, bz, blastRadius * 0.75, 1.35);
+    this.effects?.spawnGroundFire?.(bx, 0.05, bz, 3.0, 1.0);
+    this.triggerExplosionLight(bx, 1.5, bz, 0xff7a22, 16, 0.4);
+    this.destruction?.spawnBurst(bx, 0.7, bz, 'barrel', 14);
     this.effects.spawnRing({ x: bx, y: 0.25, z: bz }, 0xf97316, blastRadius * 1.15);
     this.effects.spawnFloatingText({ x: bx, y: 2.2, z: bz }, '💥 БУМ!', '#fb923c');
     this.effects.addShake(0.24);
@@ -4804,6 +5105,7 @@ export class GameEngine {
 
           if (h.hitCd <= 0) {
             h.hitCd = 0.55;
+            this.destruction?.spawnBurst(h.x, 0.7, h.z, 'barricade', 6);
             if (
               !this._tryDroneShieldBlock({ x: this.playerX, y: 1.9, z: this.playerZ }) &&
               !this._tryArmorBlock({ x: this.playerX, y: 1.9, z: this.playerZ })
@@ -4876,6 +5178,9 @@ export class GameEngine {
           } else {
             this.effects.spawnBurst(pos, 0xf97316, 16, 8.0);
           }
+          this.effects?.spawnExplosionPlume?.(h.x, 0.85, h.z, 2.0, 1.0);
+          this.triggerExplosionLight(h.x, 1.3, h.z, 0xff7a22, 13, 0.32);
+          this.destruction?.spawnBurst(h.x, 0.7, h.z, 'barrel', 12);
           this.effects.addShake(0.2);
           this.sound?.playExplode?.();
 
@@ -5095,6 +5400,10 @@ export class GameEngine {
         this.effects.spawnBurst(pos, 0xf97316, 28, 10);
         this.effects.spawnRing({ x: mb.x, y: 0.2, z: mb.z }, 0xfacc15, 5.0);
       }
+      this.effects?.spawnExplosionPlume?.(mb.x, 1.4, mb.z, 3.2, 1.6);
+      this.effects?.spawnGroundFire?.(mb.x, 0.05, mb.z, 3.0, 1.0);
+      this.triggerExplosionLight(mb.x, 2.0, mb.z, 0xff6a1a, 18, 0.45);
+      this.destruction?.spawnBurst(mb.x, 1.2, mb.z, 'boss', 24);
       // Золотой салют монет
       this.effects.spawnBurst({ x: mb.x, y: 1.8, z: mb.z }, 0xfacc15, 18, 9.0);
       const mbBonus = Math.max(1, Math.round(8 * (this.stats.coinMult || 1)));
@@ -5252,12 +5561,15 @@ export class GameEngine {
 
     // Вращение главного винта, хвостового винта и ауры-кольца
     const ud = heli.mesh.userData || {};
-    const mainRotor = ud.mainRotor || ud.topRotor || ud.rotor || ud.propeller;
-    const tailRotor = ud.tailRotor || ud.rearRotor;
-    const auraRing = ud.auraRing;
-    if (mainRotor) mainRotor.rotation.y += 32 * dt;
-    if (tailRotor) tailRotor.rotation.x += 42 * dt;
-    if (auraRing) auraRing.rotation.y += 2.6 * dt;
+    const hasAnimateHeli = typeof ud.animateHeli === 'function';
+    if (!hasAnimateHeli) {
+      const mainRotor = ud.mainRotor || ud.topRotor || ud.rotor || ud.propeller;
+      const tailRotor = ud.tailRotor || ud.rearRotor;
+      const auraRing = ud.auraRing;
+      if (mainRotor) mainRotor.rotation.y += 32 * dt;
+      if (tailRotor) tailRotor.rotation.x += 42 * dt;
+      if (auraRing) auraRing.rotation.y += 2.6 * dt;
+    }
 
     heli.timer -= dt;
     if (heli.timer <= 0) {
@@ -5270,7 +5582,9 @@ export class GameEngine {
       heli.z -= 26 * dt;
       heli.x += 4.5 * dt;
       heli.mesh.position.set(heli.x, heli.y, heli.z);
-      if (ud.is25D) {
+      if (hasAnimateHeli) {
+        ud.animateHeli(dt, this.elapsed, 4.5);
+      } else if (ud.is25D) {
         heli.mesh.rotation.x = 0;
         heli.mesh.rotation.z = -0.14;
       } else {
@@ -5298,7 +5612,9 @@ export class GameEngine {
 
     const hvx = dt > 0 ? (heli.x - prevX) / dt : 0;
     heli.mesh.position.set(heli.x, heli.y, heli.z);
-    if (ud.is25D) {
+    if (hasAnimateHeli) {
+      ud.animateHeli(dt, this.elapsed, hvx);
+    } else if (ud.is25D) {
       heli.mesh.rotation.x = 0;
       heli.mesh.rotation.z = THREE.MathUtils.clamp(-hvx * 0.025, -0.24, 0.24);
     } else {
@@ -5414,7 +5730,15 @@ export class GameEngine {
       r.smokeTimer += dt;
       if (r.smokeTimer >= 0.045) {
         r.smokeTimer = 0;
-        if (typeof this.effects.spawnSmokePuff === 'function') {
+        if (typeof this.effects?.spawnMissileSmokeTrail === 'function') {
+          this.effects.spawnMissileSmokeTrail(
+            r.x,
+            r.y,
+            r.z + 0.3,
+            r.colorHex ?? 0xe2e8f0,
+            0.85
+          );
+        } else if (typeof this.effects.spawnSmokePuff === 'function') {
           this.effects.spawnSmokePuff({ x: r.x, y: r.y, z: r.z + 0.3 }, 0xe2e8f0, 0.45);
         }
       }
@@ -5442,6 +5766,8 @@ export class GameEngine {
       this.effects.spawnBurst(pos, rocket?.colorHex ?? 0xf97316, 20, 9);
       this.effects.spawnRing({ x: rx, y: 0.2, z: rz }, 0xfacc15, 4.0);
     }
+    this.effects?.spawnExplosionPlume?.(rx, 0.7, rz, blastRadius * 0.65, expScale);
+    this.triggerExplosionLight(rx, 1.4, rz, rocket?.colorHex ?? 0xff7a22, 14, 0.35);
     this.effects.addShake(0.24);
     this.sound?.playExplode?.();
 
@@ -5875,6 +6201,12 @@ export class GameEngine {
       bomb.z += bomb.vz * dt;
       bomb.mesh.position.set(bomb.x, bomb.y, bomb.z);
 
+      bomb.smokeTimer = (bomb.smokeTimer || 0) + dt;
+      if (bomb.smokeTimer >= 0.05) {
+        bomb.smokeTimer = 0;
+        this.effects?.spawnMissileSmokeTrail?.(bomb.x, bomb.y + 0.15, bomb.z, 0xcbd5e1, 0.55);
+      }
+
       if (bomb.y <= 0.3) {
         this._detonateBomb(bomb.x, bomb.z);
         this.worldGroup.remove(bomb.mesh);
@@ -5935,6 +6267,9 @@ export class GameEngine {
       this.effects.spawnBurst(pos, 0xf97316, 26, 10);
       this.effects.spawnRing({ x: bx, y: 0.2, z: bz }, 0xfacc15, 5.2);
     }
+    this.effects?.spawnExplosionPlume?.(bx, 0.7, bz, 3.0, 1.45);
+    this.effects?.spawnGroundFire?.(bx, 0.05, bz, 3.0, 1.0);
+    this.triggerExplosionLight(bx, 1.6, bz, 0xff7a22, 16, 0.4);
     this.effects.addShake(0.36);
     this.sound?.playExplode?.();
 
@@ -6005,6 +6340,10 @@ export class GameEngine {
       this.effects.spawnBurst(bossPos, 0xf97316, 32, 11);
       this.effects.spawnRing({ x: bx, y: 0.3, z: bz }, 0xfacc15, 6.0);
     }
+    this.effects?.spawnExplosionPlume?.(bx, 1.8, bz, 4.2, 2.0);
+    this.effects?.spawnGroundFire?.(bx, 0.05, bz, 3.6, 1.2);
+    this.triggerExplosionLight(bx, 2.4, bz, 0xff7a22, 22, 0.55);
+    this.destruction?.spawnBurst(bx, 1.6, bz, 'boss', 28);
     this.effects.addShake(0.45);
     this.sound?.playExplode?.();
 
@@ -6107,6 +6446,30 @@ export class GameEngine {
       attr.needsUpdate = true;
     }
 
+    // 1b) Брызги дождя на мокром асфальте вокруг игрока
+    if (this._rainSplashes && this._rainSplashes.visible && this._rainSplashData) {
+      const dummy = this._rainSplashDummy;
+      const list = this._rainSplashData;
+      const speedScale = weather === 'storm' ? 1.35 : 1.0;
+      for (let i = 0; i < list.length; i++) {
+        const s = list[i];
+        s.age += dt * speedScale;
+        if (s.age >= s.life) {
+          s.age = 0;
+          s.life = 0.2 + Math.random() * 0.18;
+          s.x = (Math.random() - 0.5) * (BRIDGE_WIDTH - 0.8);
+          s.zOffset = (Math.random() - 0.5) * 32 - 8;
+        }
+        const t = s.age / s.life;
+        const scale = (0.35 + t * 1.45) * (1 - t * 0.55);
+        dummy.position.set(s.x, 0.04, this.playerZ + s.zOffset);
+        dummy.scale.set(scale, 1, scale);
+        dummy.updateMatrix();
+        this._rainSplashes.setMatrixAt(i, dummy.matrix);
+      }
+      this._rainSplashes.instanceMatrix.needsUpdate = true;
+    }
+
     // 2) Вспышки молний в грозу (двойной драматичный пробой каждые 3.5–7.5 сек)
     if (weather === 'storm') {
       this._lightningTimer -= dt;
@@ -6188,19 +6551,56 @@ export class GameEngine {
     attr.needsUpdate = true;
   }
 
-  _updateLighting() {
+  triggerExplosionLight(x, y, z, color = 0xff7a22, intensity = 14, duration = 0.35) {
+    if (!this.explosionLights || this.explosionLights.length === 0) return;
+    let slot = null;
+    for (let i = 0; i < this.explosionLights.length; i++) {
+      if (!this.explosionLights[i].active) {
+        slot = this.explosionLights[i];
+        break;
+      }
+    }
+    if (!slot) {
+      slot = this.explosionLights[this._explosionLightCursor % this.explosionLights.length];
+      this._explosionLightCursor = (this._explosionLightCursor + 1) % this.explosionLights.length;
+    }
+    slot.active = true;
+    slot.age = 0;
+    slot.duration = Math.max(0.08, duration);
+    slot.peakIntensity = intensity;
+    slot.light.color.setHex(typeof color === 'number' ? color : 0xff7a22);
+    slot.light.position.set(x, Math.max(0.8, y), z);
+    slot.light.intensity = intensity;
+  }
+
+  _updateLighting(dt = 0) {
     this.sunLight.position.set(16, 28, this.playerZ + 16);
     this.sunLight.target.position.set(0, 0, this.playerZ - 12);
     this.sunLight.target.updateMatrixWorld();
 
     if (this.rimLight) {
-      this.rimLight.position.set(-12, 16, this.playerZ - 22);
+      this.rimLight.position.set(-12, 18, this.playerZ - 24);
       this.rimLight.target.position.set(0, 1.0, this.playerZ);
       this.rimLight.target.updateMatrixWorld();
     }
 
     if (this.squadFollowLight && this.squadFollowLight.intensity > 0) {
       this.squadFollowLight.position.set(this.playerX * 0.45, 5.4, this.playerZ - 3.5);
+    }
+
+    if (this.explosionLights && dt > 0) {
+      for (let i = 0; i < this.explosionLights.length; i++) {
+        const slot = this.explosionLights[i];
+        if (!slot.active) continue;
+        slot.age += dt;
+        if (slot.age >= slot.duration) {
+          slot.active = false;
+          slot.light.intensity = 0;
+        } else {
+          const remain = 1 - slot.age / slot.duration;
+          slot.light.intensity = slot.peakIntensity * remain * remain;
+        }
+      }
     }
   }
 
@@ -6327,8 +6727,12 @@ export class GameEngine {
     this.snowPoints?.material?.dispose();
     this._rainLines?.geometry?.dispose();
     this._rainLines?.material?.dispose();
+    this._rainSplashes?.geometry?.dispose();
+    this._rainSplashes?.material?.dispose();
+    this.destruction?.dispose?.();
     this.skyDome?.geometry?.dispose();
     this.skyDome?.material?.dispose();
+    this.gradePass?.dispose?.();
     this.bloomPass?.dispose?.();
     this.composer?.dispose?.();
     this._bridgeParapetMat?.dispose?.();

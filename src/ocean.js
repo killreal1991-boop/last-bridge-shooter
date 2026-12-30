@@ -583,7 +583,7 @@ const FRAGMENT_SHADER = /* glsl */ `
     vec3 waterColor = mix(uDeepColor, uShallowColor, shallowMix);
 
     // Subsurface scattering glow on illuminated wave crests
-    float sss = pow(clamp(heightFactor, 0.0, 1.0), 2.2) * (0.45 + 0.55 * max(dot(N, L), 0.0));
+    float sss = pow(max(heightFactor, 0.0001), 2.2) * (0.45 + 0.55 * max(dot(N, L), 0.0));
     waterColor = mix(waterColor, uCrestColor, sss * 0.34);
 
     // Subtle diffuse shading from the sun so 3D waves read clearly
@@ -595,12 +595,12 @@ const FRAGMENT_SHADER = /* glsl */ `
     vec2 causticUV2 = wp * 0.31 - vec2(uTime * 0.12, -uTime * 0.15);
     float c1 = voronoiCaustics(causticUV1, uTime);
     float c2 = voronoiCaustics(causticUV2, uTime * 0.85 + 2.1);
-    float caustics = pow(clamp(c1 * 0.65 + c2 * 0.55, 0.0, 1.0), 1.45);
+    float caustics = pow(max(clamp(c1 * 0.65 + c2 * 0.55, 0.0, 1.0), 0.0001), 1.45);
     float causticMask = (0.45 + 0.55 * nearBridge) * (0.55 + 0.45 * heightFactor) * detailFade;
     waterColor += mix(uShallowColor, uCrestColor, 0.65) * caustics * uCausticStrength * causticMask;
 
     // --- 3. Crisp Fresnel sky sheen without washing out deep ocean contrast ---
-    float fresnel = pow(1.0 - max(dot(N, V), 0.0), 3.6);
+    float fresnel = pow(max(1.0 - max(dot(N, V), 0.0), 0.0001), 3.6);
     waterColor = mix(waterColor, uFogColor, clamp(fresnel * 0.24, 0.0, 0.28));
 
     // --- 4. Animated white wave crests (whitecaps) on highest wave peaks ---
@@ -612,22 +612,24 @@ const FRAGMENT_SHADER = /* glsl */ `
     // --- 5. Crisp specular sheen & sparkling sunlit glints ---
     vec3 H = normalize(L + V);
     float NdotH = max(dot(N, H), 0.0);
-    float broadSpec = pow(NdotH, 48.0) * 0.42;
-    float tightSpec = pow(NdotH, 260.0) * 1.15;
+    float safeNdotH = max(NdotH, 0.0001);
+    float broadSpec = pow(safeNdotH, 48.0) * 0.42;
+    float tightSpec = pow(safeNdotH, 260.0) * 1.15;
 
     // Shimmering point sparkles along the sun reflection path
     vec2 spUV1 = wp * 1.45 + vec2(uTime * 0.72, -uTime * 0.51);
     vec2 spUV2 = wp * 2.15 - vec2(uTime * 0.58, uTime * 0.83);
     float spCell = valueNoise(spUV1) * valueNoise(spUV2);
-    float sparkle = smoothstep(0.62, 0.88, spCell) * pow(NdotH, 16.0) * uSparkleStrength * detailFade;
+    float sparkle = smoothstep(0.62, 0.88, spCell) * pow(safeNdotH, 16.0) * uSparkleStrength * detailFade;
 
     waterColor += uSpecColor * (broadSpec + tightSpec + sparkle);
 
     // --- 6. Animated pulsing white foam lapping against the bridge dam walls ---
     // Active zone: BRIDGE_WIDTH * 0.5 .. BRIDGE_WIDTH * 0.5 + 2.6
-    float foamNoise = fbm(vec2(wp.z * 0.42 + uTime * 0.35, wp.x * 0.65));
-    float waveWobble = sin(wp.z * 0.55 + uTime * 2.2) * 0.28
-                     + sin(wp.z * 1.15 - uTime * 1.7) * 0.16
+    // Note: wp = vWorldPos.xz, so wp.x is world X and wp.y is world Z.
+    float foamNoise = fbm(vec2(wp.y * 0.42 + uTime * 0.35, wp.x * 0.65));
+    float waveWobble = sin(wp.y * 0.55 + uTime * 2.2) * 0.28
+                     + sin(wp.y * 1.15 - uTime * 1.7) * 0.16
                      + (foamNoise - 0.5) * 0.85;
 
     // Distorted distance from the concrete wall (0 at wall, ~2.6 at outer foam edge)

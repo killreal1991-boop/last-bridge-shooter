@@ -9,6 +9,9 @@ const MAX_MUZZLE_FLASHES = 24;
 const MAX_SMOKE_PUFFS = 48;
 const MAX_EXPLOSION_SPHERES = 36;
 const MAX_UPGRADE_AURAS = 12;
+const MAX_VOLUMETRIC_SMOKE = 96;
+const MAX_FIRE_SPRITES = 48;
+const MAX_GROUND_FIRES = 10;
 const MAX_SHAKE = 0.55;
 const BRIDGE_FLOOR_Y = 0.15;
 
@@ -103,6 +106,144 @@ function getUpgradeRayTexture() {
   return tex;
 }
 
+let _cachedVolSmokeTexture = null;
+function getVolumetricSmokeTexture() {
+  if (_cachedVolSmokeTexture) return _cachedVolSmokeTexture;
+  if (typeof document === 'undefined') return null;
+
+  const size = 128;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    ctx.clearRect(0, 0, size, size);
+
+    // Детерминированные облачные клубы для мягкого объёмного силуэта без жёстких границ
+    const lobes = [
+      { x: 64, y: 64, r: 44, a: 0.42, lit: 245 },
+      { x: 50, y: 54, r: 34, a: 0.34, lit: 255 },
+      { x: 78, y: 56, r: 32, a: 0.30, lit: 242 },
+      { x: 58, y: 76, r: 34, a: 0.32, lit: 224 },
+      { x: 76, y: 74, r: 30, a: 0.28, lit: 218 },
+      { x: 42, y: 68, r: 26, a: 0.24, lit: 232 },
+      { x: 86, y: 64, r: 25, a: 0.22, lit: 228 },
+      { x: 64, y: 42, r: 27, a: 0.26, lit: 255 },
+      { x: 66, y: 86, r: 24, a: 0.20, lit: 208 },
+      { x: 48, y: 44, r: 21, a: 0.18, lit: 252 },
+      { x: 82, y: 46, r: 20, a: 0.16, lit: 246 },
+      { x: 46, y: 82, r: 19, a: 0.15, lit: 212 },
+    ];
+
+    for (let i = 0; i < lobes.length; i++) {
+      const l = lobes[i];
+      const grad = ctx.createRadialGradient(l.x, l.y, l.r * 0.08, l.x, l.y, l.r);
+      const v = l.lit;
+      grad.addColorStop(0.0, `rgba(${v}, ${v}, ${v}, ${l.a})`);
+      grad.addColorStop(0.45, `rgba(${v}, ${v}, ${v}, ${(l.a * 0.62).toFixed(3)})`);
+      grad.addColorStop(0.78, `rgba(${v}, ${v}, ${v}, ${(l.a * 0.18).toFixed(3)})`);
+      grad.addColorStop(1.0, `rgba(${v}, ${v}, ${v}, 0.0)`);
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(l.x, l.y, l.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Гарантированное мягкое обнуление альфы у краёв текстуры (без квадратной рамки)
+    ctx.globalCompositeOperation = 'destination-in';
+    const mask = ctx.createRadialGradient(64, 64, 14, 64, 64, 62);
+    mask.addColorStop(0.0, 'rgba(255, 255, 255, 1.0)');
+    mask.addColorStop(0.62, 'rgba(255, 255, 255, 0.88)');
+    mask.addColorStop(0.86, 'rgba(255, 255, 255, 0.30)');
+    mask.addColorStop(1.0, 'rgba(255, 255, 255, 0.0)');
+    ctx.fillStyle = mask;
+    ctx.fillRect(0, 0, size, size);
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.ClampToEdgeWrapping;
+  tex.wrapT = THREE.ClampToEdgeWrapping;
+  tex.needsUpdate = true;
+  _cachedVolSmokeTexture = tex;
+  return tex;
+}
+
+let _cachedFirePlumeTexture = null;
+function getFirePlumeTexture() {
+  if (_cachedFirePlumeTexture) return _cachedFirePlumeTexture;
+  if (typeof document === 'undefined') return null;
+
+  const size = 128;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    ctx.clearRect(0, 0, size, size);
+
+    // Внешнее оранжево-красное сияние пламени
+    const outer = ctx.createRadialGradient(64, 68, 6, 64, 64, 60);
+    outer.addColorStop(0.0, 'rgba(255, 245, 200, 0.95)');
+    outer.addColorStop(0.28, 'rgba(255, 170, 42, 0.82)');
+    outer.addColorStop(0.58, 'rgba(240, 74, 14, 0.44)');
+    outer.addColorStop(0.84, 'rgba(185, 26, 6, 0.14)');
+    outer.addColorStop(1.0, 'rgba(140, 10, 0, 0.0)');
+    ctx.fillStyle = outer;
+    ctx.fillRect(0, 0, size, size);
+
+    // Органичные языки пламени вокруг центра
+    const tongues = [
+      { x: 64, y: 46, rx: 22, ry: 34, c0: 'rgba(255, 232, 130, 0.72)', c1: 'rgba(255, 96, 18, 0.0)' },
+      { x: 48, y: 62, rx: 20, ry: 26, c0: 'rgba(255, 178, 52, 0.56)', c1: 'rgba(235, 58, 10, 0.0)' },
+      { x: 80, y: 60, rx: 20, ry: 28, c0: 'rgba(255, 162, 40, 0.54)', c1: 'rgba(225, 48, 8, 0.0)' },
+      { x: 64, y: 74, rx: 28, ry: 24, c0: 'rgba(255, 210, 95, 0.68)', c1: 'rgba(245, 82, 14, 0.0)' },
+    ];
+    for (let i = 0; i < tongues.length; i++) {
+      const t = tongues[i];
+      ctx.save();
+      ctx.translate(t.x, t.y);
+      ctx.scale(1.0, t.ry / t.rx);
+      const g = ctx.createRadialGradient(0, 0, 2, 0, 0, t.rx);
+      g.addColorStop(0.0, t.c0);
+      g.addColorStop(1.0, t.c1);
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(0, 0, t.rx, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // Раскалённое бело-жёлтое ядро в центре
+    const core = ctx.createRadialGradient(64, 68, 2, 64, 68, 28);
+    core.addColorStop(0.0, 'rgba(255, 255, 248, 1.0)');
+    core.addColorStop(0.42, 'rgba(255, 244, 176, 0.92)');
+    core.addColorStop(0.80, 'rgba(255, 180, 56, 0.35)');
+    core.addColorStop(1.0, 'rgba(255, 120, 20, 0.0)');
+    ctx.fillStyle = core;
+    ctx.beginPath();
+    ctx.arc(64, 68, 28, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Плавная краевая маска
+    ctx.globalCompositeOperation = 'destination-in';
+    const mask = ctx.createRadialGradient(64, 64, 18, 64, 64, 62);
+    mask.addColorStop(0.0, 'rgba(255, 255, 255, 1.0)');
+    mask.addColorStop(0.70, 'rgba(255, 255, 255, 0.92)');
+    mask.addColorStop(1.0, 'rgba(255, 255, 255, 0.0)');
+    ctx.fillStyle = mask;
+    ctx.fillRect(0, 0, size, size);
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.ClampToEdgeWrapping;
+  tex.wrapT = THREE.ClampToEdgeWrapping;
+  tex.needsUpdate = true;
+  _cachedFirePlumeTexture = tex;
+  return tex;
+}
+
 export class EffectsManager {
   constructor(scene) {
     this.scene = scene;
@@ -115,6 +256,11 @@ export class EffectsManager {
     this._smokePuffs = [];
     this._explosionSpheres = [];
     this._upgradeAuras = [];
+    this._volumetricSmoke = [];
+    this._freeSmokeSprites = [];
+    this._fireSprites = [];
+    this._freeFireSprites = [];
+    this._groundFires = [];
 
     this._shake = 0;
     this._shakeOffset = { x: 0, y: 0 };
@@ -731,6 +877,426 @@ export class EffectsManager {
     });
   }
 
+  _acquireSmokeSprite() {
+    if (this._freeSmokeSprites.length > 0) {
+      return this._freeSmokeSprites.pop();
+    }
+    const material = new THREE.SpriteMaterial({
+      map: getVolumetricSmokeTexture(),
+      color: 0xffffff,
+      transparent: true,
+      opacity: 0.0,
+      depthWrite: false,
+      blending: THREE.NormalBlending,
+    });
+    const sprite = new THREE.Sprite(material);
+    sprite.renderOrder = 6;
+    return { sprite, material };
+  }
+
+  _releaseSmokeSprite(entry) {
+    if (!entry) return;
+    if (this.scene && entry.sprite) {
+      this.scene.remove(entry.sprite);
+    }
+    if (this._freeSmokeSprites.length < MAX_VOLUMETRIC_SMOKE) {
+      this._freeSmokeSprites.push({ sprite: entry.sprite, material: entry.material });
+    } else if (entry.material) {
+      entry.material.dispose();
+    }
+  }
+
+  _acquireFireSprite() {
+    if (this._freeFireSprites.length > 0) {
+      return this._freeFireSprites.pop();
+    }
+    const material = new THREE.SpriteMaterial({
+      map: getFirePlumeTexture(),
+      color: 0xffffff,
+      transparent: true,
+      opacity: 0.0,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      toneMapped: false,
+    });
+    const sprite = new THREE.Sprite(material);
+    sprite.renderOrder = 10;
+    return { sprite, material };
+  }
+
+  _releaseFireSprite(entry) {
+    if (!entry) return;
+    if (this.scene && entry.sprite) {
+      this.scene.remove(entry.sprite);
+    }
+    if (this._freeFireSprites.length < MAX_FIRE_SPRITES) {
+      this._freeFireSprites.push({ sprite: entry.sprite, material: entry.material });
+    } else if (entry.material) {
+      entry.material.dispose();
+    }
+  }
+
+  _spawnVolumetricSmokePuff(opts) {
+    if (!this.scene) return;
+
+    if (this._volumetricSmoke.length >= MAX_VOLUMETRIC_SMOKE) {
+      const oldest = this._volumetricSmoke.shift();
+      this._releaseSmokeSprite(oldest);
+    }
+
+    const pooled = this._acquireSmokeSprite();
+    const { sprite, material } = pooled;
+
+    const startColor = new THREE.Color(opts.startColor ?? 0xe8eef5);
+    const endColor = opts.endColor !== undefined ? new THREE.Color(opts.endColor) : null;
+    material.color.copy(startColor);
+    material.opacity = opts.fadeIn ? 0.01 : (opts.baseOpacity ?? 0.65);
+    material.rotation = Math.random() * Math.PI * 2;
+
+    sprite.position.set(opts.x ?? 0, opts.y ?? BRIDGE_FLOOR_Y, opts.z ?? 0);
+    const startScale = opts.startScale ?? 0.6;
+    sprite.scale.set(startScale, startScale, 1);
+    sprite.renderOrder = opts.renderOrder ?? 6;
+
+    this.scene.add(sprite);
+    this._volumetricSmoke.push({
+      sprite,
+      material,
+      startColor,
+      endColor,
+      colorShiftPower: opts.colorShiftPower ?? 1.0,
+      age: 0,
+      life: opts.life ?? 1.2,
+      startScale,
+      endScale: opts.endScale ?? 2.4,
+      baseOpacity: opts.baseOpacity ?? 0.65,
+      fadeIn: opts.fadeIn ?? 0.1,
+      fadePow: opts.fadePow ?? 1.35,
+      vx: opts.vx ?? 0,
+      vy: opts.vy ?? 0.8,
+      vz: opts.vz ?? 0,
+      drag: opts.drag ?? 0.55,
+      rotSpeed: opts.rotSpeed ?? (Math.random() - 0.5) * 0.9,
+      roadDrift: opts.roadDrift ?? 1.0,
+    });
+  }
+
+  _spawnFirePlumeSprite(opts) {
+    if (!this.scene) return;
+
+    if (this._fireSprites.length >= MAX_FIRE_SPRITES) {
+      const oldest = this._fireSprites.shift();
+      this._releaseFireSprite(oldest);
+    }
+
+    const pooled = this._acquireFireSprite();
+    const { sprite, material } = pooled;
+
+    const hdrBoost = opts.hdrBoost ?? 2.2;
+    const endHdrBoost = opts.endHdrBoost ?? 1.2;
+    const startColor = new THREE.Color(opts.startColor ?? 0xfff5d6).multiplyScalar(hdrBoost);
+    const endColor = opts.endColor !== undefined
+      ? new THREE.Color(opts.endColor).multiplyScalar(endHdrBoost)
+      : null;
+
+    material.color.copy(startColor);
+    material.opacity = opts.baseOpacity ?? 0.95;
+    material.rotation = opts.rotation ?? (Math.random() - 0.5) * 0.7;
+
+    sprite.position.set(opts.x ?? 0, opts.y ?? BRIDGE_FLOOR_Y + 0.2, opts.z ?? 0);
+    const startScale = opts.startScale ?? 0.7;
+    const aspectY = opts.aspectY ?? 1.0;
+    sprite.scale.set(startScale, startScale * aspectY, 1);
+    sprite.renderOrder = opts.renderOrder ?? 10;
+
+    this.scene.add(sprite);
+    this._fireSprites.push({
+      sprite,
+      material,
+      startColor,
+      endColor,
+      age: 0,
+      life: opts.life ?? 0.35,
+      startScale,
+      endScale: opts.endScale ?? 2.4,
+      aspectY,
+      baseOpacity: opts.baseOpacity ?? 0.95,
+      fadePow: opts.fadePow ?? 1.6,
+      vx: opts.vx ?? 0,
+      vy: opts.vy ?? 0.9,
+      vz: opts.vz ?? 0,
+      rotSpeed: opts.rotSpeed ?? (Math.random() - 0.5) * 1.4,
+      roadDrift: opts.roadDrift ?? 1.0,
+    });
+  }
+
+  spawnMissileSmokeTrail(x, y, z, colorHex = 0xe8eef5, scale = 1.0) {
+    if (!this.scene) return;
+
+    let px = x;
+    let py = y;
+    let pz = z;
+    let hex = colorHex;
+    let s = scale;
+    if (x && typeof x === 'object') {
+      px = x.x ?? 0;
+      py = x.y ?? 0;
+      pz = x.z ?? 0;
+      hex = y ?? 0xe8eef5;
+      s = z ?? 1.0;
+    }
+
+    const clampedScale = Math.max(0.25, Number.isFinite(s) ? s : 1.0);
+    const driftAngle = Math.random() * Math.PI * 2;
+    const driftSpeed = (0.18 + Math.random() * 0.32) * clampedScale;
+
+    this._spawnVolumetricSmokePuff({
+      x: px + (Math.random() - 0.5) * 0.16 * clampedScale,
+      y: Math.max(BRIDGE_FLOOR_Y + 0.08, py + (Math.random() - 0.5) * 0.14 * clampedScale),
+      z: pz + (Math.random() - 0.5) * 0.16 * clampedScale,
+      startColor: hex,
+      endColor: 0xcbd5e1,
+      life: 0.9 + Math.random() * 0.6,
+      startScale: (0.48 + Math.random() * 0.16) * clampedScale,
+      endScale: (2.15 + Math.random() * 0.75) * clampedScale,
+      baseOpacity: 0.48 + Math.random() * 0.14,
+      fadeIn: 0.08,
+      fadePow: 1.45,
+      vx: Math.cos(driftAngle) * driftSpeed,
+      vy: (0.45 + Math.random() * 0.5) * Math.sqrt(clampedScale),
+      vz: Math.sin(driftAngle) * driftSpeed,
+      drag: 0.45,
+      rotSpeed: (Math.random() - 0.5) * 0.85,
+      roadDrift: py < 2.2 ? 1.0 : 0.45,
+      renderOrder: 6,
+    });
+  }
+
+  spawnExplosionPlume(x, y, z, radius = 1.0, intensity = 1.0) {
+    if (!this.scene) return;
+
+    let px = x;
+    let py = y;
+    let pz = z;
+    let r = radius;
+    let inten = intensity;
+    if (x && typeof x === 'object') {
+      px = x.x ?? 0;
+      py = x.y ?? 0;
+      pz = x.z ?? 0;
+      r = y ?? 1.0;
+      inten = z ?? 1.0;
+    }
+
+    const rad = Math.max(0.4, Number.isFinite(r) ? r : 1.0);
+    const power = Math.max(0.35, Math.min(2.2, Number.isFinite(inten) ? inten : 1.0));
+    const baseY = Math.max(BRIDGE_FLOOR_Y + 0.08, py);
+    const posObj = { x: px, y: baseY, z: pz };
+
+    // 1. Горячее оранжево-белое огненное ядро (быстрое расширение + угасание за ~0.35s)
+    this._spawnFirePlumeSprite({
+      x: px,
+      y: baseY + 0.35 * rad,
+      z: pz,
+      startColor: 0xfffef0,
+      endColor: 0xffb338,
+      hdrBoost: 3.1,
+      endHdrBoost: 1.5,
+      life: 0.24,
+      startScale: 0.55 * rad,
+      endScale: 2.15 * rad * Math.sqrt(power),
+      baseOpacity: 0.98,
+      fadePow: 1.85,
+      vy: 1.1 * rad,
+      roadDrift: 1.0,
+      renderOrder: 12,
+    });
+
+    this._spawnFirePlumeSprite({
+      x: px + (Math.random() - 0.5) * 0.22 * rad,
+      y: baseY + 0.48 * rad,
+      z: pz + (Math.random() - 0.5) * 0.22 * rad,
+      startColor: 0xffe082,
+      endColor: 0xd9380a,
+      hdrBoost: 2.4,
+      endHdrBoost: 1.1,
+      life: 0.35,
+      startScale: 0.72 * rad,
+      endScale: 2.95 * rad * Math.sqrt(power),
+      aspectY: 1.12,
+      baseOpacity: 0.92,
+      fadePow: 1.45,
+      vy: 1.85 * rad,
+      roadDrift: 1.0,
+      renderOrder: 11,
+    });
+
+    // Тёплый оранжевый подсвет снизу для густых дымовых клубов
+    this._spawnFirePlumeSprite({
+      x: px,
+      y: baseY + 0.28 * rad,
+      z: pz,
+      startColor: 0xff7b1a,
+      endColor: 0x8f1d04,
+      hdrBoost: 1.7,
+      endHdrBoost: 0.6,
+      life: 0.68,
+      startScale: 0.95 * rad,
+      endScale: 2.65 * rad,
+      baseOpacity: 0.58,
+      fadePow: 1.65,
+      vy: 0.65 * rad,
+      roadDrift: 1.0,
+      renderOrder: 8,
+    });
+
+    // 2. 6-10 густых тёмно-серых/чёрных клубов дыма с оранжевым подсветом снизу (1.2-2.0s)
+    const puffCount = Math.max(6, Math.min(10, Math.round(6 + power * 2.8)));
+    for (let i = 0; i < puffCount; i++) {
+      const angle = (i / puffCount) * Math.PI * 2 + (Math.random() - 0.5) * 0.55;
+      const ringDist = (0.22 + Math.random() * 0.68) * rad;
+      const isUnderlit = i < 3;
+
+      const startHex = isUnderlit
+        ? (i === 0 ? 0xd96118 : 0x8a3814)
+        : (i % 2 === 0 ? 0x2c3038 : 0x1e2128);
+      const endHex = i % 2 === 0 ? 0x16181d : 0x23262e;
+
+      this._spawnVolumetricSmokePuff({
+        x: px + Math.cos(angle) * ringDist,
+        y: baseY + (isUnderlit ? 0.22 : 0.48 + Math.random() * 0.55) * rad,
+        z: pz + Math.sin(angle) * ringDist,
+        startColor: startHex,
+        endColor: endHex,
+        colorShiftPower: isUnderlit ? 0.45 : 0.85,
+        life: 1.2 + Math.random() * 0.8,
+        startScale: (0.85 + Math.random() * 0.35) * rad,
+        endScale: (2.85 + Math.random() * 1.45) * rad * Math.sqrt(power),
+        baseOpacity: (isUnderlit ? 0.72 : 0.82) + Math.random() * 0.1,
+        fadeIn: 0.08,
+        fadePow: 1.25,
+        vx: Math.cos(angle) * (0.7 + Math.random() * 1.15) * rad,
+        vy: (1.45 + Math.random() * 1.75) * Math.sqrt(rad),
+        vz: Math.sin(angle) * (0.7 + Math.random() * 1.15) * rad,
+        drag: 0.72,
+        rotSpeed: (Math.random() - 0.5) * 0.75,
+        roadDrift: 1.0,
+        renderOrder: isUnderlit ? 7 : 6,
+      });
+    }
+
+    // 3. Ударное кольцо на асфальте + разлёт горящих искр
+    this.spawnRing(posObj, 0xff6e1a, 4.4 * rad * Math.sqrt(power));
+    if (power >= 1.0) {
+      this.spawnRing(posObj, 0xffe484, 2.7 * rad);
+    }
+
+    const sparkCount = Math.max(8, Math.min(22, Math.round(12 * power)));
+    this._spawnSparks(
+      posObj,
+      [0xfff4b8, 0xffae2b, 0xff4512],
+      sparkCount,
+      13.5 * Math.sqrt(rad * power),
+      0.26,
+      0.52,
+      0.92 * Math.sqrt(rad)
+    );
+  }
+
+  spawnGroundFire(x, y, z, duration = 3.2, scale = 1.0) {
+    if (!this.scene) return;
+
+    let px = x;
+    let py = y;
+    let pz = z;
+    let dur = duration;
+    let s = scale;
+    if (x && typeof x === 'object') {
+      px = x.x ?? 0;
+      py = x.y ?? 0;
+      pz = x.z ?? 0;
+      dur = y ?? 3.2;
+      s = z ?? 1.0;
+    }
+
+    // Жёсткий лимит одновременных очагов огня (старые заменяются)
+    if (this._groundFires.length >= MAX_GROUND_FIRES) {
+      const oldest = this._groundFires.shift();
+      this._disposeGroundFire(oldest);
+    }
+
+    const life = Math.max(0.6, Number.isFinite(dur) ? dur : 3.2);
+    const sc = Math.max(0.35, Number.isFinite(s) ? s : 1.0);
+    const baseY = Math.max(BRIDGE_FLOOR_Y + 0.04, py);
+    const fireTex = getFirePlumeTexture();
+
+    const group = new THREE.Group();
+    group.position.set(px, baseY, pz);
+
+    // 3 мерцающих слоя пламени: широкая база жара + 2 танцующих языка
+    const flameSpecs = [
+      { ox: 0.0, oy: 0.28 * sc, oz: 0.0, sx: 1.35 * sc, sy: 0.95 * sc, color: 0xff6a12, boost: 1.9, freq: 11.5, phase: Math.random() * 6.28, opacity: 0.84 },
+      { ox: -0.14 * sc, oy: 0.56 * sc, oz: 0.08 * sc, sx: 0.98 * sc, sy: 1.42 * sc, color: 0xffc84a, boost: 2.35, freq: 15.0, phase: Math.random() * 6.28, opacity: 0.92 },
+      { ox: 0.16 * sc, oy: 0.50 * sc, oz: -0.07 * sc, sx: 0.86 * sc, sy: 1.28 * sc, color: 0xff9422, boost: 2.15, freq: 17.5, phase: Math.random() * 6.28, opacity: 0.86 },
+    ];
+
+    const flames = [];
+    for (let i = 0; i < flameSpecs.length; i++) {
+      const spec = flameSpecs[i];
+      const mat = new THREE.SpriteMaterial({
+        map: fireTex,
+        color: new THREE.Color(spec.color).multiplyScalar(spec.boost),
+        transparent: true,
+        opacity: 0.01,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+        toneMapped: false,
+      });
+      const sprite = new THREE.Sprite(mat);
+      sprite.position.set(spec.ox, spec.oy, spec.oz);
+      sprite.scale.set(spec.sx, spec.sy, 1);
+      sprite.renderOrder = 9 + i;
+      group.add(sprite);
+
+      flames.push({
+        sprite,
+        material: mat,
+        baseX: spec.ox,
+        baseY: spec.oy,
+        baseZ: spec.oz,
+        baseScaleX: spec.sx,
+        baseScaleY: spec.sy,
+        freq: spec.freq,
+        phase: spec.phase,
+        baseOpacity: spec.opacity,
+      });
+    }
+
+    this.scene.add(group);
+    this._groundFires.push({
+      group,
+      flames,
+      age: 0,
+      life,
+      scale: sc,
+      smokeTimer: 0.05,
+    });
+  }
+
+  _disposeGroundFire(fire) {
+    if (!fire) return;
+    if (this.scene && fire.group) {
+      this.scene.remove(fire.group);
+    }
+    if (fire.flames) {
+      for (let i = 0; i < fire.flames.length; i++) {
+        if (fire.flames[i].material) {
+          fire.flames[i].material.dispose();
+        }
+      }
+    }
+  }
+
   addShake(amount) {
     if (!Number.isFinite(amount) || amount <= 0) return;
     this._shake = Math.min(MAX_SHAKE, this._shake + amount);
@@ -740,9 +1306,10 @@ export class EffectsManager {
     return this._shakeOffset;
   }
 
-  update(dt) {
+  update(dt, roadSpeed = 0) {
     const step = Math.min(Math.max(dt || 0, 0), 0.1);
     if (step <= 0) return;
+    const roadDz = (Number.isFinite(roadSpeed) && roadSpeed > 0) ? roadSpeed * step : 0;
 
     // Update particles
     const gravity = 20;
@@ -846,6 +1413,9 @@ export class EffectsManager {
       const eased = 1 - Math.pow(1 - t, 3);
       const scale = 0.3 + (r.maxScale - 0.3) * eased;
       r.mesh.scale.setScalar(scale);
+      if (roadDz > 0) {
+        r.mesh.position.z += roadDz;
+      }
       r.material.opacity = (1 - t) * 0.95;
     }
 
@@ -909,7 +1479,7 @@ export class EffectsManager {
       const drag = 1 - t * 0.6;
       s.mesh.position.x += s.vx * step * drag;
       s.mesh.position.y += s.vy * step * (1 - t * 0.35);
-      s.mesh.position.z += s.vz * step * drag;
+      s.mesh.position.z += s.vz * step * drag + (roadDz > 0 && s.mesh.position.y < 3.5 ? roadDz : 0);
 
       s.mesh.rotation.x += s.rx * step;
       s.mesh.rotation.y += s.ry * step;
@@ -976,6 +1546,130 @@ export class EffectsManager {
         const wScale = ray.baseWidth * (1 - t * 0.55);
         const hScale = 0.65 + easedOut * 1.45;
         ray.holder.scale.set(wScale, hScale, wScale);
+      }
+    }
+
+    // Update volumetric smoke sprites (missile trails, explosion plumes, ground fire wisps)
+    for (let i = this._volumetricSmoke.length - 1; i >= 0; i--) {
+      const s = this._volumetricSmoke[i];
+      s.age += step;
+      if (s.age >= s.life) {
+        this._releaseSmokeSprite(s);
+        this._volumetricSmoke.splice(i, 1);
+        continue;
+      }
+
+      const t = s.age / s.life;
+      const eased = 1 - Math.pow(1 - t, 2.4);
+      const curScale = s.startScale + (s.endScale - s.startScale) * eased;
+      s.sprite.scale.set(curScale, curScale, 1);
+
+      const dragMult = Math.max(0.15, 1 - t * s.drag);
+      s.sprite.position.x += s.vx * step * dragMult;
+      s.sprite.position.y += s.vy * step * (1 - t * 0.28);
+      s.sprite.position.z += s.vz * step * dragMult + roadDz * s.roadDrift;
+
+      s.material.rotation += s.rotSpeed * step;
+
+      if (s.endColor) {
+        const colorT = Math.min(1, Math.pow(t, s.colorShiftPower));
+        s.material.color.copy(s.startColor).lerp(s.endColor, colorT);
+      }
+
+      const fadeInAlpha = s.fadeIn > 0 && t < s.fadeIn ? (t / s.fadeIn) : 1.0;
+      const fadeOutAlpha = Math.pow(Math.max(0, 1 - t), s.fadePow);
+      s.material.opacity = s.baseOpacity * fadeInAlpha * fadeOutAlpha;
+    }
+
+    // Update volumetric fire core / underglow sprites
+    for (let i = this._fireSprites.length - 1; i >= 0; i--) {
+      const f = this._fireSprites[i];
+      f.age += step;
+      if (f.age >= f.life) {
+        this._releaseFireSprite(f);
+        this._fireSprites.splice(i, 1);
+        continue;
+      }
+
+      const t = f.age / f.life;
+      const eased = 1 - Math.pow(1 - t, 3);
+      const curScale = f.startScale + (f.endScale - f.startScale) * eased;
+      f.sprite.scale.set(curScale, curScale * f.aspectY, 1);
+
+      f.sprite.position.x += f.vx * step;
+      f.sprite.position.y += f.vy * step * (1 - t * 0.45);
+      f.sprite.position.z += f.vz * step + roadDz * f.roadDrift;
+      f.material.rotation += f.rotSpeed * step;
+
+      if (f.endColor) {
+        f.material.color.copy(f.startColor).lerp(f.endColor, eased);
+      }
+      f.material.opacity = Math.max(0, f.baseOpacity * Math.pow(1 - t, f.fadePow));
+    }
+
+    // Update ground fire emitters (flickering asphalt flames + rising thin black smoke)
+    for (let i = this._groundFires.length - 1; i >= 0; i--) {
+      const gf = this._groundFires[i];
+      gf.age += step;
+      if (roadDz > 0) {
+        gf.group.position.z += roadDz;
+      }
+
+      if (gf.age >= gf.life || gf.group.position.z > 30) {
+        this._disposeGroundFire(gf);
+        this._groundFires.splice(i, 1);
+        continue;
+      }
+
+      const t = gf.age / gf.life;
+      const env = t < 0.08
+        ? t / 0.08
+        : (t > 0.72 ? Math.max(0, 1 - (t - 0.72) / 0.28) : 1.0);
+
+      for (let j = 0; j < gf.flames.length; j++) {
+        const fl = gf.flames[j];
+        const flicker = 0.82 + 0.24 * Math.sin(gf.age * fl.freq + fl.phase) + 0.1 * Math.cos(gf.age * (fl.freq * 1.63) + fl.phase);
+        const swayX = Math.sin(gf.age * (fl.freq * 0.45) + fl.phase) * 0.08 * gf.scale;
+        fl.sprite.position.set(
+          fl.baseX + swayX,
+          fl.baseY * (0.75 + 0.25 * env),
+          fl.baseZ
+        );
+        fl.sprite.scale.set(
+          fl.baseScaleX * flicker * (0.45 + 0.55 * env),
+          fl.baseScaleY * flicker * (0.35 + 0.65 * env),
+          1
+        );
+        fl.material.opacity = Math.min(1, fl.baseOpacity * env * (0.78 + 0.28 * flicker));
+      }
+
+      // Поднимающийся тонкий чёрный дым от тлеющего очага
+      if (t < 0.88) {
+        gf.smokeTimer -= step;
+        if (gf.smokeTimer <= 0) {
+          gf.smokeTimer = 0.17 + Math.random() * 0.09;
+          const sc = gf.scale;
+          this._spawnVolumetricSmokePuff({
+            x: gf.group.position.x + (Math.random() - 0.5) * 0.32 * sc,
+            y: gf.group.position.y + 0.52 * sc,
+            z: gf.group.position.z + (Math.random() - 0.5) * 0.32 * sc,
+            startColor: 0x22242a,
+            endColor: 0x121317,
+            life: 1.05 + Math.random() * 0.45,
+            startScale: 0.42 * sc,
+            endScale: (1.55 + Math.random() * 0.55) * sc,
+            baseOpacity: 0.54 * env,
+            fadeIn: 0.12,
+            fadePow: 1.35,
+            vx: (Math.random() - 0.5) * 0.45,
+            vy: (1.85 + Math.random() * 0.95) * Math.sqrt(sc),
+            vz: (Math.random() - 0.5) * 0.45,
+            drag: 0.4,
+            rotSpeed: (Math.random() - 0.5) * 0.9,
+            roadDrift: 1.0,
+            renderOrder: 6,
+          });
+        }
       }
     }
 
@@ -1065,6 +1759,33 @@ export class EffectsManager {
       this._disposeUpgradeAura(this._upgradeAuras[i]);
     }
     this._upgradeAuras.length = 0;
+
+    for (let i = 0; i < this._volumetricSmoke.length; i++) {
+      this.scene.remove(this._volumetricSmoke[i].sprite);
+      this._volumetricSmoke[i].material.dispose();
+    }
+    this._volumetricSmoke.length = 0;
+
+    for (let i = 0; i < this._freeSmokeSprites.length; i++) {
+      this._freeSmokeSprites[i].material.dispose();
+    }
+    this._freeSmokeSprites.length = 0;
+
+    for (let i = 0; i < this._fireSprites.length; i++) {
+      this.scene.remove(this._fireSprites[i].sprite);
+      this._fireSprites[i].material.dispose();
+    }
+    this._fireSprites.length = 0;
+
+    for (let i = 0; i < this._freeFireSprites.length; i++) {
+      this._freeFireSprites[i].material.dispose();
+    }
+    this._freeFireSprites.length = 0;
+
+    for (let i = 0; i < this._groundFires.length; i++) {
+      this._disposeGroundFire(this._groundFires[i]);
+    }
+    this._groundFires.length = 0;
 
     this._shake = 0;
     this._shakeOffset.x = 0;

@@ -35,9 +35,15 @@ function hashString(str) {
 const BIOME_PROFILES = {
   highway: {
     family: 'maritime',
+    horizonKind: 'maritime',
     structurePrimary: 0x64748b,
     structureSecondary: 0xc2410c,
+    skylinePrimary: 0x3b4d63,
+    skylineSecondary: 0x29384a,
     accent: 0x38bdf8,
+    windowColor: 0xffb84d,
+    lampColor: 0xfef08a,
+    alwaysNightBoost: 0.08,
     beacon: 0xff3b30,
     floodlight: 0xfef3c7,
     wreckTint: 0x475569,
@@ -49,9 +55,15 @@ const BIOME_PROFILES = {
   },
   harbor: {
     family: 'maritime',
+    horizonKind: 'harbor',
     structurePrimary: 0xd97706,
     structureSecondary: 0x334155,
+    skylinePrimary: 0x334155,
+    skylineSecondary: 0x1e293b,
     accent: 0x0ea5e9,
+    windowColor: 0xffb020,
+    lampColor: 0xfef08a,
+    alwaysNightBoost: 0.14,
     beacon: 0xfbbf24,
     floodlight: 0xfef08a,
     wreckTint: 0x52525b,
@@ -63,10 +75,16 @@ const BIOME_PROFILES = {
   },
   city: {
     family: 'urban',
+    horizonKind: 'urban',
     structurePrimary: 0x334155,
     structureSecondary: 0x1e293b,
+    skylinePrimary: 0x283548,
+    skylineSecondary: 0x1a2433,
     accent: 0xfacc15,
     accentAlt: 0xf97316,
+    windowColor: 0xffb340,
+    lampColor: 0xfde68a,
+    alwaysNightBoost: 0.18,
     beacon: 0xef4444,
     floodlight: 0xfde68a,
     wreckTint: 0x3f3f46,
@@ -78,10 +96,16 @@ const BIOME_PROFILES = {
   },
   neon_tokyo: {
     family: 'urban',
+    horizonKind: 'urban',
     structurePrimary: 0x1e1b4b,
     structureSecondary: 0x0f172a,
+    skylinePrimary: 0x19173e,
+    skylineSecondary: 0x0c1126,
     accent: 0xf43f5e,
     accentAlt: 0x22d3ee,
+    windowColor: 0x22d3ee,
+    lampColor: 0xf472b6,
+    alwaysNightBoost: 0.62,
     beacon: 0xec4899,
     floodlight: 0x67e8f9,
     wreckTint: 0x27272a,
@@ -93,10 +117,16 @@ const BIOME_PROFILES = {
   },
   cyber: {
     family: 'urban',
+    horizonKind: 'urban',
     structurePrimary: 0x172554,
     structureSecondary: 0x0f172a,
+    skylinePrimary: 0x132046,
+    skylineSecondary: 0x0a132c,
     accent: 0x22d3ee,
     accentAlt: 0xa855f7,
+    windowColor: 0x38bdf8,
+    lampColor: 0x67e8f9,
+    alwaysNightBoost: 0.55,
     beacon: 0x38bdf8,
     floodlight: 0xa5f3fc,
     wreckTint: 0x1e293b,
@@ -108,9 +138,15 @@ const BIOME_PROFILES = {
   },
   desert: {
     family: 'arid',
+    horizonKind: 'arid',
     structurePrimary: 0xb45309,
     structureSecondary: 0x78350f,
+    skylinePrimary: 0x9a4a12,
+    skylineSecondary: 0x6b3210,
     accent: 0xf59e0b,
+    windowColor: 0xffb84d,
+    lampColor: 0xfed7aa,
+    alwaysNightBoost: 0.06,
     beacon: 0xef4444,
     floodlight: 0xfed7aa,
     wreckTint: 0x785a3c,
@@ -122,9 +158,15 @@ const BIOME_PROFILES = {
   },
   canyon_red: {
     family: 'arid',
+    horizonKind: 'arid',
     structurePrimary: 0x9a3412,
     structureSecondary: 0x7c2d12,
+    skylinePrimary: 0x882c12,
+    skylineSecondary: 0x5c1f0e,
     accent: 0xfb923c,
+    windowColor: 0xfb923c,
+    lampColor: 0xfdba74,
+    alwaysNightBoost: 0.12,
     beacon: 0xff3b30,
     floodlight: 0xfdba74,
     wreckTint: 0x6c4235,
@@ -136,10 +178,16 @@ const BIOME_PROFILES = {
   },
   winter: {
     family: 'frozen',
+    horizonKind: 'frozen',
     structurePrimary: 0x7dd3fc,
     structureSecondary: 0x166534,
+    skylinePrimary: 0x94a3b8,
+    skylineSecondary: 0x64748b,
     snowColor: 0xf1f5f9,
     accent: 0x38bdf8,
+    windowColor: 0xfde047,
+    lampColor: 0xe0f2fe,
+    alwaysNightBoost: 0.12,
     beacon: 0xff3b30,
     floodlight: 0xe0f2fe,
     wreckTint: 0x64748b,
@@ -151,10 +199,16 @@ const BIOME_PROFILES = {
   },
   glacier: {
     family: 'frozen',
+    horizonKind: 'frozen',
     structurePrimary: 0x38bdf8,
     structureSecondary: 0x0369a1,
+    skylinePrimary: 0x38bdf8,
+    skylineSecondary: 0x0c4a6e,
     snowColor: 0xe0f2fe,
     accent: 0x67e8f9,
+    windowColor: 0x67e8f9,
+    lampColor: 0xecfeff,
+    alwaysNightBoost: 0.2,
     beacon: 0x38bdf8,
     floodlight: 0xecfeff,
     wreckTint: 0x475569,
@@ -166,10 +220,16 @@ const BIOME_PROFILES = {
   },
   alpine: {
     family: 'frozen',
+    horizonKind: 'frozen',
     structurePrimary: 0x64748b,
     structureSecondary: 0x14532d,
+    skylinePrimary: 0x526072,
+    skylineSecondary: 0x334155,
     snowColor: 0xf8fafc,
     accent: 0x93c5fd,
+    windowColor: 0xfef08a,
+    lampColor: 0xfef9c3,
+    alwaysNightBoost: 0.1,
     beacon: 0xef4444,
     floodlight: 0xfef9c3,
     wreckTint: 0x52525b,
@@ -181,9 +241,15 @@ const BIOME_PROFILES = {
   },
   volcano: {
     family: 'volcanic',
+    horizonKind: 'volcanic',
     structurePrimary: 0x292524,
     structureSecondary: 0x44403c,
+    skylinePrimary: 0x231f1e,
+    skylineSecondary: 0x171412,
     accent: 0xf97316,
+    windowColor: 0xff5500,
+    lampColor: 0xfb923c,
+    alwaysNightBoost: 0.48,
     beacon: 0xff4500,
     floodlight: 0xfdba74,
     wreckTint: 0x27272a,
@@ -195,9 +261,15 @@ const BIOME_PROFILES = {
   },
   industrial: {
     family: 'volcanic',
+    horizonKind: 'industrial',
     structurePrimary: 0x57534e,
     structureSecondary: 0x78350f,
+    skylinePrimary: 0x3f3b37,
+    skylineSecondary: 0x292524,
     accent: 0xea580c,
+    windowColor: 0xff9f2e,
+    lampColor: 0xfde68a,
+    alwaysNightBoost: 0.25,
     beacon: 0xf59e0b,
     floodlight: 0xfde68a,
     wreckTint: 0x44403c,
@@ -209,9 +281,15 @@ const BIOME_PROFILES = {
   },
   jungle: {
     family: 'overgrown',
+    horizonKind: 'overgrown',
     structurePrimary: 0x15803d,
     structureSecondary: 0x4d331f,
+    skylinePrimary: 0x14532d,
+    skylineSecondary: 0x0f3d22,
     accent: 0x4ade80,
+    windowColor: 0xfef08a,
+    lampColor: 0xfef08a,
+    alwaysNightBoost: 0.1,
     beacon: 0xa3e635,
     floodlight: 0xfef08a,
     wreckTint: 0x3f4f3c,
@@ -223,9 +301,15 @@ const BIOME_PROFILES = {
   },
   swamp: {
     family: 'overgrown',
+    horizonKind: 'overgrown',
     structurePrimary: 0x365314,
     structureSecondary: 0x3b2f24,
+    skylinePrimary: 0x293d12,
+    skylineSecondary: 0x1e2b10,
     accent: 0xa3e635,
+    windowColor: 0xa3e635,
+    lampColor: 0xd9f99d,
+    alwaysNightBoost: 0.22,
     beacon: 0x84cc16,
     floodlight: 0xd9f99d,
     wreckTint: 0x364032,
@@ -237,10 +321,16 @@ const BIOME_PROFILES = {
   },
   spaceport: {
     family: 'monolith',
+    horizonKind: 'space',
     subType: 'space',
     structurePrimary: 0x94a3b8,
     structureSecondary: 0x334155,
+    skylinePrimary: 0x475569,
+    skylineSecondary: 0x1e293b,
     accent: 0x38bdf8,
+    windowColor: 0x38bdf8,
+    lampColor: 0xe0f2fe,
+    alwaysNightBoost: 0.28,
     beacon: 0xef4444,
     floodlight: 0xe0f2fe,
     wreckTint: 0x64748b,
@@ -252,10 +342,16 @@ const BIOME_PROFILES = {
   },
   lunar: {
     family: 'monolith',
+    horizonKind: 'lunar',
     subType: 'space',
     structurePrimary: 0x9ca3af,
     structureSecondary: 0x4b5563,
+    skylinePrimary: 0x6b7280,
+    skylineSecondary: 0x374151,
     accent: 0x60a5fa,
+    windowColor: 0x60a5fa,
+    lampColor: 0xf1f5f9,
+    alwaysNightBoost: 0.35,
     beacon: 0x38bdf8,
     floodlight: 0xf1f5f9,
     wreckTint: 0x6b7280,
@@ -267,10 +363,16 @@ const BIOME_PROFILES = {
   },
   ruins: {
     family: 'monolith',
+    horizonKind: 'ruins',
     subType: 'ruins',
     structurePrimary: 0xa8a29e,
     structureSecondary: 0x78716c,
+    skylinePrimary: 0x78716c,
+    skylineSecondary: 0x57534e,
     accent: 0xfbbf24,
+    windowColor: 0xfbbf24,
+    lampColor: 0xfef3c7,
+    alwaysNightBoost: 0.14,
     beacon: 0xf97316,
     floodlight: 0xfef3c7,
     wreckTint: 0x57534e,
@@ -282,10 +384,16 @@ const BIOME_PROFILES = {
   },
   citadel_omega: {
     family: 'monolith',
+    horizonKind: 'citadel',
     subType: 'citadel',
     structurePrimary: 0x18181b,
     structureSecondary: 0x3f3f46,
+    skylinePrimary: 0x202026,
+    skylineSecondary: 0x111115,
     accent: 0xef4444,
+    windowColor: 0xff2a44,
+    lampColor: 0xfca5a5,
+    alwaysNightBoost: 0.52,
     beacon: 0xff1e42,
     floodlight: 0xfca5a5,
     wreckTint: 0x27272a,
@@ -1123,6 +1231,367 @@ function createFlybyAircraft(type, bodyColor, accentColor, disposables) {
 }
 
 // ============================================================================
+// Horizon Instancing Layer (Layer 3/8):
+// Dense 3-echelon environment from z=+20 to z=-260 along both sides of the bridge
+// in strictly 5 InstancedMeshes (~230–310 instances total) for 60 FPS mobile:
+//   1. horizonBoxMesh    — buildings, rooftops, bridge trusses, mesas, ruins
+//   2. horizonCylMesh    — roadside lamp posts, antennas, pipes, rigs, trunks
+//   3. horizonConeMesh   — mountain peaks, volcanoes, ice spires, pines, spires
+//   4. horizonWindowMesh — dedicated emissive window strips (dynamic night boost)
+//   5. horizonLampMesh   — roadside warm/biome lamp globes + skyline beacons
+// Seamless O(1) wrap-around scrolling along -Z as camera advances.
+// ============================================================================
+const HORIZON_Z_NEAR = 20;
+const HORIZON_Z_FAR = -260;
+const HORIZON_SPAN = HORIZON_Z_NEAR - HORIZON_Z_FAR; // 280m
+
+class HorizonBatcher {
+  constructor() {
+    this.buckets = {
+      box: [],
+      cyl: [],
+      cone: [],
+      window: [],
+      lamp: []
+    };
+    this._mat4 = new THREE.Matrix4();
+    this._pos = new THREE.Vector3();
+    this._quat = new THREE.Quaternion();
+    this._euler = new THREE.Euler();
+    this._scale = new THREE.Vector3();
+  }
+
+  add(kind, x, y, z, sx, sy, sz, rx = 0, ry = 0, rz = 0, colorHex = 0xffffff) {
+    const list = this.buckets[kind];
+    if (!list) return;
+    this._pos.set(x, y, z);
+    this._euler.set(rx, ry, rz, 'YXZ');
+    this._quat.setFromEuler(this._euler);
+    this._scale.set(sx, sy, sz);
+    this._mat4.compose(this._pos, this._quat, this._scale);
+    list.push({
+      matrix: this._mat4.clone(),
+      z,
+      colorHex
+    });
+  }
+
+  build(profile, rootGroup, disposables) {
+    const isFrozen = profile.horizonKind === 'frozen';
+    const geos = {
+      box: new THREE.BoxGeometry(1, 1, 1),
+      cyl: new THREE.CylinderGeometry(0.5, 0.5, 1, 7),
+      cone: new THREE.ConeGeometry(0.5, 1, 6),
+      window: new THREE.BoxGeometry(1, 1, 1),
+      lamp: new THREE.BoxGeometry(1, 1, 1)
+    };
+    Object.values(geos).forEach((g) => disposables.geometries.push(g));
+
+    const windowMat = new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      emissive: new THREE.Color(profile.windowColor || profile.accent || 0xffb84d),
+      emissiveIntensity: 0.9,
+      roughness: 0.22,
+      metalness: 0.08
+    });
+    const lampMat = new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      emissive: new THREE.Color(profile.lampColor || profile.floodlight || 0xfde68a),
+      emissiveIntensity: 1.15,
+      roughness: 0.18,
+      metalness: 0.05
+    });
+    const mats = {
+      box: new THREE.MeshStandardMaterial({
+        color: 0xffffff,
+        roughness: isFrozen ? 0.32 : 0.72,
+        metalness: isFrozen ? 0.12 : 0.24
+      }),
+      cyl: new THREE.MeshStandardMaterial({
+        color: 0xffffff,
+        roughness: 0.46,
+        metalness: 0.52
+      }),
+      cone: new THREE.MeshStandardMaterial({
+        color: 0xffffff,
+        roughness: isFrozen ? 0.24 : 0.82,
+        metalness: isFrozen ? 0.18 : 0.08
+      }),
+      window: windowMat,
+      lamp: lampMat
+    };
+    Object.values(mats).forEach((m) => disposables.materials.push(m));
+
+    const layers = [];
+    const tmpColor = new THREE.Color();
+
+    for (const kind of ['box', 'cyl', 'cone', 'window', 'lamp']) {
+      const items = this.buckets[kind];
+      if (!items || items.length === 0) continue;
+
+      const mesh = new THREE.InstancedMesh(geos[kind], mats[kind], items.length);
+      mesh.name = `Horizon_${kind}`;
+      mesh.frustumCulled = false;
+      mesh.castShadow = false;
+      mesh.receiveShadow = false;
+
+      const zCoords = new Float32Array(items.length);
+      for (let i = 0; i < items.length; i++) {
+        const it = items[i];
+        mesh.setMatrixAt(i, it.matrix);
+        tmpColor.setHex(it.colorHex);
+        mesh.setColorAt(i, tmpColor);
+        zCoords[i] = it.z;
+      }
+      mesh.instanceMatrix.needsUpdate = true;
+      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+
+      rootGroup.add(mesh);
+      disposables.instancedMeshes.push(mesh);
+      layers.push({ kind, mesh, zCoords, count: items.length });
+    }
+
+    return {
+      layers,
+      windowMat,
+      lampMat,
+      totalInstances: layers.reduce((acc, l) => acc + l.count, 0),
+      drawCalls: layers.length
+    };
+  }
+}
+
+function buildHorizonInstancedLayers(profile, rng, rootGroup, disposables) {
+  const b = new HorizonBatcher();
+  const kind = profile.horizonKind || profile.family || 'urban';
+  const primary = profile.structurePrimary || 0x475569;
+  const secondary = profile.structureSecondary || 0x334155;
+  const sky1 = profile.skylinePrimary || primary;
+  const sky2 = profile.skylineSecondary || secondary;
+  const winCol = profile.windowColor || profile.accent || 0xffb84d;
+  const winAlt = profile.accentAlt || profile.floodlight || winCol;
+  const lampCol = profile.lampColor || profile.floodlight || 0xfde68a;
+  const snowCol = profile.snowColor || 0xf1f5f9;
+
+  // --------------------------------------------------------------------------
+  // ECHELON 1: Roadside Lamp Posts / Bridge Truss Pylons (|x| = 5.45)
+  // Step 20m across 280m -> 14 pairs (28 posts), strong sense of speed & depth
+  // --------------------------------------------------------------------------
+  const lampCountPerSide = 14;
+  const lampStep = HORIZON_SPAN / lampCountPerSide; // 20m
+  const poleColor = kind === 'arid' || kind === 'ruins' ? 0x574c42 : 0x475569;
+
+  for (let i = 0; i < lampCountPerSide; i++) {
+    const z = HORIZON_Z_NEAR - i * lampStep - 4;
+    for (const side of [-1, 1]) {
+      const px = side * (PARAPET_OUTER_X + 0.14); // 5.49
+      // Vertical steel pole / bridge stanchion
+      b.add('cyl', px, 4.0, z, 0.22, 8.0, 0.22, 0, 0, 0, poleColor);
+      // Angled cantilever arm reaching over outer lane (high clearance y=8.1)
+      b.add('box', px - side * 0.62, 8.08, z, 1.35, 0.16, 0.2, 0, 0, side * 0.16, secondary);
+      // Warm / biome glowing lamp globe
+      b.add('lamp', px - side * 1.12, 7.92, z, 0.68, 0.18, 0.34, 0, 0, side * 0.18, lampCol);
+    }
+  }
+
+  // --------------------------------------------------------------------------
+  // ECHELON 2: Midground Dense Silhouettes (|x| = 11.5 .. 27.0)
+  // Step 17.5m across 280m -> 16 pairs (32 hero midground clusters)
+  // --------------------------------------------------------------------------
+  const midCountPerSide = 16;
+  const midStep = HORIZON_SPAN / midCountPerSide; // 17.5m
+
+  for (let i = 0; i < midCountPerSide; i++) {
+    for (const side of [-1, 1]) {
+      const z = HORIZON_Z_NEAR - i * midStep - rng() * 6.0;
+      const x = side * (12.0 + rng() * 13.5);
+      const isUrbanLike =
+        kind === 'urban' ||
+        kind === 'industrial' ||
+        kind === 'harbor' ||
+        kind === 'space' ||
+        kind === 'citadel';
+
+      if (isUrbanLike) {
+        // Multi-story building / port terminal / industrial plant / bastion
+        const w = 5.2 + rng() * 5.2;
+        const d = 6.0 + rng() * 5.6;
+        const h =
+          kind === 'urban'
+            ? 18 + rng() * 22
+            : kind === 'citadel'
+              ? 20 + rng() * 20
+              : 13 + rng() * 15;
+        const baseY = h * 0.5 - 6;
+        const bodyCol = (i + (side > 0 ? 1 : 0)) % 2 === 0 ? primary : secondary;
+        b.add('box', x, baseY, z, w, h, d, 0, 0, 0, bodyCol);
+
+        // Rooftop penthouse / crane / chimney / antenna
+        const roofY = h - 6;
+        if (kind === 'industrial' || kind === 'harbor') {
+          // Smokestack or port crane mast
+          b.add('cyl', x - side * (w * 0.2), roofY + 3.8, z, 1.35, 7.6, 1.35, 0, 0, 0, secondary);
+        } else if (i % 2 === 0) {
+          b.add('box', x, roofY + 1.4, z, w * 0.58, 2.8, d * 0.58, 0, 0, 0, secondary);
+          b.add('cyl', x + side * 0.8, roofY + 4.8, z, 0.22, 6.2, 0.22, 0, 0, 0, 0x94a3b8);
+        } else if (kind === 'citadel') {
+          b.add('cone', x, roofY + 4.2, z, w * 0.65, 8.4, d * 0.65, 0, Math.PI * 0.25, 0, secondary);
+        }
+
+        // Emissive window strips facing the bridge (2 tiers per building)
+        const faceX = x - side * (w * 0.5 + 0.08);
+        const wCol1 = i % 3 === 0 ? winAlt : winCol;
+        b.add('window', faceX, baseY + h * 0.16, z, 0.16, 1.15, d * 0.72, 0, 0, 0, wCol1);
+        if (h > 18) {
+          b.add('window', faceX, baseY - h * 0.14, z, 0.16, 0.95, d * 0.64, 0, 0, 0, winCol);
+        }
+      } else if (kind === 'maritime') {
+        // Highway over ocean: oil rigs, lighthouses, bridge pylons & sea buoys
+        const sub = (i + (side > 0 ? 1 : 0)) % 3;
+        if (sub === 0) {
+          // Offshore oil rig / platform
+          b.add('box', x, 1.5, z, 7.5, 2.4, 7.5, 0, 0, 0, secondary);
+          b.add('cyl', x, 6.5, z, 1.6, 10.5, 1.6, 0, 0, 0, primary);
+          b.add('window', x - side * 3.8, 1.6, z, 0.18, 0.85, 5.2, 0, 0, 0, winCol);
+        } else if (sub === 1) {
+          // Coastal lighthouse / sea tower
+          const lhH = 16 + rng() * 6;
+          b.add('cyl', x, lhH * 0.5 - 5, z, 2.8, lhH, 2.8, 0, 0, 0, 0xe2e8f0);
+          b.add('lamp', x, lhH - 4.2, z, 2.2, 1.6, 2.2, 0, 0, 0, lampCol);
+        } else {
+          // Sea cliff / pylon + harbor buoy
+          const rH = 11 + rng() * 9;
+          b.add('cone', x, rH * 0.5 - 6, z, 7.5, rH, 7.5, 0, rng() * Math.PI, 0, sky1);
+          b.add('cyl', x - side * 4.0, -2.2, z + 2.0, 1.6, 3.2, 1.6, 0, 0, 0, side > 0 ? 0xdc2626 : 0x16a34a);
+        }
+      } else if (kind === 'frozen') {
+        // Winter / glacier / alpine: pine trees, jagged ice spires, research outposts
+        const sub = (i + (side > 0 ? 1 : 0)) % 3;
+        if (sub === 0 && profile.id !== 'glacier') {
+          // Tall snow-capped pine tree
+          const s = 1.1 + rng() * 0.7;
+          b.add('cyl', x, 1.2 * s - 3, z, 0.85 * s, 6.5 * s, 0.85 * s, 0, 0, 0, 0x452c1e);
+          b.add('cone', x, 5.2 * s - 3, z, 5.2 * s, 8.8 * s, 5.2 * s, 0, rng(), 0, secondary);
+          b.add('cone', x, 8.6 * s - 3, z, 3.6 * s, 5.6 * s, 3.6 * s, 0, rng(), 0, snowCol);
+        } else if (sub === 1) {
+          // Jagged blue ice spire / rock peak
+          const h = 16 + rng() * 14;
+          b.add('cone', x, h * 0.5 - 5, z, 6.4, h, 6.4, 0, rng() * Math.PI, side * 0.12, primary);
+        } else {
+          // Polar comms outpost with warm station window
+          const h = 10 + rng() * 6;
+          b.add('box', x, h * 0.5 - 5, z, 5.8, h, 6.2, 0, 0, 0, sky1);
+          b.add('window', x - side * 2.98, h * 0.45 - 4, z, 0.18, 1.1, 4.2, 0, 0, 0, winCol);
+        }
+      } else if (kind === 'arid') {
+        // Desert / red canyon: stepped sandstone mesas, oil derricks / radar towers
+        if (i % 3 === 0) {
+          const h = 14 + rng() * 8;
+          b.add('cyl', x, h * 0.5 - 5, z, 2.2, h, 2.2, 0, 0, 0, secondary);
+          b.add('box', x, h - 5.2, z, 4.6, 1.4, 4.6, 0, 0.3, 0, primary);
+          b.add('window', x - side * 2.35, h - 5.2, z, 0.18, 0.65, 2.6, 0, 0, 0, winCol);
+        } else {
+          const w = 8.0 + rng() * 5.0;
+          const h = 13 + rng() * 12;
+          b.add('box', x, h * 0.5 - 6, z, w, h, w * 0.9, 0, rng() * 0.5, 0, primary);
+          b.add('cone', x + side * 1.4, h - 4.2, z, w * 0.85, h * 0.55, w * 0.85, 0, rng(), 0, secondary);
+        }
+      } else if (kind === 'volcanic') {
+        // Volcano: basalt cones & glowing magma vents
+        const h = 16 + rng() * 14;
+        b.add('cone', x, h * 0.5 - 6, z, 9.5 + rng() * 3.5, h, 9.5 + rng() * 3.5, 0, rng() * Math.PI, 0, primary);
+        if (i % 2 === 0) {
+          b.add('window', x - side * 2.2, h * 0.35 - 4, z, 0.8, h * 0.45, 1.4, 0, 0, side * 0.25, winCol);
+        }
+      } else if (kind === 'overgrown') {
+        // Jungle / swamp: giant trees + ancient temple ruins / toxic pylons
+        if (i % 3 === 0) {
+          const h = 11 + rng() * 7;
+          b.add('box', x, h * 0.5 - 5, z, 5.5, h, 5.5, 0, 0.2, 0, 0x4b5548);
+          b.add('window', x - side * 2.82, h * 0.4 - 4, z, 0.18, 1.2, 3.2, 0, 0, 0, winCol);
+        } else {
+          const h = 14 + rng() * 9;
+          b.add('cyl', x, h * 0.45 - 5, z, 1.4, h, 1.4, 0, 0, side * -0.1, secondary);
+          b.add('cone', x - side * 0.8, h - 3.5, z, 8.2, 6.2, 8.2, 0, rng(), 0, primary);
+        }
+      } else if (kind === 'lunar') {
+        // Lunar base: habitat domes/modules + crater rocks
+        if (i % 2 === 0) {
+          const h = 9 + rng() * 6;
+          b.add('box', x, h * 0.5 - 5, z, 6.6, h, 7.2, 0, 0, 0, primary);
+          b.add('window', x - side * 3.38, h * 0.45 - 4, z, 0.18, 0.9, 4.8, 0, 0, 0, winCol);
+        } else {
+          const h = 14 + rng() * 10;
+          b.add('cone', x, h * 0.5 - 6, z, 8.5, h, 8.5, 0, rng() * Math.PI, 0, secondary);
+        }
+      } else {
+        // Ruins: ancient stone aqueduct columns & ruined watchtowers
+        const h = 13 + rng() * 8;
+        b.add('cyl', x, h * 0.5 - 5, z - 2.2, 2.0, h, 2.0, 0, 0, 0, primary);
+        b.add('box', x, h - 4.8, z, 3.2, 2.2, 7.6, 0, 0, 0, secondary);
+        if (i % 2 === 0) {
+          b.add('window', x - side * 1.65, h - 4.8, z, 0.2, 0.9, 1.8, 0, 0, 0, winCol);
+        }
+      }
+    }
+  }
+
+  // --------------------------------------------------------------------------
+  // ECHELON 3: Far Horizon Silhouette Skyline (|x| = 32 .. 74, up to z = -260)
+  // Step 20m across 280m -> 14 pairs (28 towering horizon silhouettes)
+  // --------------------------------------------------------------------------
+  const farCountPerSide = 14;
+  const farStep = HORIZON_SPAN / farCountPerSide; // 20m
+
+  for (let i = 0; i < farCountPerSide; i++) {
+    for (const side of [-1, 1]) {
+      const z = HORIZON_Z_NEAR - i * farStep - rng() * 9.0;
+      const x = side * (34.0 + rng() * 36.0);
+      const isSkylineUrban =
+        kind === 'urban' ||
+        kind === 'industrial' ||
+        kind === 'harbor' ||
+        kind === 'space' ||
+        kind === 'citadel' ||
+        (kind === 'maritime' && i % 2 === 0);
+
+      if (isSkylineUrban) {
+        // Towering distant skyscraper / industrial monolith / orbital tower
+        const w = 10 + rng() * 11;
+        const d = 10 + rng() * 10;
+        const h = 32 + rng() * 36;
+        const baseY = h * 0.5 - 8;
+        const col = i % 2 === 0 ? sky1 : sky2;
+        b.add('box', x, baseY, z, w, h, d, 0, 0, 0, col);
+
+        // Distant glowing window bands & rooftop aviation beacon
+        const faceX = x - side * (w * 0.5 + 0.15);
+        b.add('window', faceX, baseY + h * 0.2, z, 0.25, 2.2, d * 0.7, 0, 0, 0, i % 3 === 0 ? winAlt : winCol);
+        if (i % 2 === 0) {
+          b.add('cyl', x, h - 3.5, z, 0.45, 9.0, 0.45, 0, 0, 0, 0x64748b);
+          b.add('lamp', x, h + 1.2, z, 1.1, 1.1, 1.1, 0, 0, 0, profile.beacon || lampCol);
+        }
+      } else {
+        // Massive distant mountain peaks / volcanic calderas / glacier ridges / mesas
+        const w = 18 + rng() * 16;
+        const h = 30 + rng() * 38;
+        const col = i % 2 === 0 ? sky1 : sky2;
+        b.add('cone', x, h * 0.5 - 8, z, w, h, w, 0, rng() * Math.PI, 0, col);
+        if (kind === 'frozen') {
+          // Snow-capped high alpine peak
+          b.add('cone', x, h - 13.5, z, w * 0.44, h * 0.36, w * 0.44, 0, rng(), 0, snowCol);
+        } else if (kind === 'volcanic' && i % 2 === 0) {
+          // Glowing distant caldera rim
+          b.add('window', x, h - 9.2, z, 3.2, 2.2, 3.2, 0, 0, 0, winCol);
+        }
+      }
+    }
+  }
+
+  return b.build(profile, rootGroup, disposables);
+}
+
+// ============================================================================
 // Public Factory: createBiomeDecorSystem(scene)
 // ============================================================================
 export function createBiomeDecorSystem(scene) {
@@ -1131,6 +1600,11 @@ export function createBiomeDecorSystem(scene) {
   scene.add(rootGroup);
 
   let disposables = { geometries: [], materials: [], instancedMeshes: [] };
+
+  // Dense 3-echelon horizon instancing state (5 InstancedMeshes, wraps around cameraZ)
+  let horizonState = null;
+  let currentProfile = null;
+  let currentEnv = null;
 
   // Dynamic animated pools
   let smokeMesh = null;
@@ -1151,6 +1625,48 @@ export function createBiomeDecorSystem(scene) {
   const _zeroScale = new THREE.Vector3(0, 0, 0);
   const _zeroQuat = new THREE.Quaternion();
 
+  function computeNightFactor() {
+    let factor = 0.08;
+    if (currentEnv && (currentEnv.timeOfDay || currentEnv.weather)) {
+      const tod = currentEnv.timeOfDay || 'day';
+      const weather = currentEnv.weather || 'clear';
+      if (tod === 'night' || tod === 'blood_moon') factor = 1.0;
+      else if (tod === 'dusk') factor = 0.7;
+      else if (tod === 'dawn' || tod === 'golden') factor = 0.38;
+      else factor = 0.06;
+
+      if (weather === 'storm') factor += 0.36;
+      else if (weather === 'fog' || weather === 'blizzard') factor += 0.24;
+      else if (weather === 'rain') factor += 0.16;
+    } else if (scene && scene.background && scene.background.isColor) {
+      // Auto-detect dusk / night / storm directly from scene sky brightness
+      const bg = scene.background;
+      const lum = bg.r * 0.299 + bg.g * 0.587 + bg.b * 0.114;
+      factor = THREE.MathUtils.clamp((0.46 - lum) / 0.38, 0, 1);
+    }
+
+    if (currentProfile && currentProfile.alwaysNightBoost) {
+      factor = Math.max(factor, currentProfile.alwaysNightBoost);
+    }
+    return THREE.MathUtils.clamp(factor, 0, 1.25);
+  }
+
+  function applyAtmosphereEmissive() {
+    if (!horizonState) return;
+    const night = computeNightFactor();
+    if (horizonState.windowMat) {
+      horizonState.windowMat.emissiveIntensity = 0.38 + night * 1.75;
+    }
+    if (horizonState.lampMat) {
+      horizonState.lampMat.emissiveIntensity = 0.65 + night * 1.85;
+    }
+  }
+
+  function setEnvironment(env) {
+    currentEnv = env || null;
+    applyAtmosphereEmissive();
+  }
+
   function clear() {
     while (rootGroup.children.length > 0) {
       rootGroup.remove(rootGroup.children[0]);
@@ -1166,6 +1682,8 @@ export function createBiomeDecorSystem(scene) {
     }
     disposables = { geometries: [], materials: [], instancedMeshes: [] };
 
+    horizonState = null;
+    currentProfile = null;
     smokeMesh = null;
     smokePuffs = [];
     emberMesh = null;
@@ -1176,14 +1694,23 @@ export function createBiomeDecorSystem(scene) {
     flybyPool = [];
   }
 
-  function rebuildForBiome(biome, trackLength = 500) {
+  function rebuildForBiome(biome, trackLength = 500, env = null) {
     clear();
 
     const profile = resolveBiomeProfile(biome);
+    currentProfile = profile;
+    if (env) currentEnv = env;
+
     const length = Math.max(80, Number(trackLength) || 500);
     const rng = createRng(hashString(`${profile.id}:${Math.round(length)}`));
 
-    // Shared primitive geometries (disposed cleanly on clear())
+    // ------------------------------------------------------------------------
+    // 0. Dense 3-Echelon Instanced Horizon (5 InstancedMeshes, z: +20 .. -260)
+    // ------------------------------------------------------------------------
+    horizonState = buildHorizonInstancedLayers(profile, rng, rootGroup, disposables);
+    applyAtmosphereEmissive();
+
+    // Shared primitive geometries for roadside wrecks & signs (disposed on clear())
     const geometries = {
       box: new THREE.BoxGeometry(1, 1, 1),
       cyl: new THREE.CylinderGeometry(0.5, 0.5, 1, 8),
@@ -1206,55 +1733,23 @@ export function createBiomeDecorSystem(scene) {
     const beacons = [];
 
     // ------------------------------------------------------------------------
-    // 1. Roadside War & Action Props + Biome Silhouettes (every 16–24m)
+    // 1. Roadside War & Action Props along shoulder bays (every 20–28m)
+    // (Floodlights & flanking silhouettes are now handled by the seamless
+    //  3-echelon instanced horizon above, eliminating overlaps & draw calls.)
     // ------------------------------------------------------------------------
     let slotIndex = 0;
-    for (let z = -12; z >= -length; z -= 16 + rng() * 8) {
+    for (let z = -14; z >= -length; z -= 20 + rng() * 8) {
       for (const side of [-1, 1]) {
         const zJitter = z + (rng() - 0.5) * 3.5;
-
-        // Roadside action prop on outer shoulder/parapet
-        const roadRoll = (slotIndex + (side > 0 ? 1 : 0)) % 3;
+        const roadRoll = (slotIndex + (side > 0 ? 1 : 0)) % 2;
         if (roadRoll === 0) {
-          // Armored car / military humvee wreck on outer shoulder bay (|x| ~ 6.1..6.9)
+          // Armored car / military humvee wreck on outer shoulder bay (|x| ~ 6.2..6.9)
           const wreckX = side * (PARAPET_OUTER_X + 0.85 + rng() * 0.7);
           addRoadsideWreck(collector, emitters, wreckX, zJitter, side, profile, rng);
-        } else if (roadRoll === 1) {
-          // Tall floodlight tower (|x| ~ 5.5)
-          const towerX = side * (PARAPET_OUTER_X + 0.18);
-          addFloodlightTower(collector, beacons, towerX, zJitter, side, profile);
         } else {
           // Glowing warning beacon + chevron sign (|x| ~ 5.45)
           const signX = side * (PARAPET_OUTER_X + 0.12);
           addChevronAndBeacon(collector, beacons, signX, zJitter, side, profile, rng);
-        }
-
-        // Large biome-specific silhouette flanking the bridge (|x| = 8.4..18.5)
-        const silZ = z + (rng() - 0.5) * 6.0;
-        const silIdx = slotIndex * 2 + (side > 0 ? 1 : 0);
-        switch (profile.family) {
-          case 'maritime':
-            addMaritimeSilhouette(collector, beacons, emitters, silZ, side, profile, rng, silIdx);
-            break;
-          case 'urban':
-            addUrbanSilhouette(collector, beacons, emitters, silZ, side, profile, rng, silIdx);
-            break;
-          case 'arid':
-            addAridSilhouette(collector, beacons, emitters, silZ, side, profile, rng, silIdx);
-            break;
-          case 'frozen':
-            addFrozenSilhouette(collector, beacons, emitters, silZ, side, profile, rng, silIdx);
-            break;
-          case 'volcanic':
-            addVolcanicSilhouette(collector, beacons, emitters, silZ, side, profile, rng, silIdx);
-            break;
-          case 'overgrown':
-            addOvergrownSilhouette(collector, beacons, emitters, silZ, side, profile, rng, silIdx);
-            break;
-          case 'monolith':
-          default:
-            addMonolithSilhouette(collector, beacons, emitters, silZ, side, profile, rng, silIdx);
-            break;
         }
       }
       slotIndex++;
@@ -1433,6 +1928,39 @@ export function createBiomeDecorSystem(scene) {
     const t = typeof time === 'number' ? time : performance.now() * 0.001;
     const camZ = typeof cameraZ === 'number' ? cameraZ : 0;
 
+    // 0. Seamless O(1) wrap-around scrolling of the 3-echelon horizon (camZ + 20 .. camZ - 260)
+    if (horizonState && horizonState.layers.length > 0) {
+      const nearLimit = camZ + HORIZON_Z_NEAR + 2;
+      const farLimit = camZ + HORIZON_Z_FAR + 2;
+      for (let l = 0; l < horizonState.layers.length; l++) {
+        const layer = horizonState.layers[l];
+        const zCoords = layer.zCoords;
+        const arr = layer.mesh.instanceMatrix.array;
+        let dirty = false;
+        for (let i = 0; i < layer.count; i++) {
+          let z = zCoords[i];
+          if (z > nearLimit) {
+            const wraps = Math.ceil((z - nearLimit) / HORIZON_SPAN);
+            z -= wraps * HORIZON_SPAN;
+            zCoords[i] = z;
+            arr[i * 16 + 14] = z;
+            dirty = true;
+          } else if (z < farLimit) {
+            const wraps = Math.ceil((farLimit - z) / HORIZON_SPAN);
+            z += wraps * HORIZON_SPAN;
+            zCoords[i] = z;
+            arr[i * 16 + 14] = z;
+            dirty = true;
+          }
+        }
+        if (dirty) {
+          layer.mesh.instanceMatrix.needsUpdate = true;
+        }
+      }
+      // Keep window & lamp emissiveIntensity synced with time of day / storm
+      applyAtmosphereEmissive();
+    }
+
     // Culling window ahead/behind camera along -Z
     const minZ = camZ - 125;
     const maxZ = camZ + 22;
@@ -1560,7 +2088,15 @@ export function createBiomeDecorSystem(scene) {
   return {
     rebuildForBiome,
     update,
+    updateBiomeDecor: update,
+    setEnvironment,
     clear,
     BRIDGE_HALF_WIDTH
   };
+}
+
+export function updateBiomeDecor(decorSystem, dt, cameraZ, time) {
+  if (decorSystem && typeof decorSystem.update === 'function') {
+    decorSystem.update(dt, cameraZ, time);
+  }
 }
