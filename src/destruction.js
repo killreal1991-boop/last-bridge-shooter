@@ -9,7 +9,7 @@ const ZERO_MATRIX = new THREE.Matrix4().makeScale(0, 0, 0);
 
 const PRESETS = {
   crate: {
-    defaultCount: 14,
+    defaultCount: 22,
     pools: [
       { key: 'wood', weight: 0.85 },
       { key: 'metal', weight: 0.15 },
@@ -18,11 +18,11 @@ const PRESETS = {
       wood: [0xb4621e, 0x8a4312, 0xd98a2b, 0x6b300a, 0xe8a849],
       metal: [0x94a3b8, 0x64748b, 0xcbd5e1],
     },
-    speedXZ: [2.6, 7.0],
-    speedY: [4.8, 10.0],
-    spin: [5.5, 13.5],
+    speedXZ: [3.6, 9.4],
+    speedY: [6.4, 12.8],
+    spin: [6.5, 15.5],
     scale: [0.98, 1.72],
-    spread: 0.48,
+    spread: 0.64,
     shape: {
       wood: () => [
         0.78 + Math.random() * 0.78,
@@ -34,7 +34,7 @@ const PRESETS = {
   },
 
   barrel: {
-    defaultCount: 14,
+    defaultCount: 24,
     pools: [
       { key: 'metal', weight: 0.78 },
       { key: 'concrete', weight: 0.22 },
@@ -43,11 +43,11 @@ const PRESETS = {
       metal: [0xff1e1e, 0xdc1414, 0xff3b30, 0x18181b, 0xff6a00, 0xe2e8f0],
       concrete: [0x18181b, 0x27272a, 0x3f3f46],
     },
-    speedXZ: [4.5, 10.2],
-    speedY: [7.8, 14.8],
-    spin: [7.0, 16.5],
+    speedXZ: [5.8, 13.2],
+    speedY: [9.6, 17.6],
+    spin: [8.0, 18.5],
     scale: [0.98, 1.78],
-    spread: 0.42,
+    spread: 0.58,
     shape: {
       metal: () => [
         1.18 + Math.random() * 0.72,
@@ -59,7 +59,7 @@ const PRESETS = {
   },
 
   barricade: {
-    defaultCount: 14,
+    defaultCount: 24,
     pools: [
       { key: 'concrete', weight: 0.74 },
       { key: 'metal', weight: 0.26 },
@@ -68,11 +68,11 @@ const PRESETS = {
       concrete: [0x4b5563, 0x374151, 0x27272a, 0xcbd5e1, 0xf59e0b],
       metal: [0x94a3b8, 0x475569, 0xd97706],
     },
-    speedXZ: [2.4, 6.8],
-    speedY: [4.0, 9.0],
-    spin: [3.8, 9.5],
+    speedXZ: [3.6, 9.2],
+    speedY: [5.8, 12.0],
+    spin: [4.8, 11.8],
     scale: [1.12, 2.02],
-    spread: 0.62,
+    spread: 0.8,
     shape: {
       concrete: () => [
         0.82 + Math.random() * 0.52,
@@ -88,7 +88,7 @@ const PRESETS = {
   },
 
   turret: {
-    defaultCount: 14,
+    defaultCount: 26,
     pools: [
       { key: 'metal', weight: 0.66 },
       { key: 'concrete', weight: 0.34 },
@@ -97,11 +97,11 @@ const PRESETS = {
       metal: [0x94a3b8, 0x64748b, 0x1e293b, 0xcbd5e1, 0xff5e00, 0xff8c1a],
       concrete: [0x374151, 0x27272a, 0x6b7280],
     },
-    speedXZ: [5.0, 11.0],
-    speedY: [5.8, 12.0],
-    spin: [6.0, 14.5],
+    speedXZ: [6.4, 14.0],
+    speedY: [7.8, 15.0],
+    spin: [7.0, 16.5],
     scale: [1.05, 1.9],
-    spread: 0.55,
+    spread: 0.74,
     shape: {
       metal: () => [
         1.15 + Math.random() * 0.78,
@@ -117,7 +117,7 @@ const PRESETS = {
   },
 
   boss: {
-    defaultCount: 28,
+    defaultCount: 36,
     pools: [
       { key: 'metal', weight: 0.72 },
       { key: 'concrete', weight: 0.28 },
@@ -126,11 +126,11 @@ const PRESETS = {
       metal: [0x18181b, 0x94a3b8, 0xcbd5e1, 0xff5500, 0xff2200, 0xffb703],
       concrete: [0x1f2937, 0x374151, 0xb91c1c, 0x64748b],
     },
-    speedXZ: [5.2, 12.6],
-    speedY: [7.0, 14.6],
-    spin: [5.5, 15.0],
+    speedXZ: [6.8, 15.8],
+    speedY: [9.2, 18.0],
+    spin: [6.8, 17.5],
     scale: [1.25, 2.4],
-    spread: 0.95,
+    spread: 1.2,
     shape: {
       metal: () => [
         1.28 + Math.random() * 0.88,
@@ -146,7 +146,7 @@ const PRESETS = {
   },
 
   vehicle: {
-    defaultCount: 14,
+    defaultCount: 24,
     pools: [
       { key: 'metal', weight: 0.82 },
       { key: 'concrete', weight: 0.18 },
@@ -155,11 +155,11 @@ const PRESETS = {
       metal: [0x3f5219, 0x1f2937, 0x94a3b8, 0xcbd5e1, 0xff6a00, 0xd97706],
       concrete: [0x1c1917, 0x292524, 0x57534e],
     },
-    speedXZ: [4.0, 9.4],
-    speedY: [5.2, 11.4],
-    spin: [5.0, 12.5],
+    speedXZ: [5.4, 12.4],
+    speedY: [7.2, 14.4],
+    spin: [6.2, 15.0],
     scale: [1.18, 2.08],
-    spread: 0.72,
+    spread: 0.92,
     shape: {
       metal: () => [
         1.38 + Math.random() * 0.82,
@@ -171,7 +171,7 @@ const PRESETS = {
   },
 
   armor: {
-    defaultCount: 14,
+    defaultCount: 24,
     pools: [
       { key: 'metal', weight: 0.84 },
       { key: 'concrete', weight: 0.16 },
@@ -180,11 +180,11 @@ const PRESETS = {
       metal: [0x94a3b8, 0x64748b, 0xcbd5e1, 0x1e293b, 0xff7a00, 0xffb703],
       concrete: [0x27272a, 0x3f3f46, 0x64748b],
     },
-    speedXZ: [3.8, 9.2],
-    speedY: [5.0, 11.0],
-    spin: [5.2, 13.0],
+    speedXZ: [5.0, 12.0],
+    speedY: [6.8, 13.8],
+    spin: [6.2, 15.2],
     scale: [1.12, 1.96],
-    spread: 0.58,
+    spread: 0.76,
     shape: {
       metal: () => [
         1.32 + Math.random() * 0.78,
@@ -249,7 +249,7 @@ function createDebrisSlot() {
 export class DestructionSystem {
   constructor(scene, options = {}) {
     this.scene = scene;
-    this.maxDebris = Math.max(24, Math.floor(options.maxDebris ?? 260));
+    this.maxDebris = Math.max(24, Math.floor(options.maxDebris ?? 340));
     this.floorY = options.floorY ?? FLOOR_Y;
     this.gravity = options.gravity ?? GRAVITY;
     this.receiveShadow = Boolean(options.receiveShadow ?? false);
@@ -383,14 +383,15 @@ export class DestructionSystem {
 
       const angle =
         (i / Math.max(1, totalCount)) * Math.PI * 2 +
-        randRange(-0.45, 0.45);
+        randRange(-0.55, 0.55);
       const horizSpeed = randRange(cfg.speedXZ[0], cfg.speedXZ[1]);
       const upSpeed = randRange(cfg.speedY[0], cfg.speedY[1]);
 
       const spread = cfg.spread;
-      item.x = x + randRange(-spread, spread);
-      item.y = Math.max(this.floorY + 0.05, y + randRange(-spread * 0.4, spread * 0.7));
-      item.z = z + randRange(-spread, spread);
+      const radialOffset = randRange(spread * 0.25, spread * 1.15);
+      item.x = x + Math.cos(angle) * radialOffset + randRange(-spread * 0.35, spread * 0.35);
+      item.y = Math.max(this.floorY + 0.08, y + randRange(-spread * 0.25, spread * 0.8));
+      item.z = z + Math.sin(angle) * radialOffset + randRange(-spread * 0.35, spread * 0.35);
 
       item.vx = Math.cos(angle) * horizSpeed;
       item.vy = upSpeed;

@@ -9,9 +9,9 @@ const MAX_MUZZLE_FLASHES = 24;
 const MAX_SMOKE_PUFFS = 48;
 const MAX_EXPLOSION_SPHERES = 36;
 const MAX_UPGRADE_AURAS = 12;
-const MAX_VOLUMETRIC_SMOKE = 96;
-const MAX_FIRE_SPRITES = 48;
-const MAX_GROUND_FIRES = 10;
+const MAX_VOLUMETRIC_SMOKE = 128;
+const MAX_FIRE_SPRITES = 64;
+const MAX_GROUND_FIRES = 12;
 const MAX_SHAKE = 0.55;
 const BRIDGE_FLOOR_Y = 0.15;
 
@@ -1030,7 +1030,7 @@ export class EffectsManager {
     });
   }
 
-  spawnMissileSmokeTrail(x, y, z, colorHex = 0xf4f8ff, scale = 1.0) {
+  spawnMissileSmokeTrail(x, y, z, colorHex = 0xffffff, scale = 1.0) {
     if (!this.scene) return;
 
     let px = x;
@@ -1042,33 +1042,98 @@ export class EffectsManager {
       px = x.x ?? 0;
       py = x.y ?? 0;
       pz = x.z ?? 0;
-      hex = y ?? 0xf4f8ff;
+      hex = y ?? 0xffffff;
       s = z ?? 1.0;
     }
 
     const clampedScale = Math.max(0.25, Number.isFinite(s) ? s : 1.0);
     const driftAngle = Math.random() * Math.PI * 2;
-    const driftSpeed = (0.2 + Math.random() * 0.34) * clampedScale;
+    const driftSpeed = (0.22 + Math.random() * 0.36) * clampedScale;
 
     this._spawnVolumetricSmokePuff({
-      x: px + (Math.random() - 0.5) * 0.2 * clampedScale,
-      y: Math.max(BRIDGE_FLOOR_Y + 0.08, py + (Math.random() - 0.5) * 0.16 * clampedScale),
-      z: pz + (Math.random() - 0.5) * 0.2 * clampedScale,
+      x: px + (Math.random() - 0.5) * 0.18 * clampedScale,
+      y: Math.max(BRIDGE_FLOOR_Y + 0.08, py + (Math.random() - 0.5) * 0.14 * clampedScale),
+      z: pz + (Math.random() - 0.5) * 0.18 * clampedScale,
       startColor: hex,
-      endColor: 0xe2e8f0,
-      life: 1.05 + Math.random() * 0.65,
-      startScale: (0.72 + Math.random() * 0.24) * clampedScale,
-      endScale: (3.25 + Math.random() * 1.12) * clampedScale,
-      baseOpacity: 0.72 + Math.random() * 0.13,
-      fadeIn: 0.05,
-      fadePow: 1.25,
+      endColor: 0xcbd5e1,
+      colorShiftPower: 0.72,
+      life: 1.15 + Math.random() * 0.65,
+      startScale: (0.84 + Math.random() * 0.24) * clampedScale,
+      endScale: (3.55 + Math.random() * 1.15) * clampedScale,
+      baseOpacity: 0.88 + Math.random() * 0.09,
+      fadeIn: 0.03,
+      fadePow: 1.12,
       vx: Math.cos(driftAngle) * driftSpeed,
-      vy: (0.55 + Math.random() * 0.55) * Math.sqrt(clampedScale),
+      vy: (0.58 + Math.random() * 0.52) * Math.sqrt(clampedScale),
       vz: Math.sin(driftAngle) * driftSpeed,
-      drag: 0.42,
+      drag: 0.4,
       rotSpeed: (Math.random() - 0.5) * 0.85,
       roadDrift: py < 2.2 ? 1.0 : 0.45,
+      renderOrder: 7,
+    });
+  }
+
+  spawnRoadsideSmoke(x, y, z, scale = 1.0) {
+    if (!this.scene) return;
+
+    let px = x;
+    let py = y;
+    let pz = z;
+    let s = scale;
+    if (x && typeof x === 'object') {
+      px = x.x ?? 0;
+      py = x.y ?? 0;
+      pz = x.z ?? 0;
+      s = y ?? 1.0;
+    }
+
+    const sc = Math.max(0.35, Number.isFinite(s) ? s : 1.0);
+    const baseY = Math.max(BRIDGE_FLOOR_Y + 0.05, py);
+
+    // 1. Плотный чёрно-серый клуб дыма для контраста на светлом дневном фоне
+    this._spawnVolumetricSmokePuff({
+      x: px + (Math.random() - 0.5) * 0.36 * sc,
+      y: baseY + (0.42 + Math.random() * 0.28) * sc,
+      z: pz + (Math.random() - 0.5) * 0.36 * sc,
+      startColor: Math.random() < 0.55 ? 0x161920 : 0x262b35,
+      endColor: 0x0f1116,
+      colorShiftPower: 0.85,
+      life: 1.75 + Math.random() * 0.85,
+      startScale: (0.95 + Math.random() * 0.35) * sc,
+      endScale: (3.25 + Math.random() * 1.2) * sc,
+      baseOpacity: 0.78 + Math.random() * 0.12,
+      fadeIn: 0.12,
+      fadePow: 1.18,
+      vx: (Math.random() - 0.5) * 0.65 * sc,
+      vy: (1.65 + Math.random() * 0.95) * Math.sqrt(sc),
+      vz: (Math.random() - 0.5) * 0.5 * sc,
+      drag: 0.35,
+      rotSpeed: (Math.random() - 0.5) * 0.65,
+      roadDrift: 1.0,
       renderOrder: 6,
+    });
+
+    // 2. Тлеющий оранжево-красный огонь у основания очага на обочине
+    this._spawnFirePlumeSprite({
+      x: px + (Math.random() - 0.5) * 0.22 * sc,
+      y: baseY + 0.28 * sc,
+      z: pz + (Math.random() - 0.5) * 0.22 * sc,
+      startColor: 0xff6a14,
+      endColor: 0x8f1a02,
+      hdrBoost: 2.4,
+      endHdrBoost: 0.9,
+      life: 0.55 + Math.random() * 0.35,
+      startScale: (0.78 + Math.random() * 0.26) * sc,
+      endScale: (1.65 + Math.random() * 0.45) * sc,
+      aspectY: 1.18,
+      baseOpacity: 0.86,
+      fadePow: 1.45,
+      vx: (Math.random() - 0.5) * 0.25 * sc,
+      vy: (0.65 + Math.random() * 0.45) * Math.sqrt(sc),
+      vz: (Math.random() - 0.5) * 0.25 * sc,
+      rotSpeed: (Math.random() - 0.5) * 0.9,
+      roadDrift: 1.0,
+      renderOrder: 9,
     });
   }
 
@@ -1098,16 +1163,16 @@ export class EffectsManager {
       x: px,
       y: baseY + 0.45 * rad,
       z: pz,
-      startColor: 0xfffef0,
-      endColor: 0xffb338,
-      hdrBoost: 3.3,
-      endHdrBoost: 1.6,
-      life: 0.26,
-      startScale: 0.8 * rad,
-      endScale: 3.1 * rad * Math.sqrt(power),
-      baseOpacity: 0.98,
-      fadePow: 1.8,
-      vy: 1.35 * rad,
+      startColor: 0xfff7d6,
+      endColor: 0xff7b00,
+      hdrBoost: 3.4,
+      endHdrBoost: 1.8,
+      life: 0.28,
+      startScale: 0.85 * rad,
+      endScale: 3.3 * rad * Math.sqrt(power),
+      baseOpacity: 1.0,
+      fadePow: 1.7,
+      vy: 1.45 * rad,
       roadDrift: 1.0,
       renderOrder: 12,
     });
@@ -1116,41 +1181,41 @@ export class EffectsManager {
       x: px + (Math.random() - 0.5) * 0.28 * rad,
       y: baseY + 0.62 * rad,
       z: pz + (Math.random() - 0.5) * 0.28 * rad,
-      startColor: 0xffe082,
-      endColor: 0xe63b08,
-      hdrBoost: 2.6,
-      endHdrBoost: 1.2,
-      life: 0.38,
-      startScale: 1.05 * rad,
-      endScale: 4.2 * rad * Math.sqrt(power),
-      aspectY: 1.15,
-      baseOpacity: 0.94,
-      fadePow: 1.4,
-      vy: 2.2 * rad,
+      startColor: 0xff9a1a,
+      endColor: 0xd41e00,
+      hdrBoost: 2.8,
+      endHdrBoost: 1.35,
+      life: 0.42,
+      startScale: 1.1 * rad,
+      endScale: 4.5 * rad * Math.sqrt(power),
+      aspectY: 1.18,
+      baseOpacity: 0.98,
+      fadePow: 1.35,
+      vy: 2.35 * rad,
       roadDrift: 1.0,
       renderOrder: 11,
     });
 
-    // Яркий оранжевый подсвет снизу (#ff6a14) под густыми чёрными клубами дыма
+    // Насыщенный оранжево-красный подсвет снизу (#ff4d08) под густыми угольно-чёрными клубами дыма
     this._spawnFirePlumeSprite({
       x: px,
       y: baseY + 0.36 * rad,
       z: pz,
-      startColor: 0xff6a14,
-      endColor: 0x992004,
-      hdrBoost: 2.3,
-      endHdrBoost: 0.75,
-      life: 0.78,
-      startScale: 1.55 * rad,
-      endScale: 4.35 * rad * Math.sqrt(power),
-      baseOpacity: 0.78,
-      fadePow: 1.55,
-      vy: 0.85 * rad,
+      startColor: 0xff4d08,
+      endColor: 0x7a1200,
+      hdrBoost: 2.5,
+      endHdrBoost: 0.85,
+      life: 0.85,
+      startScale: 1.65 * rad,
+      endScale: 4.6 * rad * Math.sqrt(power),
+      baseOpacity: 0.88,
+      fadePow: 1.45,
+      vy: 0.9 * rad,
       roadDrift: 1.0,
       renderOrder: 8,
     });
 
-    // 2. 6-10 крупных (1.7x) густых угольно-чёрных клубов дыма с ярким оранжевым подсветом снизу
+    // 2. 6-10 крупных густых угольно-чёрных клубов дыма с ярким оранжевым подсветом (максимальный контраст на дневном фоне)
     const puffCount = Math.max(6, Math.min(10, Math.round(6 + power * 2.8)));
     for (let i = 0; i < puffCount; i++) {
       const angle = (i / puffCount) * Math.PI * 2 + (Math.random() - 0.5) * 0.55;
@@ -1158,9 +1223,9 @@ export class EffectsManager {
       const isUnderlit = i < 3;
 
       const startHex = isUnderlit
-        ? (i === 0 ? 0xff6a14 : 0xd9520e)
-        : (i % 2 === 0 ? 0x1e2128 : 0x16181d);
-      const endHex = 0x16181d;
+        ? (i === 0 ? 0xff5500 : 0xd93800)
+        : (i % 2 === 0 ? 0x151820 : 0x0e1015);
+      const endHex = 0x0b0d12;
 
       this._spawnVolumetricSmokePuff({
         x: px + Math.cos(angle) * ringDist,
@@ -1168,19 +1233,19 @@ export class EffectsManager {
         z: pz + Math.sin(angle) * ringDist,
         startColor: startHex,
         endColor: endHex,
-        colorShiftPower: isUnderlit ? 0.52 : 0.8,
-        life: 1.35 + Math.random() * 0.85,
-        startScale: (1.45 + Math.random() * 0.6) * rad,
-        endScale: (4.85 + Math.random() * 2.45) * rad * Math.sqrt(power),
+        colorShiftPower: isUnderlit ? 0.48 : 0.75,
+        life: 1.45 + Math.random() * 0.85,
+        startScale: (1.55 + Math.random() * 0.62) * rad,
+        endScale: (5.1 + Math.random() * 2.55) * rad * Math.sqrt(power),
         baseOpacity: isUnderlit
-          ? 0.78 + Math.random() * 0.07
-          : 0.8 + Math.random() * 0.05,
-        fadeIn: 0.07,
-        fadePow: 1.15,
-        vx: Math.cos(angle) * (0.95 + Math.random() * 1.45) * rad,
-        vy: (1.85 + Math.random() * 2.1) * Math.sqrt(rad),
-        vz: Math.sin(angle) * (0.95 + Math.random() * 1.45) * rad,
-        drag: 0.7,
+          ? 0.86 + Math.random() * 0.08
+          : 0.9 + Math.random() * 0.06,
+        fadeIn: 0.06,
+        fadePow: 1.08,
+        vx: Math.cos(angle) * (1.0 + Math.random() * 1.5) * rad,
+        vy: (1.95 + Math.random() * 2.15) * Math.sqrt(rad),
+        vz: Math.sin(angle) * (1.0 + Math.random() * 1.5) * rad,
+        drag: 0.68,
         rotSpeed: (Math.random() - 0.5) * 0.75,
         roadDrift: 1.0,
         renderOrder: isUnderlit ? 7 : 6,
