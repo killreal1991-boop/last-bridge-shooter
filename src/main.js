@@ -35,7 +35,13 @@ const canvas = document.getElementById('game-canvas');
 const uiRoot = document.getElementById('ui-layer');
 
 const save = ensureMetaFields(loadSave());
-writeSave(save);
+const urlPreviewLevel = Number(new URLSearchParams(window.location.search).get('previewLevel') || 0);
+if (Number.isFinite(urlPreviewLevel) && urlPreviewLevel >= 1 && urlPreviewLevel <= MAX_LEVEL) {
+  save.level = Math.floor(urlPreviewLevel);
+  save.maxUnlockedLevel = Math.max(save.maxUnlockedLevel || 1, save.level);
+} else {
+  writeSave(save);
+}
 
 const sound = new SoundManager(save.muted);
 

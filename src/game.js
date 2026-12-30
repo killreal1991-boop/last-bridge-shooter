@@ -5860,16 +5860,19 @@ export class GameEngine {
     this._clearIntroFlyby();
     const tier = Math.min(2, Math.max(0, Math.floor(((this.save?.hangarLevel || 0)) / 3)));
     const mesh = createHelicopterMesh(tier);
+    // В createHelicopterMesh задан scale 1.35; для интро-пролёта снижаем до 1.0,
+    // чтобы силуэт был аккуратным и не перекрывал нижнюю часть экрана
+    mesh.scale.setScalar(1.0);
     mesh.visible = false;
-    mesh.position.set(-3.8, 7.2, this.playerZ + 10);
+    mesh.position.set(5.1, 8.4, this.playerZ + 2);
 
-    // Лёгкий конус прожектора под носом AH-64 Apache
-    const beamGeo = new THREE.ConeGeometry(1.35, 8.5, 12, 1, true);
-    beamGeo.translate(0, -4.25, 0);
+    // Очень лёгкий конус прожектора под носом AH-64 Apache (opacity <= 0.14, без пелены)
+    const beamGeo = new THREE.ConeGeometry(0.95, 7.0, 12, 1, true);
+    beamGeo.translate(0, -3.5, 0);
     const beamMat = new THREE.MeshBasicMaterial({
       color: 0xfff3c4,
       transparent: true,
-      opacity: 0.14,
+      opacity: 0.08,
       depthWrite: false,
       blending: THREE.AdditiveBlending,
       side: THREE.DoubleSide
@@ -5884,17 +5887,17 @@ export class GameEngine {
       mesh,
       beamMesh,
       elapsed: 0,
-      delay: 0.4,
-      duration: 4.2,
-      endTime: 5.0,
+      delay: 0.35,
+      duration: 3.85,
+      endTime: 4.35,
       firedRocket1: false,
       firedRocket2: false,
-      prevX: -3.8
+      prevX: 5.1
     };
   }
 
-  _spawnIntroFlybyRocket(x, y, z, targetX, targetZ) {
-    const geo = new THREE.ConeGeometry(0.18, 0.9, 6);
+  _spawnIntroFlybyRocket(x, y, z, targetX, targetY, targetZ) {
+    const geo = new THREE.ConeGeometry(0.16, 0.85, 6);
     geo.rotateX(-Math.PI / 2);
     const mat = new THREE.MeshBasicMaterial({ color: 0xffd166 });
     const mesh = new THREE.Mesh(geo, mat);
@@ -5902,7 +5905,7 @@ export class GameEngine {
     this.worldGroup.add(mesh);
 
     const dx = targetX - x;
-    const dy = 0.55 - y;
+    const dy = targetY - y;
     const dz = targetZ - z;
     const dist = Math.max(1, Math.hypot(dx, dy, dz));
     const speed = 54;
@@ -5912,6 +5915,7 @@ export class GameEngine {
       x,
       y,
       z,
+      targetY,
       vx: (dx / dist) * speed,
       vy: (dy / dist) * speed,
       vz: (dz / dist) * speed,
@@ -5941,9 +5945,11 @@ export class GameEngine {
         const mesh = flyby.mesh;
         mesh.visible = true;
         const u = THREE.MathUtils.clamp((t - flyby.delay) / flyby.duration, 0, 1);
-        const x = THREE.MathUtils.lerp(-3.8, 3.2, u);
-        const y = THREE.MathUtils.lerp(7.2, 6.2, u) + Math.sin(u * Math.PI) * 0.4;
-        const z = this.playerZ + THREE.MathUtils.lerp(10, -55, u);
+        // Траектория вдоль правого края моста выше камеры:
+        // старт (t=0.35s): (5.1, 8.4, playerZ + 2) → финиш (t=4.2s): (3.8, 7.4, playerZ - 58)
+        const x = THREE.MathUtils.lerp(5.1, 3.8, u);
+        const y = THREE.MathUtils.lerp(8.4, 7.4, u) + Math.sin(u * Math.PI) * 0.28;
+        const z = this.playerZ + THREE.MathUtils.lerp(2, -58, u);
         const hvx = dt > 0 ? (x - flyby.prevX) / dt : 0;
         flyby.prevX = x;
 
@@ -5958,31 +5964,33 @@ export class GameEngine {
           mesh.rotation.z = THREE.MathUtils.clamp(-hvx * 0.04, -0.22, 0.22);
         }
 
-        // 2 декоративные ракеты вперёд-вниз вдаль на мост (строго 0 урона врагам)
-        if (!flyby.firedRocket1 && t >= 1.4) {
+        // 2 декоративные ракеты в дальние обочины (0 перекрытия центра, 0 урона врагам)
+        if (!flyby.firedRocket1 && t >= 1.2) {
           flyby.firedRocket1 = true;
           this._spawnIntroFlybyRocket(
-            x - 0.95,
-            y - 0.45,
+            x - 0.85,
+            y - 0.4,
             z - 0.9,
-            -1.6,
-            this.playerZ - 48
+            4.4,
+            0.25,
+            this.playerZ - 50
           );
         }
-        if (!flyby.firedRocket2 && t >= 2.4) {
+        if (!flyby.firedRocket2 && t >= 2.0) {
           flyby.firedRocket2 = true;
           this._spawnIntroFlybyRocket(
-            x + 0.95,
-            y - 0.45,
+            x + 0.85,
+            y - 0.4,
             z - 0.9,
-            1.8,
-            this.playerZ - 60
+            -4.4,
+            0.25,
+            this.playerZ - 62
           );
         }
       }
     }
 
-    // Обновляем декоративные ракеты кино-интро (0 урона, только дым и взрыв)
+    // Обновляем декоративные ракеты кино-интро (0 урона, аккуратные взрывы по обочинам)
     for (let i = this._introFlybyRockets.length - 1; i >= 0; i--) {
       const r = this._introFlybyRockets[i];
       r.life -= dt;
@@ -5992,24 +6000,19 @@ export class GameEngine {
       r.mesh.position.set(r.x, r.y, r.z);
 
       r.smokeTimer += dt;
-      if (r.smokeTimer >= 0.025) {
+      if (r.smokeTimer >= 0.035) {
         r.smokeTimer = 0;
         if (typeof this.effects?.spawnMissileSmokeTrail === 'function') {
-          this.effects.spawnMissileSmokeTrail(r.x, r.y, r.z + 0.35, 0xf8fafc, 1.35);
+          this.effects.spawnMissileSmokeTrail(r.x, r.y, r.z + 0.35, 0xf8fafc, 0.65);
         } else if (typeof this.effects?.spawnSmokePuff === 'function') {
-          this.effects.spawnSmokePuff({ x: r.x, y: r.y, z: r.z + 0.35 }, 0xf8fafc, 0.75);
+          this.effects.spawnSmokePuff({ x: r.x, y: r.y, z: r.z + 0.35 }, 0xf8fafc, 0.45);
         }
       }
 
-      if (r.y <= 0.65 || r.life <= 0) {
-        const pos = { x: r.x, y: 0.9, z: r.z };
-        if (typeof this.effects?.spawnExplosion === 'function') {
-          this.effects.spawnExplosion(pos, 1.45, Boolean(this.theme?.isWinter));
-        }
-        this.effects?.spawnExplosionPlume?.(r.x, 0.95, r.z, 2.8, 1.45);
-        this.triggerExplosionLight(r.x, 1.6, r.z, 0xff7a22, 16, 0.42);
-        this.destruction?.spawnBurst(r.x, 0.8, r.z, 'barricade', 18);
-        this.effects?.addShake?.(0.18);
+      if (r.y <= (r.targetY ?? 0.25) + 0.1 || r.life <= 0) {
+        this.effects?.spawnExplosionPlume?.(r.x, 0.4, r.z, 0.75, 0.75);
+        this.triggerExplosionLight(r.x, 1.5, r.z, 0xff8a2b, 10, 0.28);
+        this.destruction?.spawnBurst(r.x, 0.4, r.z, 'barricade', 14);
         this.sound?.playExplode?.();
 
         this.worldGroup.remove(r.mesh);

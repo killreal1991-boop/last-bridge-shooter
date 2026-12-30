@@ -603,10 +603,11 @@ export class EffectsManager {
       oldest.material.dispose();
     }
 
+    const baseOpacity = 0.42;
     const material = new THREE.MeshStandardMaterial({
       color: new THREE.Color(color),
       transparent: true,
-      opacity: 0.78,
+      opacity: baseOpacity,
       roughness: 0.96,
       metalness: 0.0,
       depthWrite: false,
@@ -620,9 +621,9 @@ export class EffectsManager {
     const s = Math.max(0.2, scale);
 
     mesh.position.set(
-      px + (Math.random() - 0.5) * 0.25 * s,
-      Math.max(BRIDGE_FLOOR_Y, py + Math.random() * 0.18 * s),
-      pz + (Math.random() - 0.5) * 0.25 * s
+      px + (Math.random() - 0.5) * 0.22 * s,
+      Math.max(BRIDGE_FLOOR_Y, py + Math.random() * 0.16 * s),
+      pz + (Math.random() - 0.5) * 0.22 * s
     );
     mesh.rotation.set(
       Math.random() * Math.PI * 2,
@@ -630,19 +631,20 @@ export class EffectsManager {
       Math.random() * Math.PI * 2
     );
 
-    const startScale = 0.35 * s;
-    const endScale = (1.65 + Math.random() * 0.55) * s;
+    const startScale = 0.32 * s;
+    const endScale = Math.min(2.6, (1.25 + Math.random() * 0.40) * s);
     mesh.scale.setScalar(startScale);
 
     const driftAngle = Math.random() * Math.PI * 2;
-    const driftSpeed = (0.4 + Math.random() * 0.9) * s;
+    const driftSpeed = (0.4 + Math.random() * 0.85) * s;
 
     this.scene.add(mesh);
     this._smokePuffs.push({
       mesh,
       material,
+      baseOpacity,
       age: 0,
-      life: 0.55,
+      life: 0.48,
       startScale,
       endScale,
       vx: Math.cos(driftAngle) * driftSpeed,
@@ -705,33 +707,33 @@ export class EffectsManager {
   }
 
   _spawnExplosionFlash(position, scale, isSnow) {
-    // Layer 1: White-hot blinding inner flash core
+    // Layer 1: Compact white-hot inner flash core
     this._spawnExplosionLayer(position, {
       startColor: isSnow ? 0xffffff : 0xfffce8,
       endColor: isSnow ? 0x9ef0ff : 0xffd166,
-      hdrBoost: 3.8,
-      endHdrBoost: 2.2,
-      startScale: 0.34 * scale,
-      maxScale: 1.55 * scale,
+      hdrBoost: 2.6,
+      endHdrBoost: 1.5,
+      startScale: 0.28 * scale,
+      maxScale: 1.15 * scale,
       life: 0.11,
-      opacity: 1.0,
+      opacity: 0.65,
       fadePow: 1.9,
       yOffset: 0.22,
     });
 
-    // Layer 2: Molten orange-red fireball shell (or icy plasma bloom for snow)
+    // Layer 2: Compact molten orange-red fireball shell (or icy plasma bloom for snow)
     this._spawnExplosionLayer(position, {
       startColor: isSnow ? 0x7ae8ff : 0xff7b1a,
       endColor: isSnow ? 0x2563eb : 0xd61f08,
-      hdrBoost: 2.9,
-      endHdrBoost: 1.6,
-      startScale: 0.52 * scale,
-      maxScale: 2.48 * scale,
-      life: 0.24,
-      opacity: 0.94,
-      fadePow: 1.45,
+      hdrBoost: 2.1,
+      endHdrBoost: 1.15,
+      startScale: 0.42 * scale,
+      maxScale: 1.75 * scale,
+      life: 0.22,
+      opacity: 0.58,
+      fadePow: 1.5,
       yOffset: 0.26,
-      vy: 1.45 * scale,
+      vy: 1.25 * scale,
     });
   }
 
@@ -772,14 +774,14 @@ export class EffectsManager {
 
     for (let i = 0; i < puffCount; i++) {
       const angle = (i / puffCount) * Math.PI * 2 + (Math.random() - 0.5) * 0.6;
-      const dist = (0.36 + Math.random() * 0.54) * s;
+      const dist = (0.28 + Math.random() * 0.42) * s;
       const puffPos = {
         x: px + Math.cos(angle) * dist,
-        y: py + 0.14 + Math.random() * 0.32 * s,
+        y: py + 0.14 + Math.random() * 0.26 * s,
         z: pz + Math.sin(angle) * dist,
       };
       const puffColor = puffPalette[i % puffPalette.length];
-      this.spawnSmokePuff(puffPos, puffColor, (1.05 + Math.random() * 0.45) * s);
+      this.spawnSmokePuff(puffPos, puffColor, (0.85 + Math.random() * 0.30) * s);
     }
   }
 
@@ -1051,22 +1053,22 @@ export class EffectsManager {
     const driftSpeed = (0.22 + Math.random() * 0.36) * clampedScale;
 
     this._spawnVolumetricSmokePuff({
-      x: px + (Math.random() - 0.5) * 0.18 * clampedScale,
-      y: Math.max(BRIDGE_FLOOR_Y + 0.08, py + (Math.random() - 0.5) * 0.14 * clampedScale),
-      z: pz + (Math.random() - 0.5) * 0.18 * clampedScale,
+      x: px + (Math.random() - 0.5) * 0.12 * clampedScale,
+      y: Math.max(BRIDGE_FLOOR_Y + 0.08, py + (Math.random() - 0.5) * 0.10 * clampedScale),
+      z: pz + (Math.random() - 0.5) * 0.12 * clampedScale,
       startColor: hex,
       endColor: 0xcbd5e1,
       colorShiftPower: 0.72,
-      life: 1.15 + Math.random() * 0.65,
-      startScale: (0.84 + Math.random() * 0.24) * clampedScale,
-      endScale: (3.55 + Math.random() * 1.15) * clampedScale,
-      baseOpacity: 0.88 + Math.random() * 0.09,
+      life: 0.55 + Math.random() * 0.30,
+      startScale: (0.32 + Math.random() * 0.14) * clampedScale,
+      endScale: (1.20 + Math.random() * 0.55) * clampedScale,
+      baseOpacity: 0.42 + Math.random() * 0.10,
       fadeIn: 0.03,
-      fadePow: 1.12,
-      vx: Math.cos(driftAngle) * driftSpeed,
-      vy: (0.58 + Math.random() * 0.52) * Math.sqrt(clampedScale),
-      vz: Math.sin(driftAngle) * driftSpeed,
-      drag: 0.4,
+      fadePow: 1.25,
+      vx: Math.cos(driftAngle) * driftSpeed * 0.75,
+      vy: (0.48 + Math.random() * 0.42) * Math.sqrt(clampedScale),
+      vz: Math.sin(driftAngle) * driftSpeed * 0.75,
+      drag: 0.42,
       rotSpeed: (Math.random() - 0.5) * 0.85,
       roadDrift: py < 2.2 ? 1.0 : 0.45,
       renderOrder: 7,
@@ -1090,47 +1092,47 @@ export class EffectsManager {
     const sc = Math.max(0.35, Number.isFinite(s) ? s : 1.0);
     const baseY = Math.max(BRIDGE_FLOOR_Y + 0.05, py);
 
-    // 1. Плотный чёрно-серый клуб дыма для контраста на светлом дневном фоне
+    // 1. Компактный полупрозрачный дым на обочине (не перекрывает проезжую часть)
     this._spawnVolumetricSmokePuff({
-      x: px + (Math.random() - 0.5) * 0.36 * sc,
-      y: baseY + (0.42 + Math.random() * 0.28) * sc,
-      z: pz + (Math.random() - 0.5) * 0.36 * sc,
+      x: px + (Math.random() - 0.5) * 0.22 * sc,
+      y: baseY + (0.28 + Math.random() * 0.20) * sc,
+      z: pz + (Math.random() - 0.5) * 0.22 * sc,
       startColor: Math.random() < 0.55 ? 0x161920 : 0x262b35,
       endColor: 0x0f1116,
       colorShiftPower: 0.85,
-      life: 1.75 + Math.random() * 0.85,
-      startScale: (0.95 + Math.random() * 0.35) * sc,
-      endScale: (3.25 + Math.random() * 1.2) * sc,
-      baseOpacity: 0.78 + Math.random() * 0.12,
+      life: 1.15 + Math.random() * 0.50,
+      startScale: (0.56 + Math.random() * 0.20) * sc,
+      endScale: (1.90 + Math.random() * 0.70) * sc,
+      baseOpacity: 0.34 + Math.random() * 0.10,
       fadeIn: 0.12,
-      fadePow: 1.18,
-      vx: (Math.random() - 0.5) * 0.65 * sc,
-      vy: (1.65 + Math.random() * 0.95) * Math.sqrt(sc),
-      vz: (Math.random() - 0.5) * 0.5 * sc,
-      drag: 0.35,
+      fadePow: 1.25,
+      vx: (Math.random() - 0.5) * 0.42 * sc,
+      vy: (1.45 + Math.random() * 0.80) * Math.sqrt(sc),
+      vz: (Math.random() - 0.5) * 0.35 * sc,
+      drag: 0.38,
       rotSpeed: (Math.random() - 0.5) * 0.65,
       roadDrift: 1.0,
       renderOrder: 6,
     });
 
-    // 2. Тлеющий оранжево-красный огонь у основания очага на обочине
+    // 2. Компактный тлеющий огонь у основания очага на обочине
     this._spawnFirePlumeSprite({
-      x: px + (Math.random() - 0.5) * 0.22 * sc,
-      y: baseY + 0.28 * sc,
-      z: pz + (Math.random() - 0.5) * 0.22 * sc,
+      x: px + (Math.random() - 0.5) * 0.16 * sc,
+      y: baseY + 0.20 * sc,
+      z: pz + (Math.random() - 0.5) * 0.16 * sc,
       startColor: 0xff6a14,
       endColor: 0x8f1a02,
-      hdrBoost: 2.4,
-      endHdrBoost: 0.9,
-      life: 0.55 + Math.random() * 0.35,
-      startScale: (0.78 + Math.random() * 0.26) * sc,
-      endScale: (1.65 + Math.random() * 0.45) * sc,
+      hdrBoost: 1.85,
+      endHdrBoost: 0.75,
+      life: 0.42 + Math.random() * 0.25,
+      startScale: (0.46 + Math.random() * 0.16) * sc,
+      endScale: (0.98 + Math.random() * 0.28) * sc,
       aspectY: 1.18,
-      baseOpacity: 0.86,
-      fadePow: 1.45,
-      vx: (Math.random() - 0.5) * 0.25 * sc,
-      vy: (0.65 + Math.random() * 0.45) * Math.sqrt(sc),
-      vz: (Math.random() - 0.5) * 0.25 * sc,
+      baseOpacity: 0.42,
+      fadePow: 1.5,
+      vx: (Math.random() - 0.5) * 0.18 * sc,
+      vy: (0.55 + Math.random() * 0.35) * Math.sqrt(sc),
+      vz: (Math.random() - 0.5) * 0.18 * sc,
       rotSpeed: (Math.random() - 0.5) * 0.9,
       roadDrift: 1.0,
       renderOrder: 9,
@@ -1155,72 +1157,73 @@ export class EffectsManager {
 
     const rad = Math.max(0.4, Number.isFinite(r) ? r : 1.0);
     const power = Math.max(0.35, Math.min(2.2, Number.isFinite(inten) ? inten : 1.0));
+    const powerScale = Math.min(1.25, Math.sqrt(power));
     const baseY = Math.max(BRIDGE_FLOOR_Y + 0.08, py);
     const posObj = { x: px, y: baseY, z: pz };
 
-    // 1. Горячее оранжево-белое огненное ядро (быстрое расширение + угасание за ~0.35s)
+    // 1. Аккуратное компактное огненное ядро (быстрое расширение + угасание за 0.22–0.30s)
     this._spawnFirePlumeSprite({
       x: px,
-      y: baseY + 0.45 * rad,
+      y: baseY + 0.34 * rad,
       z: pz,
       startColor: 0xfff7d6,
       endColor: 0xff7b00,
-      hdrBoost: 3.4,
-      endHdrBoost: 1.8,
-      life: 0.28,
-      startScale: 0.85 * rad,
-      endScale: 3.3 * rad * Math.sqrt(power),
-      baseOpacity: 1.0,
-      fadePow: 1.7,
-      vy: 1.45 * rad,
+      hdrBoost: 2.3,
+      endHdrBoost: 1.25,
+      life: 0.22,
+      startScale: 0.46 * rad,
+      endScale: 1.80 * rad * powerScale,
+      baseOpacity: 0.65,
+      fadePow: 1.75,
+      vy: 1.15 * rad,
       roadDrift: 1.0,
       renderOrder: 12,
     });
 
     this._spawnFirePlumeSprite({
-      x: px + (Math.random() - 0.5) * 0.28 * rad,
-      y: baseY + 0.62 * rad,
-      z: pz + (Math.random() - 0.5) * 0.28 * rad,
+      x: px + (Math.random() - 0.5) * 0.20 * rad,
+      y: baseY + 0.46 * rad,
+      z: pz + (Math.random() - 0.5) * 0.20 * rad,
       startColor: 0xff9a1a,
       endColor: 0xd41e00,
-      hdrBoost: 2.8,
-      endHdrBoost: 1.35,
-      life: 0.42,
-      startScale: 1.1 * rad,
-      endScale: 4.5 * rad * Math.sqrt(power),
-      aspectY: 1.18,
-      baseOpacity: 0.98,
-      fadePow: 1.35,
-      vy: 2.35 * rad,
+      hdrBoost: 2.0,
+      endHdrBoost: 1.0,
+      life: 0.28,
+      startScale: 0.60 * rad,
+      endScale: 2.45 * rad * powerScale,
+      aspectY: 1.15,
+      baseOpacity: 0.58,
+      fadePow: 1.45,
+      vy: 1.75 * rad,
       roadDrift: 1.0,
       renderOrder: 11,
     });
 
-    // Насыщенный оранжево-красный подсвет снизу (#ff4d08) под густыми угольно-чёрными клубами дыма
+    // Аккуратный оранжевый подсвет снизу под полупрозрачными клубами дыма
     this._spawnFirePlumeSprite({
       x: px,
-      y: baseY + 0.36 * rad,
+      y: baseY + 0.28 * rad,
       z: pz,
       startColor: 0xff4d08,
       endColor: 0x7a1200,
-      hdrBoost: 2.5,
-      endHdrBoost: 0.85,
-      life: 0.85,
-      startScale: 1.65 * rad,
-      endScale: 4.6 * rad * Math.sqrt(power),
-      baseOpacity: 0.88,
-      fadePow: 1.45,
-      vy: 0.9 * rad,
+      hdrBoost: 1.8,
+      endHdrBoost: 0.7,
+      life: 0.30,
+      startScale: 0.90 * rad,
+      endScale: 2.50 * rad * powerScale,
+      baseOpacity: 0.46,
+      fadePow: 1.55,
+      vy: 0.75 * rad,
       roadDrift: 1.0,
       renderOrder: 8,
     });
 
-    // 2. 6-10 крупных густых угольно-чёрных клубов дыма с ярким оранжевым подсветом (максимальный контраст на дневном фоне)
-    const puffCount = Math.max(6, Math.min(10, Math.round(6 + power * 2.8)));
+    // 2. 5-8 компактных полупрозрачных клубов дыма (читаемость дороги, ворот и врагов 100%)
+    const puffCount = Math.max(5, Math.min(8, Math.round(5 + power * 2.0)));
     for (let i = 0; i < puffCount; i++) {
       const angle = (i / puffCount) * Math.PI * 2 + (Math.random() - 0.5) * 0.55;
-      const ringDist = (0.36 + Math.random() * 1.05) * rad;
-      const isUnderlit = i < 3;
+      const ringDist = (0.24 + Math.random() * 0.58) * rad;
+      const isUnderlit = i < 2;
 
       const startHex = isUnderlit
         ? (i === 0 ? 0xff5500 : 0xd93800)
@@ -1229,22 +1232,22 @@ export class EffectsManager {
 
       this._spawnVolumetricSmokePuff({
         x: px + Math.cos(angle) * ringDist,
-        y: baseY + (isUnderlit ? 0.3 : 0.68 + Math.random() * 0.72) * rad,
+        y: baseY + (isUnderlit ? 0.24 : 0.48 + Math.random() * 0.50) * rad,
         z: pz + Math.sin(angle) * ringDist,
         startColor: startHex,
         endColor: endHex,
         colorShiftPower: isUnderlit ? 0.48 : 0.75,
-        life: 1.45 + Math.random() * 0.85,
-        startScale: (1.55 + Math.random() * 0.62) * rad,
-        endScale: (5.1 + Math.random() * 2.55) * rad * Math.sqrt(power),
+        life: 0.65 + Math.random() * 0.40,
+        startScale: (0.65 + Math.random() * 0.30) * rad,
+        endScale: (2.00 + Math.random() * 0.95) * rad * powerScale,
         baseOpacity: isUnderlit
-          ? 0.86 + Math.random() * 0.08
-          : 0.9 + Math.random() * 0.06,
-        fadeIn: 0.06,
-        fadePow: 1.08,
-        vx: Math.cos(angle) * (1.0 + Math.random() * 1.5) * rad,
-        vy: (1.95 + Math.random() * 2.15) * Math.sqrt(rad),
-        vz: Math.sin(angle) * (1.0 + Math.random() * 1.5) * rad,
+          ? 0.36 + Math.random() * 0.08
+          : 0.40 + Math.random() * 0.08,
+        fadeIn: 0.05,
+        fadePow: 1.22,
+        vx: Math.cos(angle) * (0.75 + Math.random() * 1.05) * rad,
+        vy: (1.55 + Math.random() * 1.55) * Math.sqrt(rad),
+        vz: Math.sin(angle) * (0.75 + Math.random() * 1.05) * rad,
         drag: 0.68,
         rotSpeed: (Math.random() - 0.5) * 0.75,
         roadDrift: 1.0,
@@ -1300,11 +1303,11 @@ export class EffectsManager {
     const group = new THREE.Group();
     group.position.set(px, baseY, pz);
 
-    // 3 мерцающих слоя пламени (1.5x крупнее и контрастнее для верхнего ракурса)
+    // 3 компактных мерцающих слоя пламени (не перекрывают дорогу)
     const flameSpecs = [
-      { ox: 0.0, oy: 0.42 * sc, oz: 0.0, sx: 2.05 * sc, sy: 1.45 * sc, color: 0xff5e08, boost: 2.4, freq: 11.5, phase: Math.random() * 6.28, opacity: 0.92 },
-      { ox: -0.22 * sc, oy: 0.84 * sc, oz: 0.12 * sc, sx: 1.48 * sc, sy: 2.15 * sc, color: 0xffc436, boost: 2.8, freq: 15.0, phase: Math.random() * 6.28, opacity: 0.96 },
-      { ox: 0.24 * sc, oy: 0.75 * sc, oz: -0.1 * sc, sx: 1.3 * sc, sy: 1.95 * sc, color: 0xff8014, boost: 2.6, freq: 17.5, phase: Math.random() * 6.28, opacity: 0.92 },
+      { ox: 0.0, oy: 0.26 * sc, oz: 0.0, sx: 1.22 * sc, sy: 0.88 * sc, color: 0xff5e08, boost: 1.9, freq: 11.5, phase: Math.random() * 6.28, opacity: 0.42 },
+      { ox: -0.14 * sc, oy: 0.50 * sc, oz: 0.08 * sc, sx: 0.88 * sc, sy: 1.28 * sc, color: 0xffc436, boost: 2.1, freq: 15.0, phase: Math.random() * 6.28, opacity: 0.44 },
+      { ox: 0.14 * sc, oy: 0.45 * sc, oz: -0.06 * sc, sx: 0.78 * sc, sy: 1.16 * sc, color: 0xff8014, boost: 2.0, freq: 17.5, phase: Math.random() * 6.28, opacity: 0.40 },
     ];
 
     const flames = [];
@@ -1552,7 +1555,7 @@ export class EffectsManager {
       s.mesh.rotation.y += s.ry * step;
       s.mesh.rotation.z += s.rz * step;
 
-      s.material.opacity = 0.78 * Math.pow(1 - t, 1.35);
+      s.material.opacity = (s.baseOpacity ?? 0.42) * Math.pow(1 - t, 1.4);
     }
 
     // Update explosion core & molten fireball spheres
@@ -1710,28 +1713,28 @@ export class EffectsManager {
         fl.material.opacity = Math.min(1, fl.baseOpacity * env * (0.78 + 0.28 * flicker));
       }
 
-      // Густой поднимающийся столб чёрного дыма от горящего очага
+      // Компактный полупрозрачный дым от горящего очага
       if (t < 0.88) {
         gf.smokeTimer -= step;
         if (gf.smokeTimer <= 0) {
-          gf.smokeTimer = 0.13 + Math.random() * 0.07;
+          gf.smokeTimer = 0.16 + Math.random() * 0.08;
           const sc = gf.scale;
           this._spawnVolumetricSmokePuff({
-            x: gf.group.position.x + (Math.random() - 0.5) * 0.42 * sc,
-            y: gf.group.position.y + 0.78 * sc,
-            z: gf.group.position.z + (Math.random() - 0.5) * 0.42 * sc,
+            x: gf.group.position.x + (Math.random() - 0.5) * 0.26 * sc,
+            y: gf.group.position.y + 0.52 * sc,
+            z: gf.group.position.z + (Math.random() - 0.5) * 0.26 * sc,
             startColor: 0x1e2026,
             endColor: 0x16181d,
-            life: 1.25 + Math.random() * 0.5,
-            startScale: 0.68 * sc,
-            endScale: (2.45 + Math.random() * 0.85) * sc,
-            baseOpacity: 0.78 * env,
+            life: 0.85 + Math.random() * 0.35,
+            startScale: 0.42 * sc,
+            endScale: (1.45 + Math.random() * 0.50) * sc,
+            baseOpacity: (0.34 + Math.random() * 0.08) * env,
             fadeIn: 0.1,
-            fadePow: 1.2,
-            vx: (Math.random() - 0.5) * 0.55,
-            vy: (2.6 + Math.random() * 1.2) * Math.sqrt(sc),
-            vz: (Math.random() - 0.5) * 0.55,
-            drag: 0.38,
+            fadePow: 1.25,
+            vx: (Math.random() - 0.5) * 0.38,
+            vy: (2.2 + Math.random() * 1.0) * Math.sqrt(sc),
+            vz: (Math.random() - 0.5) * 0.38,
+            drag: 0.4,
             rotSpeed: (Math.random() - 0.5) * 0.9,
             roadDrift: 1.0,
             renderOrder: 6,
